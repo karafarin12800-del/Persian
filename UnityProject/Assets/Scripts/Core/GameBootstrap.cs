@@ -47,6 +47,7 @@ namespace PersiaWar.Unity2D5D
             public readonly Material Material;
             public readonly List<Vector3> Vertices = new List<Vector3>();
             public readonly List<Vector3> Normals = new List<Vector3>();
+            public readonly List<Vector2> Uvs = new List<Vector2>();
             public readonly List<int> Triangles = new List<int>();
 
             public AndroidBoxBatch(Material material) => Material = material;
@@ -401,13 +402,13 @@ namespace PersiaWar.Unity2D5D
             // this path now owns the actual 3D terrain geometry.
             Material groundMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.43f, 0.34f, 0.23f))
-                : MakeMaterial("AndroidGround3D", new Color(0.12f, 0.46f, 0.08f));
+                : GetStageOneGroundMaterial();
             buildingMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f))
                 : MakeMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f));
             roofMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidRoof", new Color(0.095f, 0.115f, 0.145f))
-                : MakeMaterial("AndroidRoof", new Color(0.095f, 0.115f, 0.145f));
+                : GetStageOneRoofMaterial();
             accentMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidAccent", new Color(0.86f, 0.66f, 0.22f))
                 : MakeMaterial("AndroidAccent", new Color(0.86f, 0.66f, 0.22f));
@@ -419,7 +420,7 @@ namespace PersiaWar.Unity2D5D
                 : MakeMaterial("AndroidFacadeShadow", new Color(0.24f, 0.19f, 0.16f));
             androidSidewalkMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidSidewalk", new Color(0.58f, 0.54f, 0.47f))
-                : MakeMaterial("AndroidSidewalk", new Color(0.43f, 0.42f, 0.39f));
+                : GetStageOneSidewalkMaterial();
             if (!stageTwoRequested)
             {
                 // Keep the authored Stage 1 ground base color for compatibility,
@@ -1922,31 +1923,60 @@ namespace PersiaWar.Unity2D5D
         }
 
         private static Texture2D cachedStageOneAsphaltTexture;
+        private static Texture2D cachedStageOneFacadeTexture;
+        private static Texture2D cachedStageOneSidewalkTexture;
+        private static Texture2D cachedStageOneGrassTexture;
+        private static Texture2D cachedStageOneRoofTexture;
+        private static Material cachedStageOneGroundMaterial;
+        private static Material cachedStageOneSidewalkMaterial;
+        private static Material cachedStageOneRoofMaterial;
+        private static readonly Dictionary<int, Material> stageOneFacadeMaterialCache =
+            new Dictionary<int, Material>();
+
+        // Sums of integer-frequency waves form continuous periodic fields. They
+        // produce deterministic, seam-safe texture detail without importing a
+        // heavyweight texture package or allocating noise buffers at runtime.
+        private static float StageOnePeriodicNoise(float u, float v, float phase)
+        {
+            const float tau = Mathf.PI * 2f;
+            float broad = Mathf.Sin(tau * (u * 3f + v * 2f) + phase) *
+                          Mathf.Cos(tau * (u * 2f - v * 5f) + phase * 1.71f);
+            float medium = Mathf.Sin(tau * (u * 13f - v * 9f) + phase * 2.13f) *
+                           Mathf.Cos(tau * (u * 7f + v * 17f) + phase * 0.73f);
+            float fine = Mathf.Sin(tau * (u * 47f + v * 31f) + phase * 1.37f) *
+                         Mathf.Cos(tau * (u * 29f - v * 53f) + phase * 2.41f);
+            return broad * 0.48f + medium * 0.34f + fine * 0.18f;
+        }
 
         private static Texture2D GetStageOneAsphaltTexture()
         {
             if (cachedStageOneAsphaltTexture != null)
                 return cachedStageOneAsphaltTexture;
 
-            const int size = 64;
+            const int size = 256;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
             {
-                name = "PersiaWar_StageOne_AsphaltGrain",
+                name = "PersiaWar_StageOne_AsphaltGrain_256",
                 wrapMode = TextureWrapMode.Repeat,
-                filterMode = FilterMode.Bilinear,
-                anisoLevel = 2
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8
             };
 
             Color[] pixels = new Color[size * size];
             for (int y = 0; y < size; y++)
             {
+                float v = y / (float)size;
                 for (int x = 0; x < size; x++)
                 {
-                    float broad = Mathf.PerlinNoise(x * 0.045f, y * 0.045f);
-                    float grain = Mathf.PerlinNoise(x * 0.31f + 12.4f, y * 0.31f + 7.8f);
-                    float fine = Mathf.PerlinNoise(x * 0.91f + 3.1f, y * 0.91f + 19.2f);
-                    float value = Mathf.Clamp(0.34f + broad * 0.075f + grain * 0.075f + fine * 0.045f, 0.29f, 0.55f);
-                    pixels[y * size + x] = new Color(value, value * 1.012f, value * 1.028f, 1f);
+                    float u = x / (float)size;
+                    float broad = StageOnePeriodicNoise(u, v, 0.61f);
+                    float aggregate = StageOnePeriodicNoise(u, v, 2.17f);
+                    float grain = StageOnePeriodicNoise(u, v, 4.83f);
+                    float fine = Mathf.Sin(Mathf.PI * 2f * (u * 113f + v * 79f) + 1.21f) *
+                                 Mathf.Cos(Mathf.PI * 2f * (u * 67f - v * 127f) + 2.43f);
+                    float value = Mathf.Clamp(0.385f + broad * 0.040f + aggregate * 0.035f +
+                        grain * 0.024f + fine * 0.012f, 0.27f, 0.53f);
+                    pixels[y * size + x] = new Color(value, value * 1.012f, value * 1.020f, 1f);
                 }
             }
 
@@ -1954,6 +1984,207 @@ namespace PersiaWar.Unity2D5D
             texture.Apply(true, true);
             cachedStageOneAsphaltTexture = texture;
             return cachedStageOneAsphaltTexture;
+        }
+
+        private static Texture2D GetStageOneFacadeTexture()
+        {
+            if (cachedStageOneFacadeTexture != null)
+                return cachedStageOneFacadeTexture;
+
+            const int size = 256;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
+            {
+                name = "PersiaWar_StageOne_FacadePlaster_256",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4
+            };
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size;
+                    float broad = StageOnePeriodicNoise(u, v, 1.27f);
+                    float grain = StageOnePeriodicNoise(u, v, 3.46f);
+                    float fine = Mathf.Sin(Mathf.PI * 2f * (u * 71f + v * 43f) + 0.8f) *
+                                 Mathf.Cos(Mathf.PI * 2f * (u * 37f - v * 83f) + 2.0f);
+                    float value = Mathf.Clamp(0.925f + broad * 0.025f + grain * 0.018f +
+                        fine * 0.009f, 0.84f, 0.99f);
+                    pixels[y * size + x] = new Color(value, value * 0.995f, value * 0.975f, 1f);
+                }
+            }
+            texture.SetPixels(pixels);
+            texture.Apply(true, true);
+            cachedStageOneFacadeTexture = texture;
+            return cachedStageOneFacadeTexture;
+        }
+
+        private static Texture2D GetStageOneSidewalkTexture()
+        {
+            if (cachedStageOneSidewalkTexture != null)
+                return cachedStageOneSidewalkTexture;
+
+            const int size = 128;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
+            {
+                name = "PersiaWar_StageOne_ConcretePavement_128",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4
+            };
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size;
+                    float broad = StageOnePeriodicNoise(u, v, 2.61f);
+                    float grain = StageOnePeriodicNoise(u, v, 5.19f);
+                    float value = Mathf.Clamp(0.88f + broad * 0.035f + grain * 0.025f, 0.76f, 0.96f);
+                    pixels[y * size + x] = new Color(value, value * 0.995f, value * 0.97f, 1f);
+                }
+            }
+            texture.SetPixels(pixels);
+            texture.Apply(true, true);
+            cachedStageOneSidewalkTexture = texture;
+            return cachedStageOneSidewalkTexture;
+        }
+
+        private static Texture2D GetStageOneGrassTexture()
+        {
+            if (cachedStageOneGrassTexture != null)
+                return cachedStageOneGrassTexture;
+
+            const int size = 128;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
+            {
+                name = "PersiaWar_StageOne_GrassVariation_128",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4
+            };
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size;
+                    float broad = StageOnePeriodicNoise(u, v, 0.49f);
+                    float detail = StageOnePeriodicNoise(u, v, 3.91f);
+                    float fine = StageOnePeriodicNoise(u, v, 6.27f);
+                    float value = Mathf.Clamp(0.91f + broad * 0.045f + detail * 0.025f +
+                        fine * 0.015f, 0.79f, 0.99f);
+                    pixels[y * size + x] = new Color(value, value * 1.025f, value * 0.91f, 1f);
+                }
+            }
+            texture.SetPixels(pixels);
+            texture.Apply(true, true);
+            cachedStageOneGrassTexture = texture;
+            return cachedStageOneGrassTexture;
+        }
+
+        private static Texture2D GetStageOneRoofTexture()
+        {
+            if (cachedStageOneRoofTexture != null)
+                return cachedStageOneRoofTexture;
+
+            const int size = 128;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
+            {
+                name = "PersiaWar_StageOne_SlateRoofTiles_128",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4
+            };
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)size;
+                int row = Mathf.FloorToInt(v * 8f);
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size;
+                    float stagger = (row & 1) == 0 ? 0f : 0.5f;
+                    float tileU = Mathf.Repeat(u * 8f + stagger, 1f);
+                    float tileV = Mathf.Repeat(v * 8f, 1f);
+                    float edge = Mathf.Min(Mathf.Min(tileU, 1f - tileU), Mathf.Min(tileV, 1f - tileV));
+                    float grout = edge < 0.035f ? 0.60f : 1f;
+                    float variation = StageOnePeriodicNoise(u, v, 1.83f) * 0.045f;
+                    float value = Mathf.Clamp(0.90f * grout + variation, 0.52f, 0.98f);
+                    pixels[y * size + x] = new Color(value * 0.96f, value * 0.98f, value, 1f);
+                }
+            }
+            texture.SetPixels(pixels);
+            texture.Apply(true, true);
+            cachedStageOneRoofTexture = texture;
+            return cachedStageOneRoofTexture;
+        }
+
+        private static Material ConfigureStageOneSurface(Material material, float metallic, float smoothness)
+        {
+            if (material == null)
+                return null;
+            if (material.HasProperty("_Metallic"))
+                material.SetFloat("_Metallic", metallic);
+            if (material.HasProperty("_Glossiness"))
+                material.SetFloat("_Glossiness", smoothness);
+            return material;
+        }
+
+        private static Material GetStageOneGroundMaterial()
+        {
+            if (cachedStageOneGroundMaterial != null)
+                return cachedStageOneGroundMaterial;
+            cachedStageOneGroundMaterial = RuntimeMaterialFactory.CreateTextured(
+                "PW_StageOne_GrassGround", new Color(0.10f, 0.34f, 0.075f),
+                GetStageOneGrassTexture(), 22f);
+            if (cachedStageOneGroundMaterial == null)
+                cachedStageOneGroundMaterial = RuntimeMaterialFactory.Create(
+                    "PW_StageOne_GrassGroundFallback", new Color(0.10f, 0.34f, 0.075f));
+            return ConfigureStageOneSurface(cachedStageOneGroundMaterial, 0f, 0.06f);
+        }
+
+        private static Material GetStageOneSidewalkMaterial()
+        {
+            if (cachedStageOneSidewalkMaterial != null)
+                return cachedStageOneSidewalkMaterial;
+            cachedStageOneSidewalkMaterial = RuntimeMaterialFactory.CreateTextured(
+                "PW_StageOne_ConcreteSidewalk", new Color(0.43f, 0.42f, 0.39f),
+                GetStageOneSidewalkTexture(), 1f);
+            if (cachedStageOneSidewalkMaterial == null)
+                cachedStageOneSidewalkMaterial = RuntimeMaterialFactory.Create(
+                    "PW_StageOne_ConcreteSidewalkFallback", new Color(0.43f, 0.42f, 0.39f));
+            return ConfigureStageOneSurface(cachedStageOneSidewalkMaterial, 0f, 0.08f);
+        }
+
+        private static Material GetStageOneRoofMaterial()
+        {
+            if (cachedStageOneRoofMaterial != null)
+                return cachedStageOneRoofMaterial;
+            cachedStageOneRoofMaterial = RuntimeMaterialFactory.CreateTextured(
+                "PW_StageOne_SlateRoof", new Color(0.095f, 0.115f, 0.145f),
+                GetStageOneRoofTexture(), 0.42f);
+            if (cachedStageOneRoofMaterial == null)
+                cachedStageOneRoofMaterial = RuntimeMaterialFactory.Create(
+                    "PW_StageOne_SlateRoofFallback", new Color(0.095f, 0.115f, 0.145f));
+            return ConfigureStageOneSurface(cachedStageOneRoofMaterial, 0.12f, 0.28f);
+        }
+
+        private static Material GetStageOneFacadeMaterial(int paletteIndex, Color tint)
+        {
+            if (stageOneFacadeMaterialCache.TryGetValue(paletteIndex, out Material cached) && cached != null)
+                return cached;
+            Material material = RuntimeMaterialFactory.CreateTextured(
+                "PW_StageOne_Facade_" + paletteIndex, tint, GetStageOneFacadeTexture(), 0.48f);
+            if (material == null)
+                material = RuntimeMaterialFactory.Create("PW_StageOne_FacadeFallback_" + paletteIndex, tint);
+            material = ConfigureStageOneSurface(material, 0f, 0.12f);
+            stageOneFacadeMaterialCache[paletteIndex] = material;
+            return material;
         }
 
         private GameObject CreateAndroidQuadBatch(string objectName, List<Vector3> vertices, List<int> triangles, Material material)
@@ -1969,12 +2200,15 @@ namespace PersiaWar.Unity2D5D
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0, true);
             if (!stageTwoRequested &&
-                (objectName == "AndroidRoadGrid" || objectName == "AndroidSecondaryAlleys"))
+                (objectName == "AndroidRoadGrid" ||
+                 objectName == "AndroidSecondaryAlleys" ||
+                 objectName == "AndroidSidewalkGrid"))
             {
-                Vector2[] asphaltUv = new Vector2[vertices.Count];
+                Vector2[] surfaceUvs = new Vector2[vertices.Count];
+                float uvScale = objectName == "AndroidSidewalkGrid" ? 0.22f : 0.28f;
                 for (int i = 0; i < vertices.Count; i++)
-                    asphaltUv[i] = new Vector2(vertices[i].x * 0.28f, vertices[i].z * 0.28f);
-                mesh.uv = asphaltUv;
+                    surfaceUvs[i] = new Vector2(vertices[i].x * uvScale, vertices[i].z * uvScale);
+                mesh.uv = surfaceUvs;
             }
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -2358,7 +2592,9 @@ namespace PersiaWar.Unity2D5D
                     new Color(0.63f, 0.70f, 0.58f)
                 };
             int paletteIndex = Mathf.Abs(Mathf.RoundToInt(position.x + position.z)) % palette.Length;
-            Material facade = stageTwoRequested ? MakeStageTwoLitMaterial("CityFacade_" + paletteIndex, palette[paletteIndex]) : MakeMaterial("CityFacade_" + paletteIndex, palette[paletteIndex]);
+            Material facade = stageTwoRequested
+                ? MakeStageTwoLitMaterial("CityFacade_" + paletteIndex, palette[paletteIndex])
+                : GetStageOneFacadeMaterial(paletteIndex, palette[paletteIndex]);
             Material trim = stageTwoRequested ? MakeStageTwoLitMaterial("CityTrim_" + paletteIndex, Color.Lerp(palette[paletteIndex], Color.white, 0.28f)) : MakeMaterial("CityTrim_" + paletteIndex, Color.Lerp(palette[paletteIndex], Color.white, 0.28f));
             Material darkWindow = androidWindowMaterial != null
                 ? androidWindowMaterial
@@ -2862,46 +3098,59 @@ namespace PersiaWar.Unity2D5D
                 androidBoxBatches.Add(material, batch);
             }
 
-            AddAndroidBoxGeometry(batch.Vertices, batch.Normals, batch.Triangles, position, size);
+            AddAndroidBoxGeometry(batch.Vertices, batch.Normals, batch.Uvs, batch.Triangles, position, size);
         }
 
         private void AddAndroidBoxGeometry(
             List<Vector3> vertices,
             List<Vector3> normals,
+            List<Vector2> uvs,
             List<int> triangles,
             Vector3 center,
             Vector3 size)
         {
             Vector3 h = size * 0.5f;
 
-            AddAndroidBoxFace(vertices, normals, triangles,
+            AddAndroidBoxFace(vertices, normals, uvs, triangles,
                 new Vector3(-h.x, -h.y, -h.z), new Vector3(h.x, -h.y, -h.z),
                 new Vector3(h.x, -h.y, h.z), new Vector3(-h.x, -h.y, h.z), Vector3.down, center);
 
-            AddAndroidBoxFace(vertices, normals, triangles,
+            AddAndroidBoxFace(vertices, normals, uvs, triangles,
                 new Vector3(-h.x, h.y, -h.z), new Vector3(-h.x, h.y, h.z),
                 new Vector3(h.x, h.y, h.z), new Vector3(h.x, h.y, -h.z), Vector3.up, center);
 
-            AddAndroidBoxFace(vertices, normals, triangles,
+            AddAndroidBoxFace(vertices, normals, uvs, triangles,
                 new Vector3(-h.x, -h.y, -h.z), new Vector3(-h.x, h.y, -h.z),
                 new Vector3(h.x, h.y, -h.z), new Vector3(h.x, -h.y, -h.z), Vector3.back, center);
 
-            AddAndroidBoxFace(vertices, normals, triangles,
+            AddAndroidBoxFace(vertices, normals, uvs, triangles,
                 new Vector3(h.x, -h.y, -h.z), new Vector3(h.x, h.y, -h.z),
                 new Vector3(h.x, h.y, h.z), new Vector3(h.x, -h.y, h.z), Vector3.right, center);
 
-            AddAndroidBoxFace(vertices, normals, triangles,
+            AddAndroidBoxFace(vertices, normals, uvs, triangles,
                 new Vector3(h.x, -h.y, h.z), new Vector3(h.x, h.y, h.z),
                 new Vector3(-h.x, h.y, h.z), new Vector3(-h.x, -h.y, h.z), Vector3.forward, center);
 
-            AddAndroidBoxFace(vertices, normals, triangles,
+            AddAndroidBoxFace(vertices, normals, uvs, triangles,
                 new Vector3(-h.x, -h.y, h.z), new Vector3(-h.x, h.y, h.z),
                 new Vector3(-h.x, h.y, -h.z), new Vector3(-h.x, -h.y, -h.z), Vector3.left, center);
+        }
+
+        private static Vector2 ProjectAndroidBoxUv(Vector3 point, Vector3 normal)
+        {
+            // One UV unit represents one world metre. Every face receives a stable
+            // planar projection, so tileable facade/roof materials repeat cleanly.
+            if (Mathf.Abs(normal.y) > 0.5f)
+                return new Vector2(point.x, point.z);
+            if (Mathf.Abs(normal.x) > 0.5f)
+                return new Vector2(point.z, point.y);
+            return new Vector2(point.x, point.y);
         }
 
         private void AddAndroidBoxFace(
             List<Vector3> vertices,
             List<Vector3> normals,
+            List<Vector2> uvs,
             List<int> triangles,
             Vector3 a,
             Vector3 b,
@@ -2919,6 +3168,10 @@ namespace PersiaWar.Unity2D5D
             normals.Add(normal);
             normals.Add(normal);
             normals.Add(normal);
+            uvs.Add(ProjectAndroidBoxUv(a, normal));
+            uvs.Add(ProjectAndroidBoxUv(b, normal));
+            uvs.Add(ProjectAndroidBoxUv(c, normal));
+            uvs.Add(ProjectAndroidBoxUv(d, normal));
             triangles.Add(start + 0);
             triangles.Add(start + 1);
             triangles.Add(start + 2);
@@ -3070,6 +3323,7 @@ namespace PersiaWar.Unity2D5D
 
                 mesh.SetVertices(batch.Vertices);
                 mesh.SetNormals(batch.Normals);
+                mesh.SetUVs(0, batch.Uvs);
                 mesh.SetTriangles(batch.Triangles, 0, true);
                 mesh.RecalculateBounds();
                 mesh.UploadMeshData(true);
