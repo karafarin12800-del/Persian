@@ -18,6 +18,7 @@ on:
       - Persian-war1
       - Persian-war4
       - Persian-war4-graphics
+      - feature/pw4-imported-tactical-soldier-20261221
     paths:
       - 'UnityProject/**'
       - '.github/workflows/unity-android-build.yml'
