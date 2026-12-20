@@ -424,12 +424,14 @@ namespace PersiaWar.Unity2D5D
             if (mobileFemaleHairLeft != null) { mobileFemaleHairLeft.enabled = longHair; SetRendererColor(mobileFemaleHairLeft, hairColor); }
             if (mobileFemaleHairRight != null) { mobileFemaleHairRight.enabled = longHair; SetRendererColor(mobileFemaleHairRight, hairColor); }
             if (mobileFemaleHairCap != null) { mobileFemaleHairCap.enabled = longHair; SetRendererColor(mobileFemaleHairCap, hairColor); }
+            CharacterDetailKit.Apply(mobileModelRoot, true, heroIndex);
         }
 
         private void ApplyMobileEnemyColors(int archetypeIndex)
         {
-            Color body = archetypeIndex == 1 ? new Color(0.48f, 0.15f, 0.12f)
-                : archetypeIndex == 2 ? new Color(0.18f, 0.34f, 0.18f) : new Color(0.32f, 0.20f, 0.42f);
+            // Three alien variants: teal stalker, moss-armoured ravager and violet overlord.
+            Color body = archetypeIndex == 1 ? new Color(0.10f, 0.34f, 0.32f)
+                : archetypeIndex == 2 ? new Color(0.20f, 0.30f, 0.15f) : new Color(0.27f, 0.12f, 0.38f);
             if (mobileModelRoot != null)
                 mobileModelRoot.localScale = archetypeIndex == 1 ? Vector3.one * 0.94f
                     : archetypeIndex == 2 ? Vector3.one * 1.10f : Vector3.one * 1.16f;
@@ -447,17 +449,22 @@ namespace PersiaWar.Unity2D5D
             if (mobileHelmet != null)
                 mobileHelmet.transform.localScale = archetypeIndex == 1 ? new Vector3(0.60f, 0.32f, 0.60f)
                     : archetypeIndex == 2 ? new Vector3(0.78f, 0.42f, 0.74f) : new Vector3(0.76f, 0.44f, 0.70f);
-            SetRendererColor(mobileHead, new Color(0.66f, 0.43f, 0.28f));
+            Color alienSkin = archetypeIndex == 1 ? new Color(0.24f, 0.66f, 0.58f)
+                : archetypeIndex == 2 ? new Color(0.39f, 0.52f, 0.26f) : new Color(0.49f, 0.28f, 0.62f);
+            SetRendererColor(mobileHead, alienSkin);
             SetRendererColor(mobileBody, body * 0.85f);
             SetRendererColor(mobileShirt, body);
             SetRendererColor(mobilePants, new Color(0.09f, 0.09f, 0.12f));
             SetRendererColor(mobileLeftLeg, new Color(0.08f, 0.09f, 0.12f));
             SetRendererColor(mobileRightLeg, new Color(0.08f, 0.09f, 0.12f));
             SetRendererColor(mobileShoes, new Color(0.07f, 0.07f, 0.08f));
-            SetRendererColor(mobileArmor, archetypeIndex == 2 ? new Color(0.18f, 0.45f, 0.22f) : new Color(0.42f, 0.18f, 0.50f));
-            SetRendererColor(mobileHelmet, archetypeIndex == 1 ? new Color(0.28f, 0.13f, 0.14f)
-                : archetypeIndex == 2 ? new Color(0.10f, 0.18f, 0.13f) : new Color(0.42f, 0.16f, 0.52f));
-            if (mobileVisor != null) mobileVisor.enabled = archetypeIndex == 3;
+            SetRendererColor(mobileArmor, archetypeIndex == 1 ? new Color(0.08f, 0.31f, 0.30f)
+                : archetypeIndex == 2 ? new Color(0.35f, 0.43f, 0.20f) : new Color(0.40f, 0.15f, 0.53f));
+            SetRendererColor(mobileHelmet, alienSkin * 0.72f);
+            // Alien skull, horns and crown are supplied by the dedicated cached detail mesh.
+            if (mobileHelmet != null) mobileHelmet.enabled = false;
+            if (mobileVisor != null) mobileVisor.enabled = false;
+            CharacterDetailKit.Apply(mobileModelRoot, false, archetypeIndex);
         }
 
         private static void SetRendererColor(Renderer renderer, Color color)
