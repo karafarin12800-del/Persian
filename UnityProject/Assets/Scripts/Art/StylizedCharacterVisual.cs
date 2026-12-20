@@ -21,6 +21,7 @@ namespace PersiaWar.Unity2D5D
         private ParticleSystem muzzleFlash;
 
         private bool moving;
+        private float moveIntensity = 1f;
         private bool aiming;
         private bool playerCharacter;
         private int archetype = 1;
@@ -153,11 +154,12 @@ namespace PersiaWar.Unity2D5D
                 1f - Mathf.Exp(-18f * Time.deltaTime));
         }
 
-        public void SetMoving(bool value)
+        public void SetMoving(bool value, float intensity = 1f)
         {
             moving = value;
+            moveIntensity = Mathf.Clamp01(intensity);
             if (importedTacticalSoldier != null)
-                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil);
+                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity);
         }
 
         public void SetAiming(bool value)
@@ -166,7 +168,7 @@ namespace PersiaWar.Unity2D5D
             if (mobileCharacterRig != null)
                 mobileCharacterRig.aiming = value || Time.time < fireUntil;
             if (importedTacticalSoldier != null)
-                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil);
+                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity);
         }
 
         public void PlayReload()
@@ -256,7 +258,7 @@ namespace PersiaWar.Unity2D5D
                         if (sprite != null) sprite.enabled = false;
                         if (shadowSprite != null) shadowSprite.enabled = false;
                     }
-                    importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil);
+                    importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity);
                     if (importedTacticalSoldier.Failed && !proceduralHeroFallbackAttempted)
                         ReplaceFailedImportedHeroWithProcedural();
                 }

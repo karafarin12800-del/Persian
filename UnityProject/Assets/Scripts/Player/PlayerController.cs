@@ -237,7 +237,7 @@ namespace PersiaWar.Unity2D5D
             }
 
             if (visual != null)
-                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f);
+                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude);
 
             // Preserve an explicit mobile aim direction as the fallback, but never
             // let the movement stick overwrite it. The nearest nearby enemy takes

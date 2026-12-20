@@ -23,6 +23,7 @@ namespace PersiaWar.Unity2D5D
         private string currentClip;
         private bool moving;
         private bool aiming;
+        private float locomotionSpeed01 = 1f;
         private float oneShotUntil;
         private GameObject modelSceneRoot;
         private Coroutine loadRoutine;
@@ -147,6 +148,7 @@ namespace PersiaWar.Unity2D5D
             }
 
             var renderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
+            ApplyAndroidCharacterMaterials(renderers);
             for (int i = 0; i < renderers.Length; i++)
             {
                 renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -169,10 +171,18 @@ namespace PersiaWar.Unity2D5D
             PlayLoop(desired);
         }
 
-        public void SetLocomotion(bool isMoving, bool isAiming)
+        public void SetLocomotion(bool isMoving, bool isAiming, float speed01 = 1f)
         {
             moving = isMoving;
             aiming = isAiming;
+            locomotionSpeed01 = Mathf.Clamp01(speed01);
+            if (legacyAnimation != null)
+            {
+                if (legacyAnimation["run"] != null)
+                    legacyAnimation["run"].speed = Mathf.Lerp(0.95f, 1.50f, locomotionSpeed01);
+                if (legacyAnimation["aim_run"] != null)
+                    legacyAnimation["aim_run"].speed = Mathf.Lerp(0.90f, 1.35f, locomotionSpeed01);
+            }
             if (IsReady && Time.time >= oneShotUntil)
             {
                 string desired = moving
@@ -182,20 +192,16 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        // The imported generic shooting clip is not authored for this rifle grip
+        // and raises the weapon over the character's head. Keep the compatible aim
+        // pose active for the short firing window instead.
         public void PlayShot()
         {
             if (!IsReady || legacyAnimation == null)
                 return;
-            AnimationState state = legacyAnimation["shoot"];
-            if (state == null)
-                return;
-            if (legacyAnimation.IsPlaying("shoot"))
-            {
-                oneShotUntil = Mathf.Max(oneShotUntil, Time.time + Mathf.Min(state.length, 0.18f));
-                return;
-            }
-            oneShotUntil = Time.time + Mathf.Max(0.12f, state.length * 0.82f);
-            PlayOneShot("shoot", 0.045f);
+            oneShotUntil = Time.time + 0.20f;
+            aiming = true;
+            PlayLoop(moving ? "aim_run" : "aim_idle");
         }
 
         public void PlayReload()
@@ -214,6 +220,57 @@ namespace PersiaWar.Unity2D5D
             AnimationState state = legacyAnimation["melee"];
             oneShotUntil = Time.time + Mathf.Max(0.15f, state.length);
             PlayOneShot("melee", 0.06f);
+        }
+
+        private void ApplyAndroidCharacterMaterials(Renderer[] renderers)
+        {
+            if (renderers == null || renderers.Length == 0)
+                return;
+
+            // Rebind glTFast PBR materials to the project's included mobile shader.
+            // This prevents stripped/unsupported glTF shaders from rendering magenta.
+            Shader mobileShader = Shader.Find("PersiaWar/MobileLit");
+            if (mobileShader == null) mobileShader = Shader.Find("Standard");
+            if (mobileShader == null) mobileShader = Shader.Find("Legacy Shaders/Diffuse");
+            if (mobileShader == null)
+            {
+                Debug.LogWarning("PersiaWar: no compatible mobile character shader was found.");
+                return;
+            }
+
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null) continue;
+                Material[] sourceMaterials = renderer.sharedMaterials;
+                if (sourceMaterials == null || sourceMaterials.Length == 0) continue;
+                var converted = new Material[sourceMaterials.Length];
+
+                for (int m = 0; m < sourceMaterials.Length; m++)
+                {
+                    Material source = sourceMaterials[m];
+                    Material target = new Material(mobileShader);
+                    target.name = source != null ? source.name + "_PWMobile" : "PWMobileCharacter";
+                    if (source != null)
+                    {
+                        Texture texture = source.mainTexture;
+                        if (texture == null && source.HasProperty("_BaseColorTexture"))
+                            texture = source.GetTexture("_BaseColorTexture");
+                        if (texture != null && target.HasProperty("_MainTex"))
+                            target.SetTexture("_MainTex", texture);
+
+                        Color tint = Color.white;
+                        if (source.HasProperty("_Color"))
+                            tint = source.GetColor("_Color");
+                        else if (source.HasProperty("_BaseColorFactor"))
+                            tint = source.GetColor("_BaseColorFactor");
+                        if (target.HasProperty("_Color"))
+                            target.SetColor("_Color", tint);
+                    }
+                    converted[m] = target;
+                }
+                renderer.sharedMaterials = converted;
+            }
         }
 
         private void PlayLoop(string clipName)

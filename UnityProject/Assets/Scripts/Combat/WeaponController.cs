@@ -389,7 +389,7 @@ namespace PersiaWar.Unity2D5D
             }
             gunRoot.localScale = Vector3.one * (heavy ? 1.08f : 1f);
             gunRestLocalPosition = weaponMount != null
-                ? new Vector3(0f, pistol ? 0.115f : 0.075f, pistol ? 0.035f : 0.06f)
+                ? Vector3.zero
                 : (pistol
                     ? new Vector3(0.24f, 0.93f, 0.33f)
                     : (heavy
@@ -667,7 +667,7 @@ namespace PersiaWar.Unity2D5D
 
                 // Keep the weapon visibly lowered when no nearby opponent is present.
                 // The projectile/fire path remains independent from this presentation pose.
-                Quaternion targetRotation = aimRaised
+                Quaternion targetRotation = weaponMount != null || aimRaised
                     ? Quaternion.identity
                     : Quaternion.Euler(19f, 0f, 0f);
                 gunRoot.localRotation = Quaternion.Slerp(
@@ -752,7 +752,7 @@ namespace PersiaWar.Unity2D5D
             if (gunRoot != null)
             {
                 gunRoot.SetParent(weaponMount, false);
-                gunRoot.localPosition = new Vector3(0f, 0.075f, 0.06f);
+                gunRoot.localPosition = Vector3.zero;
                 gunRoot.localRotation = Quaternion.identity;
             }
             if (axeRoot != null)
