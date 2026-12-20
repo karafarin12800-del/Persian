@@ -31,6 +31,8 @@ namespace PersiaWar.Unity2D5D
 
         private Transform mobileModelRoot;
         private CharacterRig mobileCharacterRig;
+        private TacticalSoldierRuntimeModel importedTacticalSoldier;
+        private bool proceduralHeroFallbackAttempted;
         private int mobileHeroIndex = -1;
         private Transform mobileLeftArmPivot;
         private Transform mobileRightArmPivot;
@@ -67,9 +69,13 @@ namespace PersiaWar.Unity2D5D
         private Renderer mobilePackPouchRight;
 
         public Transform Muzzle => muzzle;
-        public Transform WeaponMount => mobileCharacterRig != null && mobileCharacterRig.weaponMount != null
-            ? mobileCharacterRig.weaponMount
-            : (mobileModelRoot != null ? mobileModelRoot : transform);
+        public Transform WeaponMount => importedTacticalSoldier != null && importedTacticalSoldier.IsReady &&
+            importedTacticalSoldier.WeaponMount != null
+                ? importedTacticalSoldier.WeaponMount
+                : (mobileCharacterRig != null && mobileCharacterRig.weaponMount != null
+                    ? mobileCharacterRig.weaponMount
+                    : (mobileModelRoot != null ? mobileModelRoot : transform));
+        public bool UsesImportedCharacterModel => importedTacticalSoldier != null && importedTacticalSoldier.IsReady;
 
         public static StylizedCharacterVisual Attach(Transform owner, bool isPlayer, int characterArchetype)
         {
@@ -150,6 +156,8 @@ namespace PersiaWar.Unity2D5D
         public void SetMoving(bool value)
         {
             moving = value;
+            if (importedTacticalSoldier != null)
+                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil);
         }
 
         public void SetAiming(bool value)
@@ -157,6 +165,20 @@ namespace PersiaWar.Unity2D5D
             aiming = value;
             if (mobileCharacterRig != null)
                 mobileCharacterRig.aiming = value || Time.time < fireUntil;
+            if (importedTacticalSoldier != null)
+                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil);
+        }
+
+        public void PlayReload()
+        {
+            if (importedTacticalSoldier != null)
+                importedTacticalSoldier.PlayReload();
+        }
+
+        public void PlayMelee()
+        {
+            if (importedTacticalSoldier != null)
+                importedTacticalSoldier.PlayMelee();
         }
 
         public void PlayFire(float fireInterval)
@@ -168,6 +190,8 @@ namespace PersiaWar.Unity2D5D
             fireUntil = Mathf.Max(fireUntil, Time.time + Mathf.Max(0.22f, interval * 1.35f));
             if (mobileCharacterRig != null)
                 mobileCharacterRig.Kick(0.55f);
+            if (importedTacticalSoldier != null)
+                importedTacticalSoldier.PlayShot();
             // The muzzle flash is a presentation effect, not a dependency for entering
             // the match. Allocate it only when the first shot is actually fired.
             if (muzzleFlash == null)
@@ -225,7 +249,18 @@ namespace PersiaWar.Unity2D5D
             {
                 mobileModelRoot.localPosition = new Vector3(0f, bob, 0f);
 
-                if (mobileCharacterRig != null)
+                if (importedTacticalSoldier != null)
+                {
+                    if (importedTacticalSoldier.IsReady)
+                    {
+                        if (sprite != null) sprite.enabled = false;
+                        if (shadowSprite != null) shadowSprite.enabled = false;
+                    }
+                    importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil);
+                    if (importedTacticalSoldier.Failed && !proceduralHeroFallbackAttempted)
+                        ReplaceFailedImportedHeroWithProcedural();
+                }
+                else if (mobileCharacterRig != null)
                 {
                     mobileCharacterRig.moveSpeed01 = moving ? 1f : 0f;
                     mobileCharacterRig.aiming = aiming || Time.time < fireUntil;
@@ -252,9 +287,71 @@ namespace PersiaWar.Unity2D5D
         }
 
 
+        private void EnsureImportedTacticalSoldier()
+        {
+            if (mobileHeroIndex == 0 && mobileModelRoot != null &&
+                importedTacticalSoldier != null && !importedTacticalSoldier.Failed)
+                return;
+            if (mobileModelRoot != null)
+            {
+                mobileModelRoot.gameObject.SetActive(false);
+                Destroy(mobileModelRoot.gameObject);
+            }
+            mobileCharacterRig = null;
+            mobileLeftArmPivot = mobileRightArmPivot = null;
+            mobileLeftLegPivot = mobileRightLegPivot = null;
+            mobileModelRoot = new GameObject("MobileImportedTacticalSoldier").transform;
+            mobileModelRoot.SetParent(artRoot, false);
+            mobileModelRoot.localPosition = Vector3.zero;
+            mobileModelRoot.localRotation = Quaternion.identity;
+            mobileModelRoot.localScale = Vector3.one;
+            mobileHeroIndex = 0;
+            proceduralHeroFallbackAttempted = false;
+            importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
+            importedTacticalSoldier.BeginLoad(mobileModelRoot);
+            StartupCheckpoint.Set("AndroidTacticalSoldierRequested");
+        }
+
+        private void ReplaceFailedImportedHeroWithProcedural()
+        {
+            proceduralHeroFallbackAttempted = true;
+            if (mobileModelRoot != null)
+            {
+                mobileModelRoot.gameObject.SetActive(false);
+                Destroy(mobileModelRoot.gameObject);
+            }
+            importedTacticalSoldier = null;
+            mobileModelRoot = null;
+            mobileCharacterRig = CharacterModelFactory.Create(
+                CharacterStyle.HeroArdeshir, artRoot, Vector3.zero, 1f);
+            if (mobileCharacterRig == null)
+            {
+                Debug.LogError("PersiaWar: imported soldier failed and procedural hero fallback could not be created.");
+                if (sprite != null) sprite.enabled = true;
+                if (shadowSprite != null) shadowSprite.enabled = true;
+                return;
+            }
+            mobileModelRoot = mobileCharacterRig.transform;
+            mobileModelRoot.localPosition = Vector3.zero;
+            mobileHeroIndex = 0;
+            mobileCharacterRig.moveSpeed01 = 0f;
+            mobileCharacterRig.aiming = false;
+            if (sprite != null) sprite.enabled = false;
+            if (shadowSprite != null) shadowSprite.enabled = false;
+            StartupCheckpoint.Set("AndroidProceduralHeroFallbackReady");
+        }
+
         private void EnsureDetailedMobilePlayerCharacter(int heroIndex)
         {
             heroIndex = Mathf.Clamp(heroIndex, 0, 5);
+            if (heroIndex == 0)
+            {
+                if (proceduralHeroFallbackAttempted && mobileCharacterRig != null)
+                    return;
+                EnsureImportedTacticalSoldier();
+                return;
+            }
+
             if (mobileCharacterRig != null && mobileHeroIndex == heroIndex)
             {
                 if (sprite != null) sprite.enabled = false;
@@ -269,6 +366,8 @@ namespace PersiaWar.Unity2D5D
             }
             mobileModelRoot = null;
             mobileCharacterRig = null;
+            importedTacticalSoldier = null;
+            proceduralHeroFallbackAttempted = false;
             mobileHeroIndex = -1;
             mobileLeftArmPivot = mobileRightArmPivot = null;
             mobileLeftLegPivot = mobileRightLegPivot = null;
