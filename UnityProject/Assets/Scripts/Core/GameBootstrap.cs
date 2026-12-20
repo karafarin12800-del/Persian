@@ -2139,12 +2139,14 @@ namespace PersiaWar.Unity2D5D
         {
             if (cachedStageOneGroundMaterial != null)
                 return cachedStageOneGroundMaterial;
+            // Retain the original authored Stage 1 grass base tint; the runtime
+            // grade below still mutes the displayed green to match the established look.
             cachedStageOneGroundMaterial = RuntimeMaterialFactory.CreateTextured(
-                "PW_StageOne_GrassGround", new Color(0.10f, 0.34f, 0.075f),
+                "PW_StageOne_GrassGround", new Color(0.12f, 0.46f, 0.08f),
                 GetStageOneGrassTexture(), 22f);
             if (cachedStageOneGroundMaterial == null)
                 cachedStageOneGroundMaterial = RuntimeMaterialFactory.Create(
-                    "PW_StageOne_GrassGroundFallback", new Color(0.10f, 0.34f, 0.075f));
+                    "PW_StageOne_GrassGroundFallback", new Color(0.12f, 0.46f, 0.08f));
             return ConfigureStageOneSurface(cachedStageOneGroundMaterial, 0f, 0.06f);
         }
 
