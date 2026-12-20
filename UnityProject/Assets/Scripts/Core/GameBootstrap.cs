@@ -57,6 +57,9 @@ namespace PersiaWar.Unity2D5D
         private readonly Dictionary<int, Material> stageTwoLitMaterialCache =
             new Dictionary<int, Material>();
         private Shader stageTwoLitShader;
+        private Shader stageOneMobileLitShader;
+        private readonly Dictionary<int, Material> stageOneMobileLitMaterialCache =
+            new Dictionary<int, Material>();
         // Each Android house owns its own batched renderers so the camera can fade
         // only the building that actually blocks the player, not every house at once.
         private Transform androidCurrentBuildingRoot;
@@ -328,12 +331,27 @@ namespace PersiaWar.Unity2D5D
 
         private void ConfigureLighting()
         {
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.24f, 0.27f, 0.30f);
             RenderSettings.fog = false;
 #if UNITY_ANDROID
             QualitySettings.antiAliasing = 0;
 #endif
+            if (stageTwoRequested)
+            {
+                // Preserve the established village lighting profile.
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = new Color(0.24f, 0.27f, 0.30f);
+            }
+            else
+            {
+                // Stage 1: a warm, three-point ambient rig adds readable form to
+                // the city without enabling costly real-time mobile shadows.
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = new Color(0.70f, 0.80f, 0.92f);
+                RenderSettings.ambientEquatorColor = new Color(0.57f, 0.66f, 0.48f);
+                RenderSettings.ambientGroundColor = new Color(0.29f, 0.34f, 0.24f);
+                RenderSettings.reflectionIntensity = 0.32f;
+            }
+
             Light sun = FindFirstObjectByType<Light>();
             if (sun == null)
             {
@@ -342,8 +360,10 @@ namespace PersiaWar.Unity2D5D
                 sun.type = LightType.Directional;
             }
             sun.type = LightType.Directional;
-            sun.intensity = 1.15f;
-            sun.color = new Color(1f, 0.93f, 0.82f);
+            sun.intensity = stageTwoRequested ? 1.15f : 1.28f;
+            sun.color = stageTwoRequested
+                ? new Color(1f, 0.93f, 0.82f)
+                : new Color(1f, 0.965f, 0.88f);
 #if UNITY_ANDROID
             sun.shadows = stageTwoRequested ? LightShadows.Hard : LightShadows.None;
             sun.shadowStrength = stageTwoRequested ? 0.72f : 0f;
@@ -370,7 +390,7 @@ namespace PersiaWar.Unity2D5D
             // too dark on Android and reduced contrast against buildings and sidewalks.
             roadMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("Road", new Color(0.52f, 0.54f, 0.57f))
-                : MakeMaterial("Road", new Color(0.52f, 0.54f, 0.57f));
+                : MakeStageOneLitMaterial("Road", new Color(0.52f, 0.54f, 0.57f));
 
 #if UNITY_ANDROID
             // Android uses a lightweight real 3D terrain mesh rather than the old flat
@@ -380,25 +400,25 @@ namespace PersiaWar.Unity2D5D
             // this path now owns the actual 3D terrain geometry.
             Material groundMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.43f, 0.34f, 0.23f))
-                : MakeMaterial("AndroidGround3D", new Color(0.12f, 0.46f, 0.08f));
+                : MakeStageOneLitMaterial("AndroidGround3D", new Color(0.12f, 0.46f, 0.08f));
             buildingMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f))
-                : MakeMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f));
+                : MakeStageOneLitMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f));
             roofMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidRoof", new Color(0.095f, 0.115f, 0.145f))
-                : MakeMaterial("AndroidRoof", new Color(0.095f, 0.115f, 0.145f));
+                : MakeStageOneLitMaterial("AndroidRoof", new Color(0.095f, 0.115f, 0.145f));
             accentMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidAccent", new Color(0.86f, 0.66f, 0.22f))
-                : MakeMaterial("AndroidAccent", new Color(0.86f, 0.66f, 0.22f));
+                : MakeStageOneLitMaterial("AndroidAccent", new Color(0.86f, 0.66f, 0.22f));
             androidWindowMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidWindow", new Color(0.08f, 0.24f, 0.32f))
-                : MakeMaterial("AndroidWindow", new Color(0.08f, 0.24f, 0.32f));
+                : MakeStageOneLitMaterial("AndroidWindow", new Color(0.08f, 0.24f, 0.32f));
             androidShadowMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidFacadeShadow", new Color(0.24f, 0.19f, 0.16f))
-                : MakeMaterial("AndroidFacadeShadow", new Color(0.24f, 0.19f, 0.16f));
+                : MakeStageOneLitMaterial("AndroidFacadeShadow", new Color(0.24f, 0.19f, 0.16f));
             androidSidewalkMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidSidewalk", new Color(0.58f, 0.54f, 0.47f))
-                : MakeMaterial("AndroidSidewalk", new Color(0.58f, 0.54f, 0.47f));
+                : MakeStageOneLitMaterial("AndroidSidewalk", new Color(0.58f, 0.54f, 0.47f));
 
             // Stage 1 surface pass: retain the established base palette values, then
             // grade the visible colors and add a subtle asphalt albedo. The old flat
@@ -1528,10 +1548,10 @@ namespace PersiaWar.Unity2D5D
 
             Material[] vehicleMaterials =
             {
-                MakeMaterial("VehicleSand", new Color(0.52f, 0.38f, 0.19f)),
-                MakeMaterial("VehicleBlue", new Color(0.12f, 0.28f, 0.46f)),
-                MakeMaterial("VehicleIvory", new Color(0.72f, 0.68f, 0.57f)),
-                MakeMaterial("VehicleRed", new Color(0.48f, 0.16f, 0.12f))
+                MakeStageOneLitMaterial("VehicleSand", new Color(0.52f, 0.38f, 0.19f)),
+                MakeStageOneLitMaterial("VehicleBlue", new Color(0.12f, 0.28f, 0.46f)),
+                MakeStageOneLitMaterial("VehicleIvory", new Color(0.72f, 0.68f, 0.57f)),
+                MakeStageOneLitMaterial("VehicleRed", new Color(0.48f, 0.16f, 0.12f))
             };
 
             // Park vehicles on the primary street centerlines, not on house plots.
@@ -1646,9 +1666,9 @@ namespace PersiaWar.Unity2D5D
                 accentMaterial,
                 false);
 
-            Material wheel = MakeMaterial("VehicleWheel", new Color(0.035f, 0.045f, 0.055f));
-            Material glass = MakeMaterial("VehicleGlass", new Color(0.08f, 0.18f, 0.22f));
-            Material light = MakeMaterial("VehicleLight", new Color(0.95f, 0.82f, 0.45f));
+            Material wheel = MakeStageOneLitMaterial("VehicleWheel", new Color(0.035f, 0.045f, 0.055f));
+            Material glass = MakeStageOneLitMaterial("VehicleGlass", new Color(0.08f, 0.18f, 0.22f));
+            Material light = MakeStageOneLitMaterial("VehicleLight", new Color(0.95f, 0.82f, 0.45f));
 
             float wheelY = 0.34f;
             Vector3[] wheels =
@@ -1677,8 +1697,8 @@ namespace PersiaWar.Unity2D5D
 
         private void BuildAndroidIntersectionsAndLaneMarks(float roadWidth)
         {
-            Material lane = MakeMaterial("AndroidLane", new Color(0.82f, 0.78f, 0.62f));
-            Material curb = MakeMaterial("AndroidCurb", new Color(0.58f, 0.55f, 0.49f));
+            Material lane = MakeStageOneLitMaterial("AndroidLane", new Color(0.82f, 0.78f, 0.62f));
+            Material curb = MakeStageOneLitMaterial("AndroidCurb", new Color(0.58f, 0.55f, 0.49f));
             float half = worldSize * 0.5f;
 
             List<Vector3> verticalVertices = new List<Vector3>(1024);
@@ -1727,7 +1747,7 @@ namespace PersiaWar.Unity2D5D
         {
             if (stageTwoRequested) return;
 
-            Material marking = MakeMaterial("AndroidCrosswalk", new Color(0.84f, 0.85f, 0.81f));
+            Material marking = MakeStageOneLitMaterial("AndroidCrosswalk", new Color(0.84f, 0.85f, 0.81f));
             List<Vector3> vertices = new List<Vector3>(8192);
             List<int> triangles = new List<int>(12288);
             float half = worldSize * 0.5f;
@@ -1797,8 +1817,7 @@ namespace PersiaWar.Unity2D5D
             for (int i = 0; i < vertices.Count; i++)
                 roadUv[i] = new Vector2(vertices[i].x * 0.25f, vertices[i].z * 0.25f);
             mesh.uv = roadUv;
-            if (stageTwoRequested)
-                mesh.RecalculateNormals();
+            mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
 
@@ -2180,19 +2199,19 @@ namespace PersiaWar.Unity2D5D
                     new Color(0.50f, 0.57f, 0.44f)
                 };
             int paletteIndex = Mathf.Abs(Mathf.RoundToInt(position.x + position.z)) % palette.Length;
-            Material facade = stageTwoRequested ? MakeStageTwoLitMaterial("CityFacade_" + paletteIndex, palette[paletteIndex]) : MakeMaterial("CityFacade_" + paletteIndex, palette[paletteIndex]);
+            Material facade = stageTwoRequested ? MakeStageTwoLitMaterial("CityFacade_" + paletteIndex, palette[paletteIndex]) : MakeStageOneLitMaterial("CityFacade_" + paletteIndex, palette[paletteIndex]);
             float trimBlend = stageTwoRequested ? 0.28f : 0.14f;
             Color trimColor = Color.Lerp(palette[paletteIndex], Color.white, trimBlend);
             Material trim = stageTwoRequested
                 ? MakeStageTwoLitMaterial("CityTrim_" + paletteIndex, trimColor)
-                : MakeMaterial("CityTrim_" + paletteIndex, trimColor);
+                : MakeStageOneLitMaterial("CityTrim_" + paletteIndex, trimColor);
             Material darkWindow = androidWindowMaterial != null
                 ? androidWindowMaterial
-                : (stageTwoRequested ? MakeStageTwoLitMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)) : MakeMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)));
-            Material door = stageTwoRequested ? MakeStageTwoLitMaterial("CityDoor_" + paletteIndex, new Color(0.16f, 0.12f, 0.10f)) : MakeMaterial("CityDoor_" + paletteIndex, new Color(0.16f, 0.12f, 0.10f));
-            Material rooftop = stageTwoRequested ? MakeStageTwoLitMaterial("RooftopEquipment_" + paletteIndex, new Color(0.31f, 0.33f, 0.34f)) : MakeMaterial("RooftopEquipment_" + paletteIndex, new Color(0.31f, 0.33f, 0.34f));
-            Material planter = stageTwoRequested ? MakeStageTwoLitMaterial("Planter", new Color(0.25f, 0.20f, 0.13f)) : MakeMaterial("Planter", new Color(0.25f, 0.20f, 0.13f));
-            Material hedge = stageTwoRequested ? MakeStageTwoLitMaterial("Hedge", new Color(0.18f, 0.42f, 0.18f)) : MakeMaterial("Hedge", new Color(0.18f, 0.42f, 0.18f));
+                : (stageTwoRequested ? MakeStageTwoLitMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)) : MakeStageOneLitMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)));
+            Material door = stageTwoRequested ? MakeStageTwoLitMaterial("CityDoor_" + paletteIndex, new Color(0.16f, 0.12f, 0.10f)) : MakeStageOneLitMaterial("CityDoor_" + paletteIndex, new Color(0.16f, 0.12f, 0.10f));
+            Material rooftop = stageTwoRequested ? MakeStageTwoLitMaterial("RooftopEquipment_" + paletteIndex, new Color(0.31f, 0.33f, 0.34f)) : MakeStageOneLitMaterial("RooftopEquipment_" + paletteIndex, new Color(0.31f, 0.33f, 0.34f));
+            Material planter = stageTwoRequested ? MakeStageTwoLitMaterial("Planter", new Color(0.25f, 0.20f, 0.13f)) : MakeStageOneLitMaterial("Planter", new Color(0.25f, 0.20f, 0.13f));
+            Material hedge = stageTwoRequested ? MakeStageTwoLitMaterial("Hedge", new Color(0.18f, 0.42f, 0.18f)) : MakeStageOneLitMaterial("Hedge", new Color(0.18f, 0.42f, 0.18f));
 
             float doorWidth = isWarehouse
                 ? Mathf.Min(3.4f, footprint * 0.32f)
@@ -2404,11 +2423,13 @@ namespace PersiaWar.Unity2D5D
 
             // Reuse the same lit materials in both stages for consistent leaf colour and shading.
             if (androidTreeTrunkMaterial == null)
-                androidTreeTrunkMaterial = MakeStageTwoLitMaterial(
-                    "AndroidTreeTrunk", new Color(0.25f, 0.16f, 0.09f));
+                androidTreeTrunkMaterial = stageTwoRequested
+                    ? MakeStageTwoLitMaterial("AndroidTreeTrunk", new Color(0.25f, 0.16f, 0.09f))
+                    : MakeStageOneLitMaterial("AndroidTreeTrunk", new Color(0.25f, 0.16f, 0.09f));
             if (androidTreeCrownMaterial == null)
-                androidTreeCrownMaterial = MakeStageTwoLitMaterial(
-                    "AndroidTreeCrown", new Color(0.17f, 0.40f, 0.14f));
+                androidTreeCrownMaterial = stageTwoRequested
+                    ? MakeStageTwoLitMaterial("AndroidTreeCrown", new Color(0.17f, 0.40f, 0.14f))
+                    : MakeStageOneLitMaterial("AndroidTreeCrown", new Color(0.17f, 0.40f, 0.14f));
 
             CreateAndroidBox(
                 "TreeTrunk",
@@ -2418,8 +2439,9 @@ namespace PersiaWar.Unity2D5D
                 true);
 
             if (androidTreeCrownHighlightMaterial == null)
-                androidTreeCrownHighlightMaterial = MakeStageTwoLitMaterial(
-                    "AndroidTreeCrownHighlight", new Color(0.23f, 0.47f, 0.16f));
+                androidTreeCrownHighlightMaterial = stageTwoRequested
+                    ? MakeStageTwoLitMaterial("AndroidTreeCrownHighlight", new Color(0.23f, 0.47f, 0.16f))
+                    : MakeStageOneLitMaterial("AndroidTreeCrownHighlight", new Color(0.23f, 0.47f, 0.16f));
 
             Transform treeRoot = androidCurrentBuildingRoot;
             Transform canopyRoot = new GameObject("TreeCanopyWindRoot").transform;
@@ -2531,9 +2553,9 @@ namespace PersiaWar.Unity2D5D
         {
             position.y = CalculateAndroidTerrainHeight(position.x, position.z);
             if (androidLampMaterial == null)
-                androidLampMaterial = MakeMaterial("AndroidLamp", new Color(0.10f, 0.12f, 0.14f));
+                androidLampMaterial = MakeStageOneLitMaterial("AndroidLamp", new Color(0.10f, 0.12f, 0.14f));
             if (androidLampGlowMaterial == null)
-                androidLampGlowMaterial = MakeMaterial("AndroidLampGlow", new Color(0.95f, 0.78f, 0.30f));
+                androidLampGlowMaterial = MakeStageOneLitMaterial("AndroidLampGlow", new Color(0.95f, 0.78f, 0.30f));
 
             CreateAndroidBox(
                 "LampPost",
@@ -2983,6 +3005,52 @@ namespace PersiaWar.Unity2D5D
                 if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
                 if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.08f);
                 stageTwoLitMaterialCache[key] = material;
+                return material;
+            }
+        }
+
+        private Material MakeStageOneLitMaterial(string name, Color color)
+        {
+            Shader shader = stageOneMobileLitShader;
+            if (shader == null || !shader.isSupported)
+            {
+                shader = Resources.Load<Shader>("PersiaWarMobileLit");
+                if (shader == null || !shader.isSupported)
+                    shader = Resources.Load<Shader>("PersiaWarLit");
+                if (shader == null || !shader.isSupported)
+                    shader = Shader.Find("Standard");
+
+                if (shader == null || !shader.isSupported)
+                    return MakeMaterial(name, color);
+
+                stageOneMobileLitShader = shader;
+            }
+
+            unchecked
+            {
+                int key = shader.GetInstanceID();
+                key = key * 31 + Mathf.RoundToInt(color.r * 255f);
+                key = key * 31 + Mathf.RoundToInt(color.g * 255f);
+                key = key * 31 + Mathf.RoundToInt(color.b * 255f);
+                key = key * 31 + Mathf.RoundToInt(color.a * 255f);
+
+                if (stageOneMobileLitMaterialCache.TryGetValue(key, out Material cached) && cached != null)
+                    return cached;
+
+                Material material = new Material(shader)
+                {
+                    name = name,
+                    enableInstancing = true
+                };
+                if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+                if (material.HasProperty("_MainTex") && material.mainTexture == null)
+                    material.mainTexture = Texture2D.whiteTexture;
+                if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
+                if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.12f);
+                if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
+
+                stageOneMobileLitMaterialCache[key] = material;
                 return material;
             }
         }
