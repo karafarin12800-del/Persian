@@ -2448,7 +2448,8 @@ namespace PersiaWar.Unity2D5D
         private void QueueAndroidStreetBin(
             Vector3 position, Material shell, Material lid, Material inset, string prefix)
         {
-            QueueAndroidBox(prefix + "_Body", position + Vector3.up * 0.51f,
+            string bodyObjectName = prefix == "PW_StreetBin" ? "PW_StreetBinBody" : prefix + "_Body";
+            QueueAndroidBox(bodyObjectName, position + Vector3.up * 0.51f,
                 new Vector3(0.58f, 1.02f, 0.52f), shell);
             QueueAndroidBox(prefix + "_Base", position + Vector3.up * 0.09f,
                 new Vector3(0.62f, 0.16f, 0.56f), lid);
