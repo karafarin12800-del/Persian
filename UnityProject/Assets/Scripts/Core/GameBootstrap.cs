@@ -1620,14 +1620,19 @@ namespace PersiaWar.Unity2D5D
                 park + new Vector3(0f, 0.19f, 6.95f), new Vector3(14.2f, 0.06f, 0.20f), parkTrim);
             QueueAndroidBox("PW_CityPark_Path_Edge_S",
                 park + new Vector3(0f, 0.19f, -6.95f), new Vector3(14.2f, 0.06f, 0.20f), parkTrim);
-            QueueAndroidBox("PW_CityPark_Hedge_W",
-                park + new Vector3(-7.1f, 0.48f, 0f), new Vector3(0.55f, 0.80f, 11.5f), parkHedge);
-            QueueAndroidBox("PW_CityPark_Hedge_E",
-                park + new Vector3(7.1f, 0.48f, 0f), new Vector3(0.55f, 0.80f, 11.5f), parkHedge);
-            QueueAndroidBox("PW_CityPark_Hedge_N",
-                park + new Vector3(0f, 0.48f, 7.1f), new Vector3(11.5f, 0.80f, 0.55f), parkHedge);
-            QueueAndroidBox("PW_CityPark_Hedge_S",
-                park + new Vector3(0f, 0.48f, -7.1f), new Vector3(11.5f, 0.80f, 0.55f), parkHedge);
+            // Split each hedge line around the cross-path entrances so the park
+            // reads as an open public space rather than a fenced garden.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox("PW_CityPark_Hedge_W",
+                    park + new Vector3(-7.1f, 0.48f, side * 4.1f), new Vector3(0.55f, 0.80f, 4.0f), parkHedge);
+                QueueAndroidBox("PW_CityPark_Hedge_E",
+                    park + new Vector3(7.1f, 0.48f, side * 4.1f), new Vector3(0.55f, 0.80f, 4.0f), parkHedge);
+                QueueAndroidBox("PW_CityPark_Hedge_N",
+                    park + new Vector3(side * 4.1f, 0.48f, 7.1f), new Vector3(4.0f, 0.80f, 0.55f), parkHedge);
+                QueueAndroidBox("PW_CityPark_Hedge_S",
+                    park + new Vector3(side * 4.1f, 0.48f, -7.1f), new Vector3(4.0f, 0.80f, 0.55f), parkHedge);
+            }
 
             QueueAndroidBox("PW_CityPark_Fountain_Base",
                 park + Vector3.up * 0.32f, new Vector3(2.6f, 0.32f, 2.6f), parkStone);
