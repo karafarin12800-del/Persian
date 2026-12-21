@@ -266,7 +266,7 @@ namespace PersiaWar.Unity2D5D
                             tint = source.GetColor("_BaseColor");
                         else if (source.HasProperty("_Color"))
                             tint = source.GetColor("_Color");
-                        tint = ApplyPersianSoldierPalette(source.name, tint);
+                        tint = ApplyPersianSoldierPalette(source.name, tint, m);
                         if (target.HasProperty("_Color"))
                             target.SetColor("_Color", tint);
 
@@ -293,33 +293,40 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        private static Color ApplyPersianSoldierPalette(string materialName, Color imported)
+        private static Color ApplyPersianSoldierPalette(string materialName, Color imported, int materialIndex)
         {
-            // The supplied soldier GLB intentionally uses very dark flat PBR factors
-            // and has no embedded colour maps. Keep its tactical silhouette, but lift
-            // each authored material into a readable Persian olive/bronze/steel palette.
+            // Exact source names are preferred. Material-index fallbacks cover glTFast
+            // versions that rename the 11 bundled materials to Material_0..Material_10.
             string name = materialName ?? string.Empty;
-            if (name.IndexOf("Clothes", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.16f, 0.24f, 0.17f, imported.a);
-            if (name.IndexOf("Iron", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.23f, 0.29f, 0.30f, imported.a);
-            if (name.IndexOf("Fabric", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.38f, 0.31f, 0.18f, imported.a);
-            if (name.IndexOf("Metal", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.43f, 0.40f, 0.32f, imported.a);
-            if (name.IndexOf("Elements", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.08f, 0.11f, 0.10f, imported.a);
-            if (name.IndexOf("Armor", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.28f, 0.36f, 0.19f, imported.a);
-            if (name.IndexOf("Flesh", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("Skin", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.55f, 0.38f, 0.26f, imported.a);
-            if (name.IndexOf("Shoes", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("Boots", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.09f, 0.08f, 0.07f, imported.a);
-            if (name.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new Color(0.04f, 0.18f, 0.20f, imported.a);
-            return imported;
+            Color palette;
+            if (name.IndexOf("Clothes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 0)
+                palette = new Color(0.20f, 0.34f, 0.22f, imported.a);          // field uniform
+            else if (name.IndexOf("Iron", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 1)
+                palette = new Color(0.30f, 0.38f, 0.43f, imported.a);         // dark steel
+            else if (name.IndexOf("Fabric", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 2)
+                palette = new Color(0.55f, 0.39f, 0.20f, imported.a);         // canvas / leather
+            else if (name.IndexOf("Metal", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 3)
+                palette = new Color(0.62f, 0.67f, 0.70f, imported.a);         // silver fittings
+            else if (name.IndexOf("Elements", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 4)
+                palette = new Color(0.10f, 0.13f, 0.14f, imported.a);         // graphite
+            else if (name.IndexOf("Armor", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 5)
+                palette = new Color(0.34f, 0.48f, 0.25f, imported.a);         // olive armor
+            else if (name.IndexOf("Flesh", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 6)
+                palette = new Color(0.66f, 0.45f, 0.31f, imported.a);         // skin
+            else if (name.IndexOf("Shoes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 7)
+                palette = new Color(0.12f, 0.13f, 0.14f, imported.a);
+            else if (name.IndexOf("Boots", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 8)
+                palette = new Color(0.075f, 0.085f, 0.09f, imported.a);
+            else if (name.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 9)
+                palette = new Color(0.08f, 0.34f, 0.42f, imported.a);
+            else if (name.IndexOf("Skin", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 10)
+                palette = new Color(0.70f, 0.50f, 0.36f, imported.a);
+            else
+                palette = imported;
+
+            // Do not multiply by the source's intentionally near-black factors; the
+            // authored mesh/material names supply the actual visible colour family.
+            return palette;
         }
 
         private static Texture2D CreateDetailTexture(string materialName)
