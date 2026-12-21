@@ -123,26 +123,30 @@ namespace PersiaWar.Unity2D5D
             SetWrapMode("death", WrapMode.Once);
 
             Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
+            Transform identityAnchor = null;
             // The bundled WeaponSocket is authored with a 100x child scale and a
-            // large offset. Parenting the runtime rifle directly to it compounds
-            // those transforms and flips the grip on some Android import paths.
-            // Bind to the actual right-hand bone; the weapon mesh is authored along +Z.
+            // large offset. Bind the runtime weapon to the actual right-hand bone.
             for (int i = 0; i < bones.Length; i++)
             {
                 if (bones[i].name == "mixamorig:RightHand")
-                {
                     WeaponMount = bones[i];
-                    break;
-                }
+                else if (bones[i].name == "mixamorig:Spine2")
+                    identityAnchor = bones[i];
             }
             if (WeaponMount == null)
             {
                 Fail("The tactical soldier is missing its right-hand weapon socket.");
                 yield break;
             }
+            if (identityAnchor == null)
+            {
+                for (int i = 0; i < bones.Length; i++)
+                    if (bones[i].name == "mixamorig:Spine1") { identityAnchor = bones[i]; break; }
+            }
 
             var renderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
             ApplyAndroidCharacterMaterials(renderers);
+            ApplyPersianHeroAccessories(identityAnchor);
             for (int i = 0; i < renderers.Length; i++)
             {
                 renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -217,6 +221,66 @@ namespace PersiaWar.Unity2D5D
             AnimationState state = legacyAnimation["melee"];
             oneShotUntil = Time.time + Mathf.Max(0.15f, state.length);
             PlayOneShot("melee", 0.06f);
+        }
+
+        private static void ApplyPersianHeroAccessories(Transform anchor)
+        {
+            if (anchor == null) return;
+
+            // A lightweight crimson shoulder cape and Persian chest crest make the
+            // main playable soldier read as Ardeshir rather than a generic olive NPC.
+            // Both are proper meshes attached to the animated spine, not screen sprites.
+            Color32 white = new Color32(255, 255, 255, 255);
+
+            MeshKit capeKit = new MeshKit();
+            capeKit.AddTaper(Vector3.zero,
+                new Vector2(0.34f, 0.045f), new Vector2(0.56f, 0.035f),
+                0.78f, white, Quaternion.Euler(90f, 0f, 0f));
+            Mesh capeMesh = capeKit.Build("PW_Ardeshir_CapeMesh");
+            Material capeMaterial = RuntimeMaterialFactory.Create(
+                "PW_Ardeshir_Cape", new Color(0.42f, 0.055f, 0.11f));
+            AddAccessoryMesh(anchor, "PW_Ardeshir_CrimsonCape", capeMesh, capeMaterial,
+                new Vector3(0f, -0.24f, -0.18f));
+
+            MeshKit crestKit = new MeshKit();
+            crestKit.AddTaper(Vector3.zero,
+                new Vector2(0.16f, 0.19f), new Vector2(0.09f, 0.11f),
+                0.045f, white, Quaternion.identity);
+            Mesh crestMesh = crestKit.Build("PW_Ardeshir_ChestCrestMesh");
+            Material crestMaterial = RuntimeMaterialFactory.Create(
+                "PW_Ardeshir_ChestCrest", new Color(0.86f, 0.66f, 0.24f));
+            AddAccessoryMesh(anchor, "PW_Ardeshir_PersianChestCrest", crestMesh, crestMaterial,
+                new Vector3(0f, 0.12f, 0.16f));
+
+            MeshKit gemKit = new MeshKit();
+            gemKit.AddTaper(Vector3.zero,
+                new Vector2(0.055f, 0.075f), new Vector2(0.025f, 0.035f),
+                0.025f, white, Quaternion.identity);
+            Mesh gemMesh = gemKit.Build("PW_Ardeshir_ChestGemMesh");
+            Material gemMaterial = RuntimeMaterialFactory.Create(
+                "PW_Ardeshir_ChestGem", new Color(0.08f, 0.55f, 0.63f));
+            AddAccessoryMesh(anchor, "PW_Ardeshir_TurquoiseChestGem", gemMesh, gemMaterial,
+                new Vector3(0f, 0.12f, 0.205f));
+
+            StartupCheckpoint.Set("ArdeshirPersianOutfitDetailsReady");
+        }
+
+        private static void AddAccessoryMesh(Transform parent, string objectName,
+            Mesh mesh, Material material, Vector3 localPosition)
+        {
+            if (parent == null || mesh == null || material == null) return;
+            GameObject accessory = new GameObject(objectName);
+            accessory.transform.SetParent(parent, false);
+            accessory.transform.localPosition = localPosition;
+            accessory.transform.localRotation = Quaternion.identity;
+            accessory.transform.localScale = Vector3.one;
+
+            MeshFilter filter = accessory.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = accessory.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            renderer.receiveShadows = true;
         }
 
         private void ApplyAndroidCharacterMaterials(Renderer[] renderers)
