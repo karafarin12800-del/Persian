@@ -189,8 +189,8 @@ jobs:
           assert 'CharacterStyle.AlienScout' in model_factory and 'CharacterStyle.AlienBrute' in model_factory and 'CharacterStyle.AlienHunter' in model_factory, 'Stage 3 alien archetypes must use distinct detailed models.'
           assert 'bool castCharacterShadows, bool receiveCharacterShadows' in model_factory and 'renderer.receiveShadows = receiveCharacterShadows;' in model_factory, 'Enemy meshes must receive world lighting without adding large-wave shadow casters.'
           assert 'CharacterStyle.Soldier' in enemy_chase and 'CharacterStyle.RoyalScout' in enemy_chase and 'CharacterStyle.DesertKnight' in enemy_chase, 'All human enemy archetypes must use the shared detailed character factory.'
-          assert 'CharacterStyle.StageTwoAlienScout' in enemy_chase and 'CharacterStyle.StageTwoAlienBrute' in enemy_chase and 'CharacterStyle.StageTwoAlienElite' in enemy_chase, 'Stage 2 green aliens must use three detailed factory-built silhouettes.'
-          assert 'bool stageOneAlien = objectName.StartsWith("Enemy_W"' in enemy_chase and 'style = archetype == 1 ? CharacterStyle.AlienScout' in enemy_chase and 'archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter;' in enemy_chase, 'Stage 1 enemies must use three distinct non-human alien archetypes.'
+          assert 'bool alienEnemy = stageOneAlien || stageTwoAlien || stageThreeAlien || stageFourAlien;' in enemy_chase and 'CharacterStyle.AlienScout' in enemy_chase and 'CharacterStyle.AlienBrute' in enemy_chase and 'CharacterStyle.AlienHunter' in enemy_chase, 'All four stages must share the same three alien faction silhouettes.'
+          assert 'bool stageOneAlien = objectName.StartsWith("Enemy_W"' in enemy_chase and 'CharacterStyle style = alienEnemy' in enemy_chase and 'archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter' in enemy_chase, 'Stage 1 and later alien enemies must use the shared non-human archetypes.'
           assert 'AttachStageOneHoverboard(created.transform, archetype);' in enemy_chase and 'StageOneAlienHoverboard' in enemy_chase and 'StageOneAlienHoverboard_RailL' in enemy_chase and 'StageOneAlienHoverboard_RailR' in enemy_chase, 'Stage 1 alien enemies must use the visible hoverboard/skater silhouette.'
           character_factory = Path('UnityProject/Assets/Scripts/Art/CharacterModelFactory.cs').read_text(encoding='utf-8')
           assert 'new Vector3(0f, 0.15f, 0.215f)' in character_factory and 'new Vector3(0f, 0.53f, -0.17f)' in character_factory, 'Stage 1 alien heads and bodies must retain the expanded non-human silhouettes.'
@@ -248,7 +248,7 @@ jobs:
           assert 'StageFourEightDockedEscapeShuttlesReady' in stage4 and 'S4_MothershipEscapeShuttle_' in stage4, 'Stage 4 must dock eight reusable escape shuttles on the sides.'
           assert 'StageFourMovementWatchdogRearmed' in stage4, 'Stage 4 must recover movement if match initialization re-gates it.'
           prototype_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
-          assert 'if (stageNumber == 4 && selectedKind == WeaponController.WeaponKind.AlienSword)' in prototype_flow, 'Stage 4 must start with a firearm if the saved loadout is melee-only.'
+          assert 'if (stageNumber == 4 && (selectedKind == WeaponController.WeaponKind.Axe ||' in prototype_flow and 'selectedKind == WeaponController.WeaponKind.AlienSword))' in prototype_flow and 'selectedKind = WeaponController.WeaponKind.AssaultRifle;' in prototype_flow, 'Stage 4 must start with a firearm if the saved loadout is melee-only.'
           assert 'SpawnInteriorAliens();' in stage4 and 'S4_AlienTrooper_' in stage4, 'Stage 4 must spawn combat hostiles inside the mothership.'
           escape_finale = Path('UnityProject/Assets/Scripts/World/StageFourEscapeSequence.cs').read_text(encoding='utf-8')
           assert 'S4_RedEscapeDoorPanel' in escape_finale and 'S4_EscapeDoorFrameL' in escape_finale and 'OpenRedDoor();' in escape_finale, 'Stage 4 must have a dark exit panel surrounded by a red frame that opens.'
@@ -434,6 +434,16 @@ jobs:
           assert 'DrawAimGuide(' not in input_hub and 'lineTexture' not in input_hub, 'Yellow target line is still drawn by mobile input HUD.'
           assert 'reloadHeldToSwap' in input_hub and 'player.Weapon?.CycleWeapon()' in input_hub, 'Mobile users have no weapon-change gesture.'
           assert 'HOLD SWAP' in input_hub, 'Reload-button hold-to-swap gesture is not labelled.'
+          blood = Path('UnityProject/Assets/Scripts/Combat/BloodFX.cs').read_text(encoding='utf-8')
+          assert 'n.StartsWith("enemy_w")' in blood and 'new Color32(Clamp8(24f * shade), Clamp8(132f * shade), Clamp8(255f * shade), 235)' in blood, 'Alien blood must be blue for Stage 1 through Stage 4.'
+          assert 'private static Rect GetMovementModeRect(float scale)' in input_hub and '"SPRINT ACTIVE  •  TAP TO WALK"' in input_hub and '">> SPRINT  •  TAP TO RUN"' in input_hub, 'Android needs a prominent, directly touchable sprint toggle.'
+          assert 'BuildAndroidPersianVillageFacadeDetails(' in bootstrap and 'VillagePersianPortalArch_' in bootstrap and 'VillagePersianWindowLattice_V' in bootstrap, 'Stage 2 house fronts need recognizable 3D Persian portal and tile details.'
+          assert 'BuildAndroidVillageStreetFurniture();' in bootstrap and 'QueueAndroidStreetBin(' in bootstrap and 'VillageStreetBinReady' not in bootstrap, 'Stage 2 needs detailed street bins.'
+          weapon_source = Path('UnityProject/Assets/Scripts/Combat/WeaponController.cs').read_text(encoding='utf-8')
+          can_use = weapon_source[weapon_source.index('private bool CanUseWeapon('):weapon_source.index('public void EquipWeaponFromPickup(')]
+          assert 'kind == WeaponKind.Axe && axeEnabledForMatch' in can_use and 'if (axeEnabledForMatch)\n                return true;' not in can_use, 'Stage 2 axe access must not unlock all paid weapons.'
+          camera_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
+          assert 'AndroidCameraPitch = 49f' in camera_flow and 'AndroidCameraDistance = 17.0f' in camera_flow, 'Android tactical camera angle/distance must use the updated composition.'
           print('Combat/city regression checks: PASS (one/two storeys, warehouses, pitched roofs, screen-space enemy HP, no yellow aim line, weapon-specific range/speed, dynamic yellow range ring and weapon switching).')
           PY
 
