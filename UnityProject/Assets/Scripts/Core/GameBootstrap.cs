@@ -2262,7 +2262,7 @@ namespace PersiaWar.Unity2D5D
                     length * 0.48f, 0.10f, 0.10f, longAxisZ, trim);
                 for (int wheelEnd = -1; wheelEnd <= 1; wheelEnd += 2)
                 {
-                    Vector3 wheelArch = position + Vector3.up * 0.72f +
+                    Vector3 wheelArch = position + Vector3.up * 0.64f +
                         side * (sideSign * width * 0.505f) +
                         forward * (wheelEnd * length * 0.31f);
                     QueueAndroidVehicleBox("VehicleWheelArchLip_" + sideSign + "_" + wheelEnd,
