@@ -1956,7 +1956,7 @@ namespace PersiaWar.Unity2D5D
                 QueueAndroidBox("PW_TrafficSignPanel", p + Vector3.up * 2.35f,
                     new Vector3(0.78f, 0.58f, 0.11f), sign);
                 QueueAndroidBox("PW_TrafficSignReflector", p + new Vector3(0f, 2.35f, -0.07f),
-                    new Vector3(0.56f, 0.07f, 0.02f), rim: pole);
+                    new Vector3(0.56f, 0.07f, 0.02f), pole);
             }
 
             Vector3[] benchPoints =
