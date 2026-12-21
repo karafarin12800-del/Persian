@@ -462,7 +462,13 @@ jobs:
           can_use = weapon_source[weapon_source.index('private bool CanUseWeapon('):weapon_source.index('public void EquipWeaponFromPickup(')]
           assert 'kind == WeaponKind.Axe && axeEnabledForMatch' in can_use and 'if (axeEnabledForMatch)\n                return true;' not in can_use, 'Stage 2 axe access must not unlock all paid weapons.'
           camera_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
-          assert 'AndroidCameraPitch = 49f' in camera_flow and 'AndroidCameraDistance = 17.0f' in camera_flow, 'Android tactical camera angle/distance must use the updated composition.'
+          assert 'AndroidCameraPitch = 46f' in camera_flow and 'AndroidCameraDistance = 14.0f' in camera_flow and 'AndroidCameraLookHeight = 1.12f' in camera_flow, 'Android tactical camera must use the closer player-focused composition.'
+          tactical_soldier = Path('UnityProject/Assets/Scripts/Art/TacticalSoldierRuntimeModel.cs').read_text(encoding='utf-8')
+          assert 'target.SetColor("_BaseColor", tint)' in tactical_soldier and 'paletteBlock.SetColor("_BaseColor"' in tactical_soldier and 'target.SetTexture("_BaseMap", texture)' in tactical_soldier, 'Imported soldier palette must support modern base-colour shaders and textures.'
+          assert 'fallbackSlot = Mathf.Abs(materialIndex) % 3' in tactical_soldier, 'Generic imported soldier material names must not remain white.'
+          assert 'weaponMount.InverseTransformDirection(transform.forward)' in weapon_source and 'Quaternion.LookRotation(localForward.normalized' in weapon_source, 'Rifle barrel must align to the character forward direction in hand space.'
+          assert 'ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);' in world and 'bodyPaints' in world and 'materialName.Contains("rubber")' in world, 'Imported vehicles must receive individual body paint and dark rubber finishes.'
+          assert 'CreateStageTwoDirtTexture()' in world and 'stageTwoRequested ? 26f : 1f' in world and 'PW_StageTwo_DetailedEarth' in world, 'Stage 2 ground must use a tiled detailed earth texture instead of flat brown.'
           print('Combat/city regression checks: PASS (one/two storeys, warehouses, pitched roofs, screen-space enemy HP, no yellow aim line, weapon-specific range/speed, dynamic yellow range ring and weapon switching).')
           PY
 
