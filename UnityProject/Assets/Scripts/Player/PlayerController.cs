@@ -44,7 +44,7 @@ namespace PersiaWar.Unity2D5D
         {
             combatWalkMode = enabled;
             if (visual != null && input.sqrMagnitude > 0.0001f)
-                visual.SetMoving(true, input.magnitude * (combatWalkMode ? 0.38f : 1f));
+                visual.SetMoving(true, input.magnitude * (combatWalkMode ? 0.38f : 1f), combatWalkMode);
             StartupCheckpoint.Set(combatWalkMode ? "MovementMode_CombatWalk" : "MovementMode_FastRun");
         }
         public Vector2 MoveInput => new Vector2(input.x, input.z);
@@ -249,7 +249,7 @@ namespace PersiaWar.Unity2D5D
             }
 
             if (visual != null)
-                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.38f : 1f));
+                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.38f : 1f), combatWalkMode);
 
             // Preserve an explicit mobile aim direction as the fallback, but never
             // let the movement stick overwrite it. The nearest nearby enemy takes
