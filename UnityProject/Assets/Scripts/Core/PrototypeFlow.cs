@@ -2421,7 +2421,8 @@ namespace PersiaWar.Unity2D5D
                 spawnChosen = false;
                 selectedStoreWeaponKind = PlayerPrefs.GetInt(
                     "PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
-                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
+                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.Axe ||
+                    selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
                     selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
                 mode = ScreenMode.WeaponSelect;
                 StartupCheckpoint.Set("StageFourHeroSelected_OpenWeaponSelection");
