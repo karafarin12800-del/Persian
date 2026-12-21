@@ -2723,6 +2723,11 @@ namespace PersiaWar.Unity2D5D
 
         private void DrawHeroPortrait(Rect rect, int index)
         {
+            // Show a live render of the same 3D character archetype used by gameplay,
+            // rather than the old flat hand-drawn face that did not match the player.
+            ModelPreview.DrawHero(rect, index);
+            return;
+
             float faceWidth = Mathf.Min(rect.width * 0.56f, rect.height * 0.74f);
             float faceHeight = faceWidth * 1.16f;
             Vector2 faceCenter = new Vector2(rect.center.x, rect.y + rect.height * 0.43f);
