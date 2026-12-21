@@ -194,14 +194,14 @@ namespace PersiaWar.Unity2D5D
 
         private static readonly string[] ArmoryNames =
         {
-            "LIGHT PISTOL", "ASSAULT RIFLE", "HEAVY MACHINE GUN",
+            "PISTOL", "ASSAULT RIFLE", "HEAVY GUN",
             "BATTLE AXE", "VOID RIFLE", "ALIEN SWORD"
         };
 
         private static readonly string[] ArmoryRoles =
         {
-            "FAST SIDEARM", "ALL-ROUND PRIMARY", "HEAVY FIREPOWER",
-            "CLOSE-RANGE MELEE", "ENERGY PRECISION", "ALIEN MELEE"
+            "SIDEARM", "PRIMARY", "HEAVY",
+            "MELEE", "ENERGY", "MELEE"
         };
 
         private static readonly int[] ArmoryPrices = { 0, 0, 450, 550, 750, 850 };
@@ -2178,7 +2178,7 @@ namespace PersiaWar.Unity2D5D
         {
             Rect card = GetWeaponArmoryCardRect(index);
             float scale = GetUiScale();
-            float height = Mathf.Min(38f * scale, card.height * 0.19f);
+            float height = Mathf.Min(32f * scale, card.height * 0.18f);
             return new Rect(card.x + 7f * scale, card.yMax - height - 7f * scale,
                 card.width - 14f * scale, height);
         }
@@ -2254,15 +2254,15 @@ namespace PersiaWar.Unity2D5D
                 Rect preview = new Rect(card.x + card.width * 0.18f, card.y + 8f * scale,
                     card.width * 0.64f, card.height * 0.40f);
                 ModelPreview.Draw(preview, ArmoryModels[i]);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.43f,
-                    card.width - 10f * scale, 27f * scale), ArmoryNames[i], menuSmallStyle);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.56f,
-                    card.width - 10f * scale, 24f * scale), ArmoryRoles[i], menuSmallStyle);
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.39f,
+                    card.width - 10f * scale, 18f * scale), ArmoryNames[i], menuSmallStyle);
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.52f,
+                    card.width - 10f * scale, 16f * scale), ArmoryRoles[i], menuSmallStyle);
                 string status = equipped ? "EQUIPPED"
                     : owned ? "OWNED"
                     : (ArmoryPrices[i] + " COINS");
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.68f,
-                    card.width - 10f * scale, 24f * scale), status, menuBodyStyle);
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.64f,
+                    card.width - 10f * scale, 18f * scale), status, menuBodyStyle);
                 string action = equipped ? "EQUIPPED" : (owned ? "EQUIP" : "UNLOCK");
                 if (DrawFantasyButton(GetWeaponArmoryActionRect(i), action, equipped))
                     PurchaseOrEquipArmoryWeapon(i);
