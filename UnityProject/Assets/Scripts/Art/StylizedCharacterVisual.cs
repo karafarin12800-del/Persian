@@ -262,7 +262,7 @@ namespace PersiaWar.Unity2D5D
                         if (sprite != null) sprite.enabled = false;
                         if (shadowSprite != null) shadowSprite.enabled = false;
                     }
-                    importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity);
+                    importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity, combatWalkMode);
                     if (importedTacticalSoldier.Failed && !proceduralHeroFallbackAttempted)
                         ReplaceFailedImportedHeroWithProcedural();
                 }
