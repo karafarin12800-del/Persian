@@ -122,23 +122,16 @@ namespace PersiaWar.Unity2D5D
             SetWrapMode("death", WrapMode.Once);
 
             Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
+            // The bundled WeaponSocket is authored with a 100x child scale and a
+            // large offset. Parenting the runtime rifle directly to it compounds
+            // those transforms and flips the grip on some Android import paths.
+            // Bind to the actual right-hand bone; the weapon mesh is authored along +Z.
             for (int i = 0; i < bones.Length; i++)
             {
-                if (bones[i].name == "WeaponSocket")
+                if (bones[i].name == "mixamorig:RightHand")
                 {
                     WeaponMount = bones[i];
                     break;
-                }
-            }
-            if (WeaponMount == null)
-            {
-                for (int i = 0; i < bones.Length; i++)
-                {
-                    if (bones[i].name == "mixamorig:RightHand")
-                    {
-                        WeaponMount = bones[i];
-                        break;
-                    }
                 }
             }
             if (WeaponMount == null)
@@ -259,18 +252,58 @@ namespace PersiaWar.Unity2D5D
                         if (texture != null && target.HasProperty("_MainTex"))
                             target.SetTexture("_MainTex", texture);
 
+                        // glTFast exposes glTF PBR baseColorFactor as _BaseColor
+                        // on its imported material. Reading only _Color left every
+                        // converted material white, which is why the soldier appeared
+                        // untextured/washed out in the Android build.
                         Color tint = Color.white;
-                        if (source.HasProperty("_Color"))
+                        if (source.HasProperty("_BaseColor"))
+                            tint = source.GetColor("_BaseColor");
+                        else if (source.HasProperty("_Color"))
                             tint = source.GetColor("_Color");
                         else if (source.HasProperty("_BaseColorFactor"))
                             tint = source.GetColor("_BaseColorFactor");
                         if (target.HasProperty("_Color"))
                             target.SetColor("_Color", tint);
+
+                        if (texture == null)
+                            texture = CreateDetailTexture(source.name);
+                        if (texture != null && target.HasProperty("_MainTex"))
+                            target.SetTexture("_MainTex", texture);
                     }
                     converted[m] = target;
                 }
                 renderer.sharedMaterials = converted;
             }
+        }
+
+        private static Texture2D CreateDetailTexture(string materialName)
+        {
+            // Small shared grayscale detail maps preserve the glTF material's
+            // authored base colour while adding visible fabric/metal surface breakup.
+            const int size = 96;
+            string key = string.IsNullOrEmpty(materialName) ? "generic" : materialName.ToLowerInvariant();
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            texture.name = "PW_CharacterDetail_" + key;
+            texture.wrapMode = TextureWrapMode.Repeat;
+            texture.filterMode = FilterMode.Bilinear;
+            Color32[] pixels = new Color32[size * size];
+            bool fabric = key.Contains("cloth") || key.Contains("fabric") || key.Contains("shoe") || key.Contains("boot");
+            bool skin = key.Contains("flesh");
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float wave = fabric
+                        ? 0.94f + (((x + y) % 5 == 0 || (x - y + size) % 7 == 0) ? 0.10f : 0f)
+                        : (skin ? 0.97f : 0.91f + (((x * 17 + y * 31) % 13) / 120f));
+                    byte value = (byte)Mathf.Clamp(Mathf.RoundToInt(wave * 255f), 0, 255);
+                    pixels[y * size + x] = new Color32(value, value, value, 255);
+                }
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+            return texture;
         }
 
         private void PlayLoop(string clipName)
