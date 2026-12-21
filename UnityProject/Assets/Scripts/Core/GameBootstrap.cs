@@ -1571,6 +1571,8 @@ namespace PersiaWar.Unity2D5D
             }
             StartupCheckpoint.Set("CITY_LAMPS_DONE");
 
+            BuildAndroidParkAndSquare();
+
             StartupCheckpoint.Set("CITY_ALLEYS_VEHICLES_START");
             BuildAndroidAlleysAndVehicles();
             StartupCheckpoint.Set("CITY_ALLEYS_VEHICLES_DONE");
@@ -1581,6 +1583,116 @@ namespace PersiaWar.Unity2D5D
 
             StartupCheckpoint.Set("CITY_PRESENTATION_DONE");
             BuildAndroidLibraryProps();
+        }
+
+        private void BuildAndroidParkAndSquare()
+        {
+            if (stageTwoRequested || worldRoot == null)
+                return;
+
+            Material parkGrass = MakeStageOneMobilePbrMaterial("PW_CityPark_Grass",
+                new Color(0.22f, 0.36f, 0.20f), 0.02f, 0.18f);
+            Material parkStone = MakeStageOneMobilePbrMaterial("PW_CityPark_Stone",
+                new Color(0.62f, 0.58f, 0.49f), 0.08f, 0.28f);
+            Material parkTrim = MakeStageOneMobilePbrMaterial("PW_CityPark_TurquoiseTrim",
+                new Color(0.12f, 0.47f, 0.48f), 0.30f, 0.50f);
+            Material parkWood = MakeStageOneMobilePbrMaterial("PW_CityPark_BenchWood",
+                new Color(0.34f, 0.19f, 0.10f), 0.04f, 0.22f);
+            Material parkMetal = MakeStageOneMobilePbrMaterial("PW_CityPark_Metal",
+                new Color(0.17f, 0.23f, 0.27f), 0.78f, 0.62f);
+            Material parkWater = MakeStageOneMobilePbrMaterial("PW_CityPark_Water",
+                new Color(0.10f, 0.43f, 0.58f), 0.46f, 0.82f);
+            Material parkHedge = MakeStageOneMobilePbrMaterial("PW_CityPark_Hedge",
+                new Color(0.14f, 0.31f, 0.16f), 0.0f, 0.16f);
+
+            // The park occupies a vacant 24m city block between the existing roads
+            // and houses; all decorative meshes are render-only so the combat lanes
+            // and player collision layout remain unchanged.
+            Vector3 park = new Vector3(17f, 0f, -7f);
+            park.y = CalculateAndroidTerrainHeight(park.x, park.z);
+            QueueAndroidBox("PW_CityPark_Lawn",
+                park + Vector3.up * 0.08f, new Vector3(15.0f, 0.16f, 15.0f), parkGrass);
+            QueueAndroidBox("PW_CityPark_Path_NS",
+                park + Vector3.up * 0.18f, new Vector3(1.65f, 0.06f, 14.8f), parkStone);
+            QueueAndroidBox("PW_CityPark_Path_EW",
+                park + Vector3.up * 0.19f, new Vector3(14.8f, 0.06f, 1.65f), parkStone);
+            QueueAndroidBox("PW_CityPark_Path_Edge_N",
+                park + new Vector3(0f, 0.19f, 6.95f), new Vector3(14.2f, 0.06f, 0.20f), parkTrim);
+            QueueAndroidBox("PW_CityPark_Path_Edge_S",
+                park + new Vector3(0f, 0.19f, -6.95f), new Vector3(14.2f, 0.06f, 0.20f), parkTrim);
+            QueueAndroidBox("PW_CityPark_Hedge_W",
+                park + new Vector3(-7.1f, 0.48f, 0f), new Vector3(0.55f, 0.80f, 11.5f), parkHedge);
+            QueueAndroidBox("PW_CityPark_Hedge_E",
+                park + new Vector3(7.1f, 0.48f, 0f), new Vector3(0.55f, 0.80f, 11.5f), parkHedge);
+            QueueAndroidBox("PW_CityPark_Hedge_N",
+                park + new Vector3(0f, 0.48f, 7.1f), new Vector3(11.5f, 0.80f, 0.55f), parkHedge);
+            QueueAndroidBox("PW_CityPark_Hedge_S",
+                park + new Vector3(0f, 0.48f, -7.1f), new Vector3(11.5f, 0.80f, 0.55f), parkHedge);
+
+            QueueAndroidBox("PW_CityPark_Fountain_Base",
+                park + Vector3.up * 0.32f, new Vector3(2.6f, 0.32f, 2.6f), parkStone);
+            QueueAndroidBox("PW_CityPark_Fountain_Rim",
+                park + Vector3.up * 0.54f, new Vector3(2.25f, 0.16f, 2.25f), parkTrim);
+            QueueAndroidBox("PW_CityPark_Fountain_Water",
+                park + Vector3.up * 0.64f, new Vector3(1.72f, 0.045f, 1.72f), parkWater);
+            QueueAndroidBox("PW_CityPark_Fountain_Jet",
+                park + Vector3.up * 0.88f, new Vector3(0.12f, 0.48f, 0.12f), parkWater);
+
+            Vector3[] parkBenches =
+            {
+                park + new Vector3(-4.3f, 0f, 0f),
+                park + new Vector3(4.3f, 0f, 0f),
+                park + new Vector3(0f, 0f, 4.3f)
+            };
+            for (int i = 0; i < parkBenches.Length; i++)
+            {
+                Vector3 p = parkBenches[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidBox("PW_CityPark_BenchSeat",
+                    p + Vector3.up * 0.54f, new Vector3(1.75f, 0.12f, 0.52f), parkWood);
+                QueueAndroidBox("PW_CityPark_BenchBack",
+                    p + new Vector3(0f, 0.86f, 0.22f), new Vector3(1.75f, 0.58f, 0.10f), parkWood);
+                QueueAndroidBox("PW_CityPark_BenchLeg_L",
+                    p + new Vector3(-0.65f, 0.25f, 0f), new Vector3(0.10f, 0.50f, 0.34f), parkMetal);
+                QueueAndroidBox("PW_CityPark_BenchLeg_R",
+                    p + new Vector3(0.65f, 0.25f, 0f), new Vector3(0.10f, 0.50f, 0.34f), parkMetal);
+            }
+            FlushAndroidBoxBatches();
+            CreateAndroidTree(new Vector3(11.5f, 0f, -12.0f), 1.55f);
+            CreateAndroidTree(new Vector3(22.5f, 0f, -12.0f), 1.55f);
+
+            // A separate civic square gives the city a second landmark space:
+            // patterned paving, turquoise border, a small Persian-inspired monument
+            // and seating. It is also placed in an otherwise empty block.
+            Vector3 square = new Vector3(-7f, 0f, 41f);
+            square.y = CalculateAndroidTerrainHeight(square.x, square.z);
+            QueueAndroidBox("PW_CitySquare_Paving",
+                square + Vector3.up * 0.08f, new Vector3(15.0f, 0.16f, 15.0f), parkStone);
+            QueueAndroidBox("PW_CitySquare_Border_N",
+                square + new Vector3(0f, 0.18f, 7.15f), new Vector3(14.8f, 0.10f, 0.24f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Border_S",
+                square + new Vector3(0f, 0.18f, -7.15f), new Vector3(14.8f, 0.10f, 0.24f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Border_E",
+                square + new Vector3(7.15f, 0.18f, 0f), new Vector3(0.24f, 0.10f, 14.8f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Border_W",
+                square + new Vector3(-7.15f, 0.18f, 0f), new Vector3(0.24f, 0.10f, 14.8f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Monument_Base",
+                square + Vector3.up * 0.34f, new Vector3(2.6f, 0.42f, 2.6f), parkMetal);
+            QueueAndroidBox("PW_CitySquare_Monument_Shaft",
+                square + Vector3.up * 1.18f, new Vector3(1.05f, 1.55f, 1.05f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Monument_Cap",
+                square + Vector3.up * 2.05f, new Vector3(1.55f, 0.24f, 1.55f), parkStone);
+            QueueAndroidBox("PW_CitySquare_Monument_Crest",
+                square + Vector3.up * 2.50f, new Vector3(0.36f, 0.72f, 0.36f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Bench_Seat",
+                square + new Vector3(-4.6f, 0.54f, -4.7f), new Vector3(1.8f, 0.12f, 0.52f), parkWood);
+            QueueAndroidBox("PW_CitySquare_Bench_Back",
+                square + new Vector3(-4.6f, 0.86f, -4.48f), new Vector3(1.8f, 0.58f, 0.10f), parkWood);
+            FlushAndroidBoxBatches();
+
+            CreateAndroidStreetLamp(new Vector3(-12f, 0f, 36f));
+            CreateAndroidStreetLamp(new Vector3(-2f, 0f, 46f));
+            StartupCheckpoint.Set("StageOneParkAndCivicSquareReady");
         }
 
         private void BuildAndroidLibraryProps()
@@ -3276,6 +3388,20 @@ namespace PersiaWar.Unity2D5D
                         position + new Vector3(x, y - 0.46f, -depth * 0.53f),
                         new Vector3(Mathf.Min(1.32f, spacing * 0.56f), 0.10f, 0.16f),
                         trim);
+                    if (!isWarehouse && row == 0)
+                    {
+                        // Shallow turquoise awnings and dark brackets give residential
+                        // windows a stronger silhouette and stop the facades reading flat.
+                        QueueAndroidBox("CityWindowAwning",
+                            position + new Vector3(x, y + 0.54f, -depth * 0.62f),
+                            new Vector3(windowWidth + 0.28f, 0.10f, 0.34f), tileAccent);
+                        QueueAndroidBox("CityWindowAwningBracket_Left",
+                            position + new Vector3(x - windowWidth * 0.40f, y + 0.42f, -depth * 0.60f),
+                            new Vector3(0.06f, 0.16f, 0.24f), rooftop);
+                        QueueAndroidBox("CityWindowAwningBracket_Right",
+                            position + new Vector3(x + windowWidth * 0.40f, y + 0.42f, -depth * 0.60f),
+                            new Vector3(0.06f, 0.16f, 0.24f), rooftop);
+                    }
                 }
             }
 
@@ -3341,6 +3467,22 @@ namespace PersiaWar.Unity2D5D
                 QueueAndroidBox("CityDoorThreshold",
                     position + new Vector3(0f, 0.06f, frontZ - 0.10f),
                     new Vector3(doorWidth + 0.18f, 0.12f, 0.30f), rooftop);
+                if (!isWarehouse)
+                {
+                    float lanternX = doorWidth * 0.5f + 0.42f;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        QueueAndroidBox("CityEntryLanternMount",
+                            position + new Vector3(side * lanternX, 2.05f, frontZ - 0.16f),
+                            new Vector3(0.10f, 0.36f, 0.12f), rooftop);
+                        QueueAndroidBox("CityEntryLanternGlass",
+                            position + new Vector3(side * lanternX, 2.05f, frontZ - 0.25f),
+                            new Vector3(0.16f, 0.20f, 0.12f), accentMaterial);
+                        QueueAndroidBox("CityEntryLanternCap",
+                            position + new Vector3(side * lanternX, 2.25f, frontZ - 0.24f),
+                            new Vector3(0.22f, 0.06f, 0.16f), tileAccent);
+                    }
+                }
 
                 if (!isWarehouse && !isVilla && bodyHeight >= 5f &&
                     (buildingIndex % 3 == 0 || buildingIndex % 7 == 2))
