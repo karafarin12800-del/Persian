@@ -36,3 +36,8 @@ The original GLB models and texture files are bundled into the application; ther
 - License: CC0 1.0. The copies bundled here have been converted to use a built-in cream plaster PBR base colour because the repackaged GLBs referenced an external colormap image not present in the source catalogue; their model geometry is retained.
 - AmbientCG Asphalt003 1K Color map: https://ambientcg.com/view?id=Asphalt003
 - License: CC0. Bundled as a 1K albedo map for the Stage 1 road material. Road markings remain separate geometry/decals.
+
+
+### Additional tree variation
+- Quaternius Textured LowPoly Trees — tree round, broad-canopy tree and pine GLBs: https://quaternius.itch.io/textured-lowpoly-trees
+- License: CC0. The three lightweight GLBs are bundled locally in StreamingAssets and shared across the eight Stage 1 tree roots; existing occlusion and collision roots are preserved.

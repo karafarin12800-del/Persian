@@ -66,14 +66,17 @@ namespace PersiaWar.Unity2D5D
                 anchor.transform.position = Vector3.zero;
                 int index = treeCount++;
 
-                runtime.RequestModel("OakTree", anchor.transform,
+                string treeAsset = index % 3 == 0 ? "TreeRound"
+                    : (index % 3 == 1 ? "TreeBroad" : "TreePine");
+                float treeHeight = index % 3 == 0 ? 5.0f : (index % 3 == 1 ? 5.6f : 6.2f);
+                runtime.RequestModel(treeAsset, anchor.transform,
                     (sceneRoot, animation) =>
                     {
-                        FitSceneToHeight(sceneRoot, 5.65f);
-                        sceneRoot.name = "PW_Kenney_OakTree_Mesh";
+                        FitSceneToHeight(sceneRoot, treeHeight);
+                        sceneRoot.name = "PW_Quaternius_" + treeAsset + "_Mesh";
                         anchor.transform.position = ground;
                         anchor.transform.rotation = Quaternion.Euler(0f, (index * 47f) % 360f, 0f);
-                        StartupCheckpoint.Set("StageOneOakTree_" + (index + 1) + "_Ready");
+                        StartupCheckpoint.Set("StageOneTree_" + treeAsset + "_" + (index + 1) + "_Ready");
                     },
                     reason =>
                     {
@@ -85,7 +88,7 @@ namespace PersiaWar.Unity2D5D
                     });
             }
 
-            Debug.Log("PERSIA_STAGE1_ASSETS: requested " + treeCount + " low-poly oak tree models.");
+            Debug.Log("PERSIA_STAGE1_ASSETS: requested " + treeCount + " varied low-poly tree models.");
         }
 
         private void SpawnLandmarkBuildings()
