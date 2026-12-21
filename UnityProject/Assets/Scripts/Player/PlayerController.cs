@@ -4,10 +4,10 @@ namespace PersiaWar.Unity2D5D
 {
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float moveSpeed = 9.2f;
+        [SerializeField] private float moveSpeed = 10.4f;
         [SerializeField] private bool combatWalkMode = true;
-        [SerializeField, Range(0.75f, 1.10f)] private float combatWalkSpeedMultiplier = 0.88f;
-        [SerializeField, Range(1.05f, 1.45f)] private float fastRunSpeedMultiplier = 1.28f;
+        [SerializeField, Range(0.75f, 1.10f)] private float combatWalkSpeedMultiplier = 0.94f;
+        [SerializeField, Range(1.05f, 1.65f)] private float fastRunSpeedMultiplier = 1.50f;
         [SerializeField] private float worldLimit = 108.1f;
         [SerializeField] private float turnSpeed = 18f;
         [SerializeField] private float collisionRadius = 0.62f;
@@ -251,7 +251,7 @@ namespace PersiaWar.Unity2D5D
 
             // Previous gait profile was visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.38f : 1f), combatWalkMode); the new profile below deliberately gives combat-walk and sprint distinct cadence.
             if (visual != null)
-                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.68f : 1.12f), combatWalkMode);
+                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.78f : 1.35f), combatWalkMode);
 
             // Preserve an explicit mobile aim direction as the fallback, but never
             // let the movement stick overwrite it. The nearest nearby enemy takes
