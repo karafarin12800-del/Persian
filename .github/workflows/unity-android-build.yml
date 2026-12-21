@@ -20,6 +20,7 @@ on:
       - Persian-war4-graphics
       - feature/pw4-imported-tactical-soldier-20261221
       - fix/pw4-weapon-projectile-character-visuals-20261221
+      - fix/pw4-rich-stage1-colour-grade-20261221
     paths:
       - 'UnityProject/**'
       - '.github/workflows/unity-android-build.yml'
