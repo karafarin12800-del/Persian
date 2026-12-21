@@ -671,6 +671,17 @@ namespace PersiaWar.Unity2D5D
 
         private void UpdatePursuitMovement(Vector3 direction, float distance, bool hasLineOfSight)
         {
+            // Keep enemies from stacking into one another while converging on the player.
+            // A short-range separation force creates readable spacing without changing
+            // their target, attack range, or obstacle navigation.
+            Vector3 separation = CalculateCrowdSeparation();
+            if (separation.sqrMagnitude > 0.0001f)
+            {
+                Vector3 combined = direction + separation * 1.35f;
+                combined.y = 0f;
+                if (combined.sqrMagnitude > 0.0001f)
+                    direction = combined.normalized;
+            }
             if (navigationWaypointCount > 0 &&
                 HorizontalDistance(target.position, navigationTargetSnapshot) > 3f)
                 ClearNavigationPath();
@@ -717,6 +728,45 @@ namespace PersiaWar.Unity2D5D
 
             if (Time.time >= nextNavigationPlanTime)
                 PlanLocalRoute(direction, distance, hasLineOfSight);
+        }
+
+        private Vector3 CalculateCrowdSeparation()
+        {
+            const float separationRadius = 2.35f;
+            const float preferredGap = 1.65f;
+            int count = Physics.OverlapSphereNonAlloc(
+                transform.position + Vector3.up * 0.65f,
+                separationRadius,
+                movementHits,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            Vector3 force = Vector3.zero;
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = movementHits[i];
+                if (hit == null) continue;
+                EnemyChase other = hit.GetComponentInParent<EnemyChase>();
+                if (other == null || other == this || !other.isActiveAndEnabled) continue;
+
+                Vector3 away = transform.position - other.transform.position;
+                away.y = 0f;
+                float sqrDistance = away.sqrMagnitude;
+                if (sqrDistance < 0.0001f)
+                {
+                    // Stable, opposing lateral offsets prevent exact-position deadlocks.
+                    away = Vector3.Cross(Vector3.up, transform.forward);
+                    if ((GetInstanceID() & 1) != 0) away = -away;
+                    sqrDistance = away.sqrMagnitude;
+                }
+
+                float separation = Mathf.Sqrt(sqrDistance);
+                if (separation >= preferredGap) continue;
+                float strength = (preferredGap - separation) / preferredGap;
+                force += away.normalized * strength;
+            }
+
+            return force.sqrMagnitude > 1f ? force.normalized : force;
         }
 
         private void PlanLocalRoute(Vector3 direction, float distance, bool hasLineOfSight)
