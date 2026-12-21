@@ -45,7 +45,7 @@ namespace PersiaWar.Unity2D5D
         {
             combatWalkMode = enabled;
             if (visual != null && input.sqrMagnitude > 0.0001f)
-                visual.SetMoving(true, input.magnitude * (combatWalkMode ? 0.38f : 1f), combatWalkMode);
+                visual.SetMoving(true, input.magnitude * (combatWalkMode ? 0.78f : 1.35f), combatWalkMode);
             StartupCheckpoint.Set(combatWalkMode ? "MovementMode_CombatWalk" : "MovementMode_FastRun");
         }
         public Vector2 MoveInput => new Vector2(input.x, input.z);
