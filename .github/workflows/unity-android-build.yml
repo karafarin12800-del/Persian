@@ -191,7 +191,7 @@ jobs:
           assert 'bool isVilla = !isWarehouse' in stage1_bootstrap and 'VillaPorchDeck' in stage1_bootstrap and 'CityBalconySlab' in stage1_bootstrap and 'CreateAndroidPitchedRoof' in stage1_bootstrap, 'Stage 1 residential blocks must include porched villas, balconies and pitched roofs.'
           assert 'QualitySettings.antiAliasing = 0;' not in stage1_bootstrap, 'Android bootstrap must not override selected anti-aliasing quality.'
           assert 'CharacterStyle.HeroAnahita' in stage1_bootstrap and 'RescueGirlCageBars' in stage1_bootstrap, 'Rescued Anahita must share the detailed playable hero model and preserve the cage encounter.'
-          assert 'RenderSettings.ambientIntensity = 1.22f;' in lighting and 'fill.intensity = 0.68f;' in lighting and 'rim.intensity = 0.42f;' in lighting, 'Stages 1 and 2 must use the brighter three-point lighting profile.'
+          assert 'RenderSettings.ambientIntensity = warmVillage ? 1.22f : 0.98f;' in lighting and 'fill.intensity = warmVillage ? 0.68f : 0.36f;' in lighting and 'rim.intensity = warmVillage ? 0.42f : 0.25f;' in lighting and 'sun.intensity = warmVillage ? 1.28f : 1.18f;' in lighting, 'Stage 1 must use balanced colour-grade lighting while Stage 2 retains its brighter three-point profile.'
           assert 'RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;' in stage_four and 'savedReflectionIntensity' in stage_four, 'Stage 4 ambient lighting must be explicitly set and restored.'
           hero_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           assert 'private void DrawHeroPortrait(Rect rect, int index)' in hero_flow and 'private Rect GetHeroCardRect(int index)' in hero_flow, 'Hero selection must display updated face portraits with responsive shared card layout.'
@@ -339,7 +339,7 @@ jobs:
           assert 'new Vector2(-79f, -79f)' in flow and 'new Vector2(65f, 89f)' in flow, 'Minimap house locations do not cover the actual Android city layout.'
           assert 'Fill(map, new Color(0.12f, 0.28f, 0.12f, 0.42f))' in active_hud, 'Active Android minimap must remain more transparent while retaining its green tint.'
           assert 'new Color(0.96f, 0.68f, 0.30f, 1f)' in active_hud and 'new Color(0.12f, 0.075f, 0.035f, 0.98f)' in active_hud, 'Minimap houses need high-contrast fill and outline.'
-          assert 'new Color(0.12f, 0.46f, 0.08f)' in bootstrap, 'Android grass must remain green.'
+          assert 'new Color(0.23f, 0.34f, 0.17f)' in bootstrap, 'Stage 1 Android grass must keep the new natural olive-green colour grade.'
           assert 'new Color(0.52f, 0.54f, 0.57f)' in bootstrap, 'Android asphalt must remain light gray.'
 
           enemy_ai = Path('UnityProject/Assets/Scripts/Enemy/EnemyChase.cs').read_text(encoding='utf-8')
