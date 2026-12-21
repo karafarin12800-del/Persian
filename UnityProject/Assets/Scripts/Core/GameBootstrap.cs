@@ -556,7 +556,10 @@ namespace PersiaWar.Unity2D5D
                     float worldX = -half + x * step;
                     float y = CalculateAndroidTerrainHeight(worldX, worldZ);
                     vertices[z * grid + x] = new Vector3(worldX, y, worldZ);
-                    uv[z * grid + x] = new Vector2((float)x / (grid - 1), (float)z / (grid - 1));
+                    float uvX = (float)x / (grid - 1);
+                    float uvZ = (float)z / (grid - 1);
+                    uv[z * grid + x] = new Vector2(uvX * (stageTwoRequested ? 26f : 1f),
+                        uvZ * (stageTwoRequested ? 26f : 1f));
                 }
             }
 
@@ -587,12 +590,54 @@ namespace PersiaWar.Unity2D5D
             renderer.sharedMaterial = material;
             if (stageTwoRequested)
             {
+                Texture2D dirtTexture = CreateStageTwoDirtTexture();
+                if (renderer.sharedMaterial != null)
+                {
+                    if (renderer.sharedMaterial.HasProperty("_MainTex"))
+                        renderer.sharedMaterial.mainTexture = dirtTexture;
+                    if (renderer.sharedMaterial.HasProperty("_BaseMap"))
+                        renderer.sharedMaterial.SetTexture("_BaseMap", dirtTexture);
+                }
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = true;
             }
 
             MeshCollider collider = obj.AddComponent<MeshCollider>();
             collider.sharedMesh = mesh;
+        }
+
+        private Texture2D CreateStageTwoDirtTexture()
+        {
+            const int size = 128;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            texture.name = "PW_StageTwo_DetailedEarth";
+            texture.wrapMode = TextureWrapMode.Repeat;
+            texture.filterMode = FilterMode.Bilinear;
+            texture.anisoLevel = 4;
+            Color32[] pixels = new Color32[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float broad = Mathf.Sin(x * 0.13f + Mathf.Sin(y * 0.07f) * 2f) * 5f +
+                        Mathf.Cos(y * 0.11f + Mathf.Sin(x * 0.05f)) * 4f;
+                    float fine = ((x * 37 + y * 19 + (x * y) % 23) % 17) - 8f;
+                    bool pebble = ((x * 13 + y * 29) % 97) < 5;
+                    float value = broad + fine;
+                    Color color = pebble
+                        ? new Color(0.25f, 0.20f, 0.15f, 1f)
+                        : new Color(
+                            Mathf.Clamp01((132f + value) / 255f),
+                            Mathf.Clamp01((96f + value * 0.82f) / 255f),
+                            Mathf.Clamp01((65f + value * 0.62f) / 255f), 1f);
+                    pixels[y * size + x] = color;
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+            return texture;
         }
 
         public float GetStageOneVisualGroundHeight(float worldX, float worldZ)
