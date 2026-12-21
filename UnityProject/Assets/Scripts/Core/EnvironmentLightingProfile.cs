@@ -34,8 +34,10 @@ namespace PersiaWar.Unity2D5D
             sunTransform.rotation = Quaternion.Euler(48f, -32f, 0f);
             sun.color = warmVillage
                 ? new Color(1f, 0.84f, 0.68f)
-                : new Color(1f, 0.94f, 0.82f);
-            sun.intensity = warmVillage ? 1.28f : 1.38f;
+                : new Color(1f, 0.88f, 0.72f);
+            // Stage 1 uses a slightly warmer, lower-exposure key light so pale
+            // facades and character armor retain their authored colour contrast.
+            sun.intensity = warmVillage ? 1.28f : 1.18f;
             sun.shadows = QualitySettings.shadows == ShadowQuality.All
                 ? LightShadows.Soft
                 : (QualitySettings.shadows == ShadowQuality.HardOnly ? LightShadows.Hard : LightShadows.None);
@@ -57,30 +59,30 @@ namespace PersiaWar.Unity2D5D
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = warmVillage
                 ? new Color(0.60f, 0.67f, 0.78f)
-                : new Color(0.61f, 0.70f, 0.84f);
+                : new Color(0.53f, 0.63f, 0.78f);
             RenderSettings.ambientEquatorColor = warmVillage
                 ? new Color(0.57f, 0.49f, 0.40f)
-                : new Color(0.53f, 0.58f, 0.63f);
+                : new Color(0.48f, 0.51f, 0.47f);
             RenderSettings.ambientGroundColor = warmVillage
                 ? new Color(0.30f, 0.26f, 0.22f)
-                : new Color(0.27f, 0.31f, 0.29f);
-            RenderSettings.ambientIntensity = 1.22f;
-            RenderSettings.reflectionIntensity = 0.72f;
+                : new Color(0.21f, 0.23f, 0.19f);
+            RenderSettings.ambientIntensity = warmVillage ? 1.22f : 0.98f;
+            RenderSettings.reflectionIntensity = warmVillage ? 0.72f : 0.64f;
         }
         public static void AddFillLights(Transform owner, bool warmVillage)
         {
             Light fill = EnsureDirectional(owner, FillObjectName);
             fill.transform.rotation = Quaternion.Euler(22f, 138f, 0f);
-            fill.color = warmVillage ? new Color(0.55f, 0.72f, 1f) : new Color(0.50f, 0.70f, 1f);
-            fill.intensity = 0.68f;
+            fill.color = warmVillage ? new Color(0.55f, 0.72f, 1f) : new Color(0.44f, 0.62f, 0.88f);
+            fill.intensity = warmVillage ? 0.68f : 0.36f;
             fill.shadows = LightShadows.None;
             fill.renderMode = LightRenderMode.ForcePixel;
             fill.enabled = true;
 
             Light rim = EnsureDirectional(owner, RimObjectName);
             rim.transform.rotation = Quaternion.Euler(16f, 32f, 0f);
-            rim.color = warmVillage ? new Color(1f, 0.72f, 0.48f) : new Color(0.72f, 0.84f, 1f);
-            rim.intensity = 0.42f;
+            rim.color = warmVillage ? new Color(1f, 0.72f, 0.48f) : new Color(1f, 0.64f, 0.42f);
+            rim.intensity = warmVillage ? 0.42f : 0.25f;
             rim.shadows = LightShadows.None;
             rim.renderMode = LightRenderMode.ForcePixel;
             rim.enabled = true;
