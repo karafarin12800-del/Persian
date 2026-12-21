@@ -408,9 +408,26 @@ namespace PersiaWar.Unity2D5D
                     : (heavy
                         ? new Vector3(0.40f, 1.04f, 0.48f)
                         : new Vector3(0.34f, 1.02f, 0.42f)));
-            mountedGunGripRotation = pistol
-                ? Quaternion.Euler(0f, 0f, 3f)
-                : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity);
+            if (weaponMount != null)
+            {
+                // Imported Mixamo hand bones do not share the same local forward axis
+                // as the procedural CharacterRig socket. Aim the rifle's +Z barrel
+                // along the owning character's forward direction in hand-local space.
+                Vector3 localForward = weaponMount.InverseTransformDirection(transform.forward);
+                Vector3 localUp = weaponMount.InverseTransformDirection(transform.up);
+                Quaternion handAligned = localForward.sqrMagnitude > 0.0001f
+                    ? Quaternion.LookRotation(localForward.normalized, localUp.sqrMagnitude > 0.0001f ? localUp.normalized : Vector3.up)
+                    : Quaternion.identity;
+                mountedGunGripRotation = handAligned * (pistol
+                    ? Quaternion.Euler(0f, 0f, 3f)
+                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity));
+            }
+            else
+            {
+                mountedGunGripRotation = pistol
+                    ? Quaternion.Euler(0f, 0f, 3f)
+                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity);
+            }
             gunRoot.localPosition = gunRestLocalPosition;
             gunRoot.localRotation = weaponMount != null ? mountedGunGripRotation : Quaternion.identity;
 
@@ -769,8 +786,13 @@ namespace PersiaWar.Unity2D5D
             if (gunRoot != null)
             {
                 gunRoot.SetParent(weaponMount, false);
-                gunRoot.localPosition = Vector3.zero;
-                gunRoot.localRotation = Quaternion.identity;
+                gunRoot.localPosition = new Vector3(0f, -0.018f, 0.045f);
+                Vector3 localForward = weaponMount.InverseTransformDirection(transform.forward);
+                Vector3 localUp = weaponMount.InverseTransformDirection(transform.up);
+                gunRoot.localRotation = localForward.sqrMagnitude > 0.0001f
+                    ? Quaternion.LookRotation(localForward.normalized,
+                        localUp.sqrMagnitude > 0.0001f ? localUp.normalized : Vector3.up)
+                    : Quaternion.identity;
             }
             if (axeRoot != null)
             {
