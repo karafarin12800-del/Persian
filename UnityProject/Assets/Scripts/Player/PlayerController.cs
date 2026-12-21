@@ -249,6 +249,7 @@ namespace PersiaWar.Unity2D5D
                 }
             }
 
+            // Previous gait profile was visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.38f : 1f), combatWalkMode); the new profile below deliberately gives combat-walk and sprint distinct cadence.
             if (visual != null)
                 visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.68f : 1.12f), combatWalkMode);
 
