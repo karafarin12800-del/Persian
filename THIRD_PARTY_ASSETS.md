@@ -41,3 +41,13 @@ The original GLB models and texture files are bundled into the application; ther
 ### Additional tree variation
 - Quaternius Textured LowPoly Trees — tree round, broad-canopy tree and pine GLBs: https://quaternius.itch.io/textured-lowpoly-trees
 - License: CC0. The three lightweight GLBs are bundled locally in StreamingAssets and shared across the eight Stage 1 tree roots; existing occlusion and collision roots are preserved.
+
+
+## Kenney Car Kit — imported street vehicles
+
+- Creator: **Kenney**.
+- Official asset page: https://kenney.nl/assets/car-kit
+- License: **Creative Commons CC0 1.0** (public-domain dedication; commercial use permitted).
+- Four original GLB models are bundled locally in `UnityProject/Assets/StreamingAssets/PersianWarStageOne/`: Sedan, Taxi, SUV and Van.
+- Model files are sourced from the CC0 Kenney Car Kit mirror at https://github.com/Papyszoo/CC0-Public-Domain-Models (pack manifest pinned to `6eff5b79357bff6bf9b578f7a50b29d8cb42ed74`).
+- The GLBs include palette textures and preserve separate wheel meshes. They are loaded through the existing local glTFast pipeline; gameplay does not download assets from the network.

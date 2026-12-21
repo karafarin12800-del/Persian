@@ -2042,7 +2042,7 @@ namespace PersiaWar.Unity2D5D
             {
                 StartupCheckpoint.Set("CITY_VEHICLE_" + (i + 1) + "_START");
                 CreateAndroidVehicle(vehiclePoints[i], vehicleMaterials[i % vehicleMaterials.Length],
-                    i % 2 == 0, i % 3);
+                    i % 2 == 0, i % 4);
                 StartupCheckpoint.Set("CITY_VEHICLE_" + (i + 1) + "_DONE");
             }
             // One material-group mesh per vehicle finish/detail material keeps the
@@ -2121,6 +2121,57 @@ namespace PersiaWar.Unity2D5D
         }
 
         private void CreateAndroidVehicle(Vector3 position, Material body, bool longAxisZ, int vehicleStyle)
+        {
+            // Kenney Car Kit GLBs are local StreamingAssets. The source models face +Z
+            // and keep separate wheels; the existing glTFast runtime loads them offline.
+            position.y = CalculateAndroidTerrainHeight(position.x, position.z);
+
+            string assetKey;
+            switch (vehicleStyle % 4)
+            {
+                case 1: assetKey = "VehicleTaxi"; break;
+                case 2: assetKey = "VehicleSUV"; break;
+                case 3: assetKey = "VehicleVan"; break;
+                default: assetKey = "VehicleSedan"; break;
+            }
+
+            Vector3 forward = longAxisZ ? Vector3.forward : Vector3.right;
+            Transform parent = worldRoot != null ? worldRoot : transform;
+            GameObject vehicleAnchor = new GameObject("PW_ImportedVehicleAnchor_" + assetKey);
+            vehicleAnchor.transform.SetParent(parent, false);
+            vehicleAnchor.transform.position = position;
+            vehicleAnchor.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
+            // Original source dimensions are approximately 1.5m wide × 2.55m long.
+            vehicleAnchor.transform.localScale = new Vector3(1.30f, 1.08f, 1.80f);
+
+            Vector3 colliderSize = longAxisZ
+                ? new Vector3(2.15f, 1.58f, 4.85f)
+                : new Vector3(4.85f, 1.58f, 2.15f);
+            CreateAndroidCollider("CityVehicleCollider", position, colliderSize);
+
+            StageOneGltfRuntime runtime = StageOneGltfRuntime.Ensure(parent);
+            runtime.RequestModel(
+                assetKey,
+                vehicleAnchor.transform,
+                (sceneRoot, animation) =>
+                {
+                    if (sceneRoot != null)
+                    {
+                        sceneRoot.name = "PW_Kenney_" + assetKey;
+                        Debug.Log("PERSIA_VEHICLES: local GLB ready: " + assetKey);
+                    }
+                },
+                reason =>
+                {
+                    Debug.LogWarning("PERSIA_VEHICLES: " + assetKey + " import failed; preserving the procedural fallback. " + reason);
+                    if (vehicleAnchor != null)
+                        Destroy(vehicleAnchor);
+                    CreateAndroidVehicleProceduralVisual(position, body, longAxisZ, vehicleStyle);
+                    FlushAndroidBoxBatches();
+                });
+        }
+
+        private void CreateAndroidVehicleProceduralVisual(Vector3 position, Material body, bool longAxisZ, int vehicleStyle)
         {
             position.y = CalculateAndroidTerrainHeight(position.x, position.z);
             const float length = 5.2f;
@@ -2287,10 +2338,6 @@ namespace PersiaWar.Unity2D5D
                     0.10f, width * 0.20f, 0.12f, longAxisZ, rim);
             }
 
-            // A single collider keeps the parked car an obstacle; all detail meshes
-            // are batched by material and add no per-part physics components.
-            CreateAndroidCollider("CityVehicleCollider", position,
-                longAxisZ ? new Vector3(width, 1.55f, length) : new Vector3(length, 1.55f, width));
         }
 
         private void QueueAndroidVehicleBox(string objectName, Vector3 center, float longitudinalLength,
@@ -3317,7 +3364,7 @@ namespace PersiaWar.Unity2D5D
                 CreateAndroidBox("VillageParkingBayLineB", p - side * 2.0f + Vector3.up * 0.015f,
                     longAxisZ ? new Vector3(0.12f, 0.025f, 7.2f) : new Vector3(7.2f, 0.025f, 0.12f),
                     line, false);
-                CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 3);
+                CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 4);
             }
             Debug.Log("PERSIA_STAGE2: six detailed parked vehicles and marked parking bays added to the village.");
         }
