@@ -57,6 +57,8 @@ namespace PersiaWar.Unity2D5D
             new Dictionary<Material, AndroidBoxBatch>();
         private readonly Dictionary<int, Material> stageTwoLitMaterialCache =
             new Dictionary<int, Material>();
+        private readonly Dictionary<int, Material> stageOnePbrMaterialCache =
+            new Dictionary<int, Material>();
         private Shader stageTwoLitShader;
         // Each Android house owns its own batched renderers so the camera can fade
         // only the building that actually blocks the player, not every house at once.
@@ -201,6 +203,7 @@ namespace PersiaWar.Unity2D5D
             roofMaterial = null;
             accentMaterial = null;
             stageTwoLitMaterialCache.Clear();
+            stageOnePbrMaterialCache.Clear();
             androidBoxBatches.Clear();
             androidCurrentBuildingRoot = null;
             captiveVillageGirlRoot = null;
@@ -1643,13 +1646,15 @@ namespace PersiaWar.Unity2D5D
 
             Material[] vehicleMaterials =
             {
-                MakeMaterial("VehicleSand", new Color(0.52f, 0.38f, 0.19f)),
-                MakeMaterial("VehicleBlue", new Color(0.12f, 0.28f, 0.46f)),
-                MakeMaterial("VehicleIvory", new Color(0.72f, 0.68f, 0.57f)),
-                MakeMaterial("VehicleRed", new Color(0.48f, 0.16f, 0.12f))
+                MakeStageOneMobilePbrMaterial("VehicleSandPaint", new Color(0.66f, 0.39f, 0.18f), 0.58f, 0.62f),
+                MakeStageOneMobilePbrMaterial("VehicleNavyPaint", new Color(0.10f, 0.24f, 0.48f), 0.62f, 0.68f),
+                MakeStageOneMobilePbrMaterial("VehicleIvoryPaint", new Color(0.72f, 0.76f, 0.69f), 0.48f, 0.58f),
+                MakeStageOneMobilePbrMaterial("VehicleRedPaint", new Color(0.52f, 0.12f, 0.10f), 0.62f, 0.64f),
+                MakeStageOneMobilePbrMaterial("VehicleForestPaint", new Color(0.10f, 0.34f, 0.25f), 0.58f, 0.64f)
             };
 
-            // Park vehicles on the primary street centerlines, not on house plots.
+            // Keep the eight authored vehicle locations and their obstacle colliders,
+            // but give each parked car a distinct body style and a real metallic finish.
             Vector3[] vehiclePoints =
             {
                 new Vector3(-43f, 0f, -19f), new Vector3(53f, 0f, 29f),
@@ -1661,9 +1666,14 @@ namespace PersiaWar.Unity2D5D
             for (int i = 0; i < vehiclePoints.Length; i++)
             {
                 StartupCheckpoint.Set("CITY_VEHICLE_" + (i + 1) + "_START");
-                CreateAndroidVehicle(vehiclePoints[i], vehicleMaterials[i % vehicleMaterials.Length], i % 2 == 0);
+                CreateAndroidVehicle(vehiclePoints[i], vehicleMaterials[i % vehicleMaterials.Length],
+                    i % 2 == 0, i % 3);
                 StartupCheckpoint.Set("CITY_VEHICLE_" + (i + 1) + "_DONE");
             }
+            // One material-group mesh per vehicle finish/detail material keeps the
+            // upgraded cars inexpensive on Android instead of creating many renderers.
+            FlushAndroidBoxBatches();
+            BuildAndroidStreetFurniture();
             StartupCheckpoint.Set("CITY_VEHICLES_DONE");
         }
 
@@ -1735,59 +1745,258 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        private void CreateAndroidVehicle(Vector3 position, Material body, bool longAxisZ)
+        private void CreateAndroidVehicle(Vector3 position, Material body, bool longAxisZ, int vehicleStyle)
         {
             position.y = CalculateAndroidTerrainHeight(position.x, position.z);
-            float length = longAxisZ ? 5.2f : 2.9f;
-            float width = longAxisZ ? 2.8f : 5.2f;
-            CreateAndroidBox(
-                "CityVehicleBody",
-                position + Vector3.up * 0.45f,
-                new Vector3(width, 0.9f, length),
-                body,
-                false);
+            const float length = 5.2f;
+            const float width = 2.8f;
+            Vector3 forward = longAxisZ ? Vector3.forward : Vector3.right;
+            Vector3 side = longAxisZ ? Vector3.right : Vector3.forward;
 
-            CreateAndroidBox(
-                "CityVehicleCabin",
-                position + Vector3.up * 0.92f,
-                new Vector3(width * 0.68f, 0.38f, length * 0.55f),
-                roofMaterial,
-                false);
+            Material trim = MakeStageOneMobilePbrMaterial("VehicleGunmetalTrim",
+                new Color(0.12f, 0.16f, 0.19f), 0.92f, 0.82f);
+            Material rubber = MakeStageOneMobilePbrMaterial("VehicleRubber",
+                new Color(0.035f, 0.045f, 0.055f), 0.02f, 0.14f);
+            Material rim = MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy",
+                new Color(0.54f, 0.62f, 0.67f), 0.94f, 0.86f);
+            Material glass = MakeStageOneMobilePbrMaterial("VehicleBlueGlass",
+                new Color(0.035f, 0.17f, 0.23f), 0.32f, 0.88f);
+            Material headlamp = MakeStageOneMobilePbrMaterial("VehicleHeadlamp",
+                new Color(1.0f, 0.78f, 0.38f), 0.04f, 0.92f);
+            Material tailLamp = MakeStageOneMobilePbrMaterial("VehicleTailLamp",
+                new Color(0.72f, 0.035f, 0.025f), 0.02f, 0.76f);
+            Material grille = MakeStageOneMobilePbrMaterial("VehicleGrille",
+                new Color(0.075f, 0.09f, 0.11f), 0.82f, 0.70f);
 
-            CreateAndroidBox(
-                "CityVehicleBumper",
-                position + Vector3.up * 0.28f,
-                new Vector3(width * 0.88f, 0.16f, length * 0.90f),
-                accentMaterial,
-                false);
+            // Lower chassis, sculpted hood and rear deck.
+            QueueAndroidVehicleBox("VehicleChassis", position + Vector3.up * 0.25f,
+                length * 0.86f, width * 0.84f, 0.20f, longAxisZ, trim);
+            QueueAndroidVehicleBox("CityVehicleBody", position + Vector3.up * 0.49f,
+                length, width, 0.78f, longAxisZ, body);
+            QueueAndroidVehicleBox("VehicleHood", position + Vector3.up * 0.84f + forward * (length * 0.31f),
+                length * 0.28f, width * 0.90f, 0.13f, longAxisZ, body);
+            QueueAndroidVehicleBox("VehicleRearDeck", position + Vector3.up * 0.82f - forward * (length * 0.34f),
+                length * 0.22f, width * 0.88f, 0.12f, longAxisZ, body);
 
-            Material wheel = MakeMaterial("VehicleWheel", new Color(0.035f, 0.045f, 0.055f));
-            Material glass = MakeMaterial("VehicleGlass", new Color(0.08f, 0.18f, 0.22f));
-            Material light = MakeMaterial("VehicleLight", new Color(0.95f, 0.82f, 0.45f));
+            float cabinHeight = vehicleStyle == 2 ? 0.66f : 0.52f;
+            float cabinY = vehicleStyle == 2 ? 1.10f : 1.04f;
+            float cabinLength = vehicleStyle == 1 ? length * 0.34f : length * 0.50f;
+            float cabinOffset = vehicleStyle == 1 ? forward * (length * 0.19f) : Vector3.zero;
+            QueueAndroidVehicleBox("CityVehicleCabin", position + Vector3.up * cabinY + cabinOffset,
+                cabinLength, width * 0.70f, cabinHeight, longAxisZ, body);
+            QueueAndroidVehicleBox("VehicleRoof", position + Vector3.up * (cabinY + cabinHeight * 0.5f - 0.03f) + cabinOffset,
+                cabinLength * 0.74f, width * 0.68f, 0.10f, longAxisZ, trim);
 
-            float wheelY = 0.34f;
-            Vector3[] wheels =
+            // Front/rear windscreens and four side windows preserve dark glass contrast.
+            QueueAndroidVehicleBox("VehicleFrontWindshield",
+                position + Vector3.up * (cabinY + 0.02f) + cabinOffset + forward * (cabinLength * 0.32f),
+                0.10f, width * 0.59f, 0.28f, longAxisZ, glass);
+            QueueAndroidVehicleBox("VehicleRearWindshield",
+                position + Vector3.up * (cabinY + 0.02f) + cabinOffset - forward * (cabinLength * 0.32f),
+                0.10f, width * 0.59f, 0.28f, longAxisZ, glass);
+            for (int s = -1; s <= 1; s += 2)
             {
-                position + new Vector3(-width * 0.36f, wheelY, -length * 0.34f),
-                position + new Vector3(width * 0.36f, wheelY, -length * 0.34f),
-                position + new Vector3(-width * 0.36f, wheelY, length * 0.34f),
-                position + new Vector3(width * 0.36f, wheelY, length * 0.34f)
-            };
-            for (int i = 0; i < wheels.Length; i++)
-                CreateAndroidBox("VehicleWheel", wheels[i], new Vector3(0.42f, 0.30f, 0.58f), wheel, false);
+                for (int w = 0; w < 2; w++)
+                {
+                    float longitudinal = (w == 0 ? -1f : 1f) * cabinLength * 0.17f;
+                    Vector3 windowCenter = position + Vector3.up * cabinY + cabinOffset +
+                        side * (s * width * 0.355f) + forward * longitudinal;
+                    QueueAndroidVehicleBox("VehicleSideGlass_" + s + "_" + w,
+                        windowCenter, cabinLength * 0.22f, 0.055f, 0.27f,
+                        longAxisZ, glass);
+                    QueueAndroidVehicleBox("VehicleWindowPillar_" + s + "_" + w,
+                        windowCenter + forward * (cabinLength * 0.13f),
+                        0.055f, 0.07f, 0.39f, longAxisZ, trim);
+                }
+                QueueAndroidVehicleBox("VehicleDoorHandle_" + s,
+                    position + Vector3.up * 0.78f + side * (s * width * 0.505f),
+                    0.24f, 0.035f, 0.045f, longAxisZ, rim);
+                QueueAndroidVehicleBox("VehicleSideMirror_" + s,
+                    position + Vector3.up * 1.18f + side * (s * width * 0.42f) + forward * (length * 0.17f),
+                    0.18f, 0.16f, 0.14f, longAxisZ, trim);
+            }
 
-            CreateAndroidBox("VehicleGlass", position + Vector3.up * 1.10f,
-                new Vector3(width * 0.72f, 0.22f, length * 0.47f), glass, false);
-            CreateAndroidBox("VehicleLights",
-                position + Vector3.up * 0.52f + (longAxisZ ? Vector3.forward : Vector3.right) * (longAxisZ ? length : width) * 0.39f,
-                new Vector3(longAxisZ ? width * 0.38f : 0.34f, 0.16f, longAxisZ ? 0.16f : length * 0.38f),
-                light,
-                false);
+            // Pickup variant receives a separate cargo bed and metal side rails.
+            if (vehicleStyle == 1)
+            {
+                Vector3 bedCenter = position + Vector3.up * 0.94f - forward * (length * 0.31f);
+                QueueAndroidVehicleBox("PickupCargoBed", bedCenter,
+                    length * 0.31f, width * 0.62f, 0.11f, longAxisZ, trim);
+                for (int s = -1; s <= 1; s += 2)
+                    QueueAndroidVehicleBox("PickupBedRail_" + s,
+                        bedCenter + side * (s * width * 0.34f) + Vector3.up * 0.20f,
+                        length * 0.32f, 0.055f, 0.30f, longAxisZ, rim);
+            }
+            else if (vehicleStyle == 2)
+            {
+                QueueAndroidVehicleBox("VanCargoPanel",
+                    position + Vector3.up * 0.98f - forward * (length * 0.29f),
+                    length * 0.25f, width * 0.63f, 0.36f, longAxisZ, body);
+                for (int s = -1; s <= 1; s += 2)
+                    QueueAndroidVehicleBox("VanRoofRail_" + s,
+                        position + Vector3.up * 1.47f + side * (s * width * 0.28f),
+                        length * 0.36f, 0.055f, 0.045f, longAxisZ, rim);
+            }
 
-            // Visual car pieces have no individual colliders; one solid body collider
-            // makes the entire parked vehicle an obstacle for player movement.
+            // Four wheels with alloy hubs, plus front grille, bumper and separate lamps.
+            for (int s = -1; s <= 1; s += 2)
+            {
+                for (int f = -1; f <= 1; f += 2)
+                {
+                    Vector3 wheelCenter = position + Vector3.up * 0.34f +
+                        side * (s * width * 0.49f) + forward * (f * length * 0.31f);
+                    QueueAndroidVehicleBox("VehicleTyre",
+                        wheelCenter, 0.72f, 0.24f, 0.46f, longAxisZ, rubber);
+                    QueueAndroidVehicleBox("VehicleAlloyHub",
+                        wheelCenter + side * (s * 0.13f),
+                        0.30f, 0.045f, 0.30f, longAxisZ, rim);
+                }
+
+                QueueAndroidVehicleBox("VehicleFrontHeadlamp_" + s,
+                    position + Vector3.up * 0.60f + side * (s * width * 0.29f) + forward * (length * 0.49f),
+                    0.28f, 0.10f, 0.18f, longAxisZ, headlamp);
+                QueueAndroidVehicleBox("VehicleRearLamp_" + s,
+                    position + Vector3.up * 0.60f + side * (s * width * 0.29f) - forward * (length * 0.49f),
+                    0.22f, 0.09f, 0.12f, longAxisZ, tailLamp);
+            }
+            QueueAndroidVehicleBox("VehicleFrontBumper",
+                position + Vector3.up * 0.31f + forward * (length * 0.51f),
+                0.18f, width * 0.90f, 0.18f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleRearBumper",
+                position + Vector3.up * 0.31f - forward * (length * 0.51f),
+                0.18f, width * 0.90f, 0.18f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleFrontGrille",
+                position + Vector3.up * 0.53f + forward * (length * 0.505f),
+                0.045f, width * 0.36f, 0.22f, longAxisZ, grille);
+            QueueAndroidVehicleBox("VehicleNumberPlateFront",
+                position + Vector3.up * 0.39f + forward * (length * 0.515f),
+                0.035f, width * 0.22f, 0.09f, longAxisZ, rim);
+
+            // A single collider keeps the parked car an obstacle; all detail meshes
+            // are batched by material and add no per-part physics components.
             CreateAndroidCollider("CityVehicleCollider", position,
-                new Vector3(width, 1.35f, length));
+                longAxisZ ? new Vector3(width, 1.55f, length) : new Vector3(length, 1.55f, width));
+        }
+
+        private void QueueAndroidVehicleBox(string objectName, Vector3 center, float longitudinalLength,
+            float lateralWidth, float height, bool longAxisZ, Material material)
+        {
+            Vector3 size = longAxisZ
+                ? new Vector3(lateralWidth, height, longitudinalLength)
+                : new Vector3(longitudinalLength, height, lateralWidth);
+            QueueAndroidBox(objectName, center, size, material);
+        }
+
+        private Material MakeStageOneMobilePbrMaterial(string name, Color color, float metallic, float smoothness)
+        {
+            Shader shader = Resources.Load<Shader>("PersiaWarMobileLit");
+            if (shader == null || !shader.isSupported)
+                shader = Shader.Find("PersiaWar/MobileLit");
+            if (shader == null || !shader.isSupported)
+                shader = Shader.Find("Standard");
+            if (shader == null || !shader.isSupported)
+                return MakeMaterial(name, color);
+
+            unchecked
+            {
+                int key = shader.GetInstanceID();
+                key = key * 31 + Mathf.RoundToInt(color.r * 255f);
+                key = key * 31 + Mathf.RoundToInt(color.g * 255f);
+                key = key * 31 + Mathf.RoundToInt(color.b * 255f);
+                key = key * 31 + Mathf.RoundToInt(metallic * 255f);
+                key = key * 31 + Mathf.RoundToInt(smoothness * 255f);
+                if (stageOnePbrMaterialCache.TryGetValue(key, out Material cached) && cached != null)
+                    return cached;
+
+                Material material = new Material(shader)
+                {
+                    name = name,
+                    color = color,
+                    enableInstancing = true
+                };
+                if (material.HasProperty("_Color"))
+                    material.SetColor("_Color", color);
+                if (material.HasProperty("_MainTex"))
+                    material.SetTexture("_MainTex", Texture2D.whiteTexture);
+                if (material.HasProperty("_Metallic"))
+                    material.SetFloat("_Metallic", Mathf.Clamp01(metallic));
+                if (material.HasProperty("_Glossiness"))
+                    material.SetFloat("_Glossiness", Mathf.Clamp01(smoothness));
+                stageOnePbrMaterialCache[key] = material;
+                return material;
+            }
+        }
+
+        private void BuildAndroidStreetFurniture()
+        {
+            Material pole = MakeStageOneMobilePbrMaterial("StreetFurniturePole",
+                new Color(0.20f, 0.24f, 0.27f), 0.84f, 0.72f);
+            Material sign = MakeStageOneMobilePbrMaterial("StreetSignFace",
+                new Color(0.08f, 0.31f, 0.42f), 0.22f, 0.55f);
+            Material seat = MakeStageOneMobilePbrMaterial("StreetBenchWood",
+                new Color(0.40f, 0.24f, 0.12f), 0.06f, 0.20f);
+            Material bin = MakeStageOneMobilePbrMaterial("StreetBin",
+                new Color(0.14f, 0.27f, 0.28f), 0.55f, 0.50f);
+
+            // Compact street furniture is placed on block corners away from the rescue
+            // route and building collision footprints. The meshes are render-only.
+            Vector3[] signPosts =
+            {
+                new Vector3(-13.0f, 0f, -83.5f),
+                new Vector3(35.0f, 0f, -35.5f),
+                new Vector3(-61.0f, 0f, 36.0f),
+                new Vector3(83.5f, 0f, 60.0f)
+            };
+            for (int i = 0; i < signPosts.Length; i++)
+            {
+                Vector3 p = signPosts[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidBox("PW_TrafficSignPole", p + Vector3.up * 1.25f,
+                    new Vector3(0.11f, 2.5f, 0.11f), pole);
+                QueueAndroidBox("PW_TrafficSignPanel", p + Vector3.up * 2.35f,
+                    new Vector3(0.78f, 0.58f, 0.11f), sign);
+                QueueAndroidBox("PW_TrafficSignReflector", p + new Vector3(0f, 2.35f, -0.07f),
+                    new Vector3(0.56f, 0.07f, 0.02f), rim: pole);
+            }
+
+            Vector3[] benchPoints =
+            {
+                new Vector3(-13f, 0f, 35f),
+                new Vector3(59f, 0f, -35f),
+                new Vector3(-83f, 0f, -11f)
+            };
+            for (int i = 0; i < benchPoints.Length; i++)
+            {
+                Vector3 p = benchPoints[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidBox("PW_BenchSeat", p + Vector3.up * 0.54f,
+                    new Vector3(1.65f, 0.12f, 0.55f), seat);
+                QueueAndroidBox("PW_BenchBack", p + new Vector3(0f, 0.88f, 0.23f),
+                    new Vector3(1.65f, 0.65f, 0.11f), seat);
+                QueueAndroidBox("PW_BenchLegL", p + new Vector3(-0.65f, 0.25f, 0f),
+                    new Vector3(0.10f, 0.50f, 0.35f), pole);
+                QueueAndroidBox("PW_BenchLegR", p + new Vector3(0.65f, 0.25f, 0f),
+                    new Vector3(0.10f, 0.50f, 0.35f), pole);
+            }
+
+            Vector3[] binPoints =
+            {
+                new Vector3(11f, 0f, -83f),
+                new Vector3(-59f, 0f, 84f),
+                new Vector3(83f, 0f, -11f)
+            };
+            for (int i = 0; i < binPoints.Length; i++)
+            {
+                Vector3 p = binPoints[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidBox("PW_StreetBinBody", p + Vector3.up * 0.48f,
+                    new Vector3(0.48f, 0.96f, 0.46f), bin);
+                QueueAndroidBox("PW_StreetBinLid", p + Vector3.up * 0.99f,
+                    new Vector3(0.52f, 0.08f, 0.50f), pole);
+            }
+
+            FlushAndroidBoxBatches();
+            StartupCheckpoint.Set("StageOneStreetFurnitureReady");
         }
 
         private void BuildAndroidIntersectionsAndLaneMarks(float roadWidth)
