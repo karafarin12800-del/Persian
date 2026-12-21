@@ -427,7 +427,18 @@ namespace PersiaWar.Unity2D5D
             else if (name.IndexOf("Skin", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 10)
                 palette = new Color(0.88f, 0.67f, 0.49f, imported.a);
             else
-                palette = imported;
+            {
+                // Some exported soldier meshes use generic names such as Material.001
+                // and therefore bypass the semantic branches above. Never let those
+                // slots fall back to the imported white default: alternate a restrained
+                // steel-blue and graphite treatment while keeping the authored texture.
+                int fallbackSlot = Mathf.Abs(materialIndex) % 3;
+                palette = fallbackSlot == 0
+                    ? new Color(0.16f, 0.34f, 0.52f, imported.a)
+                    : fallbackSlot == 1
+                        ? new Color(0.68f, 0.75f, 0.80f, imported.a)
+                        : new Color(0.12f, 0.17f, 0.23f, imported.a);
+            }
 
             // Do not multiply by the source's intentionally near-black factors; the
             // mesh/material names supply the intended visible colour family.
