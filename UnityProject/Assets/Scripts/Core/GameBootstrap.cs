@@ -1781,7 +1781,7 @@ namespace PersiaWar.Unity2D5D
             float cabinHeight = vehicleStyle == 2 ? 0.66f : 0.52f;
             float cabinY = vehicleStyle == 2 ? 1.10f : 1.04f;
             float cabinLength = vehicleStyle == 1 ? length * 0.34f : length * 0.50f;
-            float cabinOffset = vehicleStyle == 1 ? forward * (length * 0.19f) : Vector3.zero;
+            Vector3 cabinOffset = vehicleStyle == 1 ? forward * (length * 0.19f) : Vector3.zero;
             QueueAndroidVehicleBox("CityVehicleCabin", position + Vector3.up * cabinY + cabinOffset,
                 cabinLength, width * 0.70f, cabinHeight, longAxisZ, body);
             QueueAndroidVehicleBox("VehicleRoof", position + Vector3.up * (cabinY + cabinHeight * 0.5f - 0.03f) + cabinOffset,
