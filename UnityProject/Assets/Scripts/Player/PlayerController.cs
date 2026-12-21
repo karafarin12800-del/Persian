@@ -4,7 +4,9 @@ namespace PersiaWar.Unity2D5D
 {
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float moveSpeed = 11.5f;
+        [SerializeField] private float moveSpeed = 9.2f;
+        [SerializeField] private bool combatWalkMode = true;
+        [SerializeField, Range(0.35f, 0.75f)] private float combatWalkSpeedMultiplier = 0.52f;
         [SerializeField] private float worldLimit = 108.1f;
         [SerializeField] private float turnSpeed = 18f;
         [SerializeField] private float collisionRadius = 0.62f;
@@ -35,7 +37,16 @@ namespace PersiaWar.Unity2D5D
         public GrenadeController Grenades => grenadeController;
         public int Shield => shield;
         public float WorldLimit => worldLimit;
-        public float EffectiveMoveSpeed => moveSpeed * (weapon != null ? weapon.MoveSpeedMultiplier : 1f);
+        public float EffectiveMoveSpeed => moveSpeed * (combatWalkMode ? combatWalkSpeedMultiplier : 1f) * (weapon != null ? weapon.MoveSpeedMultiplier : 1f);
+        public bool IsCombatWalkMode => combatWalkMode;
+
+        public void SetCombatWalkMode(bool enabled)
+        {
+            combatWalkMode = enabled;
+            if (visual != null && input.sqrMagnitude > 0.0001f)
+                visual.SetMoving(true, input.magnitude * (combatWalkMode ? 0.38f : 1f));
+            StartupCheckpoint.Set(combatWalkMode ? "MovementMode_CombatWalk" : "MovementMode_FastRun");
+        }
         public Vector2 MoveInput => new Vector2(input.x, input.z);
         public bool IsDefeated { get; private set; }
         public bool IsMovementEnabled => movementEnabled && Time.time >= movementLockUntil && !IsDefeated;
@@ -209,7 +220,8 @@ namespace PersiaWar.Unity2D5D
             if (canMove)
             {
                 float weaponMoveMultiplier = weapon != null ? weapon.MoveSpeedMultiplier : 1f;
-                Vector3 desired = input * moveSpeed * weaponMoveMultiplier * Time.deltaTime;
+                float locomotionMultiplier = combatWalkMode ? combatWalkSpeedMultiplier : 1f;
+                Vector3 desired = input * moveSpeed * locomotionMultiplier * weaponMoveMultiplier * Time.deltaTime;
                 Vector3 next = transform.position + desired;
                 next.x = Mathf.Clamp(next.x, -worldLimit, worldLimit);
                 next.z = Mathf.Clamp(next.z, -worldLimit, worldLimit);
@@ -237,7 +249,7 @@ namespace PersiaWar.Unity2D5D
             }
 
             if (visual != null)
-                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude);
+                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.38f : 1f));
 
             // Preserve an explicit mobile aim direction as the fallback, but never
             // let the movement stick overwrite it. The nearest nearby enemy takes
