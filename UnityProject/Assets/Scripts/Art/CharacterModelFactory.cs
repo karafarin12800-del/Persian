@@ -39,6 +39,13 @@ namespace PersiaWar.Unity2D5D
         public bool aiming;
         public bool weaponEquipped;
         public bool twoHandedWeapon;
+        public bool combatWalking = true;
+
+        public void SetLocomotion(float intensity, bool combatWalk)
+        {
+            moveSpeed01 = Mathf.Clamp01(intensity);
+            combatWalking = combatWalk;
+        }
 
         private float phase;
         private float recoil;
@@ -61,8 +68,9 @@ namespace PersiaWar.Unity2D5D
             }
 
             float speed = Mathf.Clamp01(moveSpeed01);
-            phase += dt * (2.5f + speed * 9f);
-            float swing = Mathf.Sin(phase) * 42f * speed;
+            phase += dt * (combatWalking ? 4.2f + speed * 2.2f : 7.0f + speed * 4.0f);
+            float strideDegrees = combatWalking ? 11.5f : 25f;
+            float swing = Mathf.Sin(phase) * strideDegrees * speed;
             float breathe = Mathf.Sin(Time.time * 1.8f);
             // Let recoil settle across consecutive shots instead of snapping back to idle between rounds.
             recoil = Mathf.MoveTowards(recoil, 0f, dt * 2.4f);
@@ -98,11 +106,11 @@ namespace PersiaWar.Unity2D5D
             if (torso != null)
             {
                 Vector3 p = torsoBase;
-                p.y += Mathf.Abs(Mathf.Sin(phase)) * 0.04f * speed + breathe * 0.004f;
+                p.y += Mathf.Abs(Mathf.Sin(phase)) * (combatWalking ? 0.012f : 0.028f) * speed + breathe * 0.003f;
                 torso.localPosition = p;
             }
             if (head != null)
-                head.localRotation = Quaternion.Euler(Mathf.Sin(phase * 2f) * 2f * speed, 0f, 0f);
+                head.localRotation = Quaternion.Euler(Mathf.Sin(phase * 2f) * (combatWalking ? 0.8f : 1.8f) * speed, 0f, 0f);
         }
 
         private static void SetPitch(Transform t, float degrees)
