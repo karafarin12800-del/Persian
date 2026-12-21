@@ -50,6 +50,7 @@ namespace PersiaWar.Unity2D5D
         private Texture2D circleTexture;
         private GUIStyle buttonTextStyle;
         private GUIStyle movementModeTextStyle;
+        private GUIStyle movementModeHintStyle;
         private GUIStyle smallButtonHintStyle;
         private GUIStyle touchDiagnosticStyle;
         private int touchDiagnosticUpdateFrame;
@@ -1240,15 +1241,30 @@ namespace PersiaWar.Unity2D5D
                     alignment = TextAnchor.MiddleCenter,
                     fontStyle = FontStyle.Bold,
                     wordWrap = false,
-                    fontSize = Mathf.Clamp(Mathf.RoundToInt(16f * scale), 12, 22)
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(18f * scale), 13, 22)
                 };
                 movementModeTextStyle.normal.textColor = Color.white;
                 movementModeTextStyle.hover.textColor = Color.white;
                 movementModeTextStyle.active.textColor = Color.white;
             }
-            GUI.Label(innerModeRect,
-                sprintActive ? "SPRINT ACTIVE  •  TAP TO WALK" : ">> SPRINT  •  TAP TO RUN",
-                movementModeTextStyle);
+            if (movementModeHintStyle == null)
+            {
+                movementModeHintStyle = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = false,
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(12f * scale), 10, 16)
+                };
+                movementModeHintStyle.normal.textColor = new Color(1f, 1f, 1f, 0.96f);
+            }
+
+            Rect modeTitleRect = new Rect(innerModeRect.x, innerModeRect.y + 1f * scale,
+                innerModeRect.width, innerModeRect.height * 0.57f);
+            Rect modeHintRect = new Rect(innerModeRect.x, innerModeRect.y + innerModeRect.height * 0.51f,
+                innerModeRect.width, innerModeRect.height * 0.44f);
+            GUI.Label(modeTitleRect, sprintActive ? "SPRINT ACTIVE" : "FAST RUN", movementModeTextStyle);
+            GUI.Label(modeHintRect, sprintActive ? "TAP TO WALK" : "TAP TO RUN", movementModeHintStyle);
 
             // Floating joystick: nothing is fixed on the screen. The control
             // appears at the exact touch origin and remains visible while held.
