@@ -1658,8 +1658,8 @@ namespace PersiaWar.Unity2D5D
                     p + new Vector3(0.65f, 0.25f, 0f), new Vector3(0.10f, 0.50f, 0.34f), parkMetal);
             }
             FlushAndroidBoxBatches();
-            CreateAndroidTree(new Vector3(11.5f, 0f, -12.0f), 1.55f);
-            CreateAndroidTree(new Vector3(22.5f, 0f, -12.0f), 1.55f);
+            CreateAndroidTree(new Vector3(11.5f, 0f, -2.0f), 1.55f);
+            CreateAndroidTree(new Vector3(22.5f, 0f, -2.0f), 1.55f);
 
             // A separate civic square gives the city a second landmark space:
             // patterned paving, turquoise border, a small Persian-inspired monument
@@ -3388,7 +3388,7 @@ namespace PersiaWar.Unity2D5D
                         position + new Vector3(x, y - 0.46f, -depth * 0.53f),
                         new Vector3(Mathf.Min(1.32f, spacing * 0.56f), 0.10f, 0.16f),
                         trim);
-                    if (!isWarehouse && row == 0)
+                    if (!stageTwoRequested && !isWarehouse && row == 0)
                     {
                         // Shallow turquoise awnings and dark brackets give residential
                         // windows a stronger silhouette and stop the facades reading flat.
