@@ -2424,7 +2424,12 @@ namespace PersiaWar.Unity2D5D
                 Vector3 house;
                 float footprint;
                 float depth;
-                float houseHeight = i % 7 == 0 ? 4.4f : 3.35f;
+                // Stage 1 gets a more varied skyline: a meaningful share of
+                // two-storey homes, with the original compact village dimensions
+                // retained for Stage 2.
+                float houseHeight = stageTwoRequested
+                    ? (i % 7 == 0 ? 4.4f : 3.35f)
+                    : (i % 5 == 0 ? 5.8f : (i % 3 == 0 ? 4.8f : 4.0f));
 
                 if (style == 1)
                 {
@@ -2482,7 +2487,10 @@ namespace PersiaWar.Unity2D5D
 
                     androidBuildingCenters.Add(house);
                     androidBuildingHalfExtents.Add(new Vector2(footprint * 0.5f, depth * 0.5f));
-                    CreateAndroidBuilding(house, footprint, houseHeight, depth, i, false, false, false);
+                    CreateAndroidBuilding(house, footprint, houseHeight, depth, i,
+                        false,
+                        !stageTwoRequested && i % 4 == 2,
+                        !stageTwoRequested && i % 9 == 4);
                 }
 
                 if (i == 0 || i == 13 || i == 24)
@@ -2646,6 +2654,10 @@ namespace PersiaWar.Unity2D5D
                 ? MakeStageTwoLitMaterial("CityFacade_" + paletteIndex, palette[paletteIndex])
                 : GetStageOneFacadeMaterial(paletteIndex, palette[paletteIndex]);
             Material trim = stageTwoRequested ? MakeStageTwoLitMaterial("CityTrim_" + paletteIndex, Color.Lerp(palette[paletteIndex], Color.white, 0.28f)) : MakeMaterial("CityTrim_" + paletteIndex, Color.Lerp(palette[paletteIndex], Color.white, 0.28f));
+            Material tileAccent = stageTwoRequested
+                ? trim
+                : GetStageOneFacadeMaterial((paletteIndex + 2) % palette.Length,
+                    palette[(paletteIndex + 2) % palette.Length]);
             Material darkWindow = androidWindowMaterial != null
                 ? androidWindowMaterial
                 : (stageTwoRequested ? MakeStageTwoLitMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)) : MakeMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)));
@@ -2770,6 +2782,16 @@ namespace PersiaWar.Unity2D5D
                 QueueAndroidBox("CityFacadeCornice",
                     position + new Vector3(0f, bodyHeight - 0.12f, frontZ),
                     new Vector3(footprint + 0.18f, 0.16f, 0.20f), trim);
+
+                // Persian tile pilasters break up the large flat plaster panels.
+                // They are batched with the existing facade mesh and add no colliders.
+                float tileX = footprint * 0.34f;
+                QueueAndroidBox("PersianFacadeTile_Left",
+                    position + new Vector3(-tileX, bodyHeight * 0.52f, frontZ - 0.035f),
+                    new Vector3(0.18f, Mathf.Max(1.6f, bodyHeight - 0.85f), 0.12f), tileAccent);
+                QueueAndroidBox("PersianFacadeTile_Right",
+                    position + new Vector3(tileX, bodyHeight * 0.52f, frontZ - 0.035f),
+                    new Vector3(0.18f, Mathf.Max(1.6f, bodyHeight - 0.85f), 0.12f), tileAccent);
 
                 int sideWindows = bodyHeight >= 5f ? 2 : 1;
                 for (int sideWindow = 0; sideWindow < sideWindows; sideWindow++)
