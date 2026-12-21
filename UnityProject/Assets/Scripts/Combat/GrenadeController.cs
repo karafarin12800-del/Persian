@@ -63,7 +63,7 @@ namespace PersiaWar.Unity2D5D
                 {
                     float t = Mathf.Clamp01(elapsed / fuse);
                     grenade.transform.position = Vector3.Lerp(origin, target, t);
-                    grenade.transform.localScale = Vector3.one * (0.18f + 0.06f * Mathf.Sin(t * Mathf.PI));
+                    grenade.transform.localScale = Vector3.one * (1.0f + 0.12f * Mathf.Sin(t * Mathf.PI));
                 }
                 yield return null;
             }
@@ -122,12 +122,16 @@ namespace PersiaWar.Unity2D5D
                 ModelKind.Grenade, null, Vector3.zero, Quaternion.identity, 1f);
             if (grenade == null)
             {
-                grenade = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                Renderer fallbackRenderer = grenade.GetComponent<Renderer>();
+                grenade = new GameObject("RuntimeGrenade");
+                GameObject fallbackMesh = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                fallbackMesh.name = "GrenadeBodyFallback";
+                fallbackMesh.transform.SetParent(grenade.transform, false);
+                fallbackMesh.transform.localScale = Vector3.one * 0.20f;
+                Renderer fallbackRenderer = fallbackMesh.GetComponent<Renderer>();
                 if (fallbackRenderer != null)
                     fallbackRenderer.sharedMaterial = RuntimeMaterialFactory.Create(
                         "RuntimeGrenadeFallback", new Color(0.32f, 0.42f, 0.18f));
-                Collider fallbackCollider = grenade.GetComponent<Collider>();
+                Collider fallbackCollider = fallbackMesh.GetComponent<Collider>();
                 if (fallbackCollider != null) Destroy(fallbackCollider);
             }
             grenade.name = "RuntimeGrenade";
