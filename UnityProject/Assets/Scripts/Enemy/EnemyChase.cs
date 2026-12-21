@@ -204,11 +204,13 @@ namespace PersiaWar.Unity2D5D
             // Every campaign stage now uses the same three alien silhouettes and materials.
             // StageOneEnemyModelVisual then replaces this safe procedural fallback with
             // the same imported GLB faction models when the asset load succeeds.
-            CharacterStyle style = alienEnemy
-                ? (archetype == 1 ? CharacterStyle.AlienScout
-                    : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter)
-                : (archetype == 1 ? CharacterStyle.Soldier
-                    : archetype == 2 ? CharacterStyle.RoyalScout : CharacterStyle.DesertKnight);
+            CharacterStyle style = stageFourAlien
+                ? CharacterStyle.AlienTrooper
+                : alienEnemy
+                    ? (archetype == 1 ? CharacterStyle.AlienScout
+                        : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter)
+                    : (archetype == 1 ? CharacterStyle.Soldier
+                        : archetype == 2 ? CharacterStyle.RoyalScout : CharacterStyle.DesertKnight);
 
             // Enemy models receive world lighting and shadows but do not cast their
             // own realtime shadows in large waves, avoiding a large GPU shadow cost.
