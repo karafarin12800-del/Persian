@@ -2160,6 +2160,7 @@ namespace PersiaWar.Unity2D5D
                     if (sceneRoot != null)
                     {
                         sceneRoot.name = "PW_MintCC0_" + assetKey;
+                        LiftImportedVehicleAboveGround(sceneRoot, position.y, assetKey);
                         Debug.Log("PERSIA_VEHICLES: local CC0 GLB ready: " + assetKey);
                     }
                 },
@@ -2171,6 +2172,51 @@ namespace PersiaWar.Unity2D5D
                     CreateAndroidVehicleProceduralVisual(position, body, longAxisZ, vehicleStyle);
                     FlushAndroidBoxBatches();
                 });
+        }
+
+        private void LiftImportedVehicleAboveGround(GameObject sceneRoot, float groundY, string assetKey)
+        {
+            if (sceneRoot == null)
+                return;
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds worldBounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled)
+                    continue;
+
+                if (!hasBounds)
+                {
+                    worldBounds = renderer.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    worldBounds.Encapsulate(renderer.bounds);
+                }
+            }
+
+            if (!hasBounds)
+            {
+                Debug.LogWarning("PERSIA_VEHICLES: cannot ground-fit imported model without renderers: " + assetKey);
+                return;
+            }
+
+            // GLB origins are not guaranteed to sit at the tyre contact plane. Align
+            // the lowest rendered point (after parent scale/rotation) to the sampled
+            // terrain height, rather than assuming every source model uses the same pivot.
+            const float groundClearance = 0.055f;
+            float lift = groundY + groundClearance - worldBounds.min.y;
+            if (Mathf.Abs(lift) > 0.005f)
+                sceneRoot.transform.position += Vector3.up * lift;
+
+            Debug.Log("PERSIA_VEHICLES: ground fit " + assetKey +
+                " | lift=" + lift.ToString("F2") +
+                " | bottom=" + (worldBounds.min.y + lift).ToString("F2") +
+                " | ground=" + groundY.ToString("F2"));
         }
 
         private void CreateAndroidVehicleProceduralVisual(Vector3 position, Material body, bool longAxisZ, int vehicleStyle)
