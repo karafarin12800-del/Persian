@@ -212,7 +212,7 @@ jobs:
           stage1_bootstrap = Path('UnityProject/Assets/Scripts/Core/GameBootstrap.cs').read_text(encoding='utf-8')
           assert 'const int grid = 65;' in stage1_bootstrap and 'if (!stageTwoRequested)\n                return 0f;' in stage1_bootstrap, 'Stage 1 terrain must be dense and flat while Stage 2 retains its terrain.'
           assert 'VehicleNumberPlateRear' in stage1_bootstrap and 'VehicleWheelArchLip_' in stage1_bootstrap and 'VehicleSideRockerTrim_' in stage1_bootstrap, 'Parked vehicles need complete rear and side-body detail.'
-          assert 'BuildAndroidVillageVehicles();' in stage1_bootstrap and 'CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 3);' in stage1_bootstrap, 'Stage 2 village vehicles must use the shared detailed car builder.'
+          assert 'BuildAndroidVillageVehicles();' in stage1_bootstrap and 'CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 4);' in stage1_bootstrap, 'Stage 2 village vehicles must use the shared four-model imported car builder.'
           road_grid = stage1_bootstrap[stage1_bootstrap.index('private void BuildAndroidRoadGrid()'):stage1_bootstrap.index('private void BuildAndroidCrosswalks(')]
           assert 'List<float> roadCenters' in road_grid and 'new Vector2(roadWidth, roadWidth)' in road_grid, 'Stage 1 asphalt must use non-overlapping road runs and one tile per junction.'
           quad_batch_start = stage1_bootstrap.index('private GameObject CreateAndroidQuadBatch(')
