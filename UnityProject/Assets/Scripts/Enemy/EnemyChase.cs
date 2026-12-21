@@ -38,6 +38,7 @@ namespace PersiaWar.Unity2D5D
         private PlayerController targetPlayer;
         private StylizedCharacterVisual visual;
         private CharacterRig libraryCharacterRig;
+        private StageOneEnemyModelVisual importedStageOneModel;
         private Transform libraryMuzzle;
         private Vector3 libraryCharacterLastPosition;
         private bool libraryCharacterPositionInitialized;
@@ -114,8 +115,61 @@ namespace PersiaWar.Unity2D5D
                 else
                     visual.Configure(false, archetype);
             }
+            if (transform.name.StartsWith("Enemy_W", System.StringComparison.Ordinal))
+                EnsureStageOneImportedEnemyVisual();
             EnsureEnemyWeaponVisual();
             RemoveLegacyEnemyRangeIndicator();
+        }
+
+        private void EnsureStageOneImportedEnemyVisual()
+        {
+            Renderer placeholder = GetComponent<Renderer>();
+            if (placeholder != null)
+                placeholder.enabled = false;
+
+            if (importedStageOneModel == null)
+            {
+                importedStageOneModel = GetComponent<StageOneEnemyModelVisual>();
+                if (importedStageOneModel == null)
+                    importedStageOneModel = gameObject.AddComponent<StageOneEnemyModelVisual>();
+                importedStageOneModel.ModelReady += OnStageOneImportedEnemyReady;
+            }
+
+            importedStageOneModel.Configure(archetype);
+        }
+
+        private void OnStageOneImportedEnemyReady()
+        {
+            // Keep the procedural alien visible until the imported GLB is fully loaded.
+            // Only after success do we remove the fallback body and its attached rifle.
+            if (libraryCharacterRig != null)
+            {
+                GameObject fallback = libraryCharacterRig.gameObject;
+                libraryCharacterRig = null;
+                libraryCharacterPositionInitialized = false;
+                Destroy(fallback);
+            }
+
+            if (visual != null)
+                visual.gameObject.SetActive(false);
+
+            if (weaponVisualRoot != null)
+                Destroy(weaponVisualRoot.gameObject);
+            weaponVisualRoot = null;
+            libraryMuzzle = null;
+            EnsureEnemyWeaponVisual();
+        }
+
+        public void PlayImportedHitVisual()
+        {
+            if (importedStageOneModel != null)
+                importedStageOneModel.PlayHit();
+        }
+
+        public void PlayImportedDeathVisual()
+        {
+            if (importedStageOneModel != null)
+                importedStageOneModel.PlayDeath();
         }
 
         private void RemoveLegacyEnemyRangeIndicator()
@@ -229,18 +283,25 @@ namespace PersiaWar.Unity2D5D
 
         private void EnsureEnemyWeaponVisual()
         {
-            if (visual == null && libraryCharacterRig == null)
+            Transform importedMount = importedStageOneModel != null && importedStageOneModel.IsReady
+                ? importedStageOneModel.WeaponMount
+                : null;
+            if (visual == null && libraryCharacterRig == null && importedMount == null)
                 return;
 
             if (weaponVisualRoot != null)
                 return;
 
-            // Mount the rifle to the character's 3D hand/body layer on mobile,
-            // not to the outer aiming transform. This keeps it visibly in the hands
-            // while the enemy separately faces its target for projectile aiming.
-            Transform mount = libraryCharacterRig != null
-                ? libraryCharacterRig.weaponMount
-                : (visual.WeaponMount != null ? visual.WeaponMount : visual.transform);
+            // Mount to the real imported socket when one exists; otherwise keep the
+            // existing fallback rig's weapon. Alien variants without hand sockets use
+            // their authored attack geometry and do not receive a floating rifle.
+            Transform mount = importedMount != null
+                ? importedMount
+                : (libraryCharacterRig != null
+                    ? libraryCharacterRig.weaponMount
+                    : (visual != null ? visual.WeaponMount : null));
+            if (mount == null)
+                return;
             Transform existing = mount.Find("EnemyRifleVisual");
             if (existing != null)
             {
@@ -250,17 +311,18 @@ namespace PersiaWar.Unity2D5D
 
             weaponVisualRoot = new GameObject("EnemyRifleVisual").transform;
             weaponVisualRoot.SetParent(mount, false);
-            weaponVisualRoot.localPosition = libraryCharacterRig != null
+            bool attachedToRig = libraryCharacterRig != null || importedMount != null;
+            weaponVisualRoot.localPosition = attachedToRig
                 ? Vector3.zero
                 : (mount == visual.transform
                     ? new Vector3(0.20f, 0.83f, 0.28f)
                     : new Vector3(0.16f, 0.72f, 0.42f));
             // Make the silhouette readable at the game's isometric camera distance.
-            weaponVisualRoot.localRotation = libraryCharacterRig != null
+            weaponVisualRoot.localRotation = attachedToRig
                 ? Quaternion.identity : Quaternion.Euler(0f, -8f, 0f);
             weaponVisualRoot.localScale = Vector3.one * 1.45f;
 
-            if (libraryCharacterRig != null)
+            if (attachedToRig)
             {
                 AttachLibraryEnemyWeapon();
                 return;
@@ -314,8 +376,9 @@ namespace PersiaWar.Unity2D5D
         private void AttachLibraryEnemyWeapon()
         {
             if (weaponVisualRoot == null) return;
-            bool alien = transform.name.IndexOf("Alien", System.StringComparison.OrdinalIgnoreCase) >= 0
-                || transform.name.StartsWith("S3_") || transform.name.StartsWith("S4_");
+            bool alien = transform.name.StartsWith("Enemy_W", System.StringComparison.Ordinal) ||
+                transform.name.IndexOf("Alien", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                transform.name.StartsWith("S3_") || transform.name.StartsWith("S4_");
             ModelKind kind = alien ? ModelKind.VoidRifle
                 : archetype == 1 ? ModelKind.Pistol
                 : archetype == 2 ? ModelKind.HeavyMachineGun : ModelKind.AssaultRifle;
@@ -331,7 +394,8 @@ namespace PersiaWar.Unity2D5D
                 if (renderers[i] != null)
                     renderers[i].enabled = renderers[i].transform == model || renderers[i].transform.IsChildOf(model);
 
-            if (libraryCharacterRig != null && libraryMuzzle == null && model != null)
+            if ((libraryCharacterRig != null || importedStageOneModel != null) &&
+                libraryMuzzle == null && model != null)
             {
                 GameObject muzzleObject = new GameObject("LibraryWeaponMuzzle");
                 libraryMuzzle = muzzleObject.transform;
@@ -443,7 +507,7 @@ namespace PersiaWar.Unity2D5D
             else
                 ClearNavigationPath();
 
-            if (visual != null || libraryCharacterRig != null)
+            if (visual != null || libraryCharacterRig != null || importedStageOneModel != null)
             {
                 bool repositioning = retreating || recoveringFromStall ||
                     (shouldMove && !hasLineOfSight);
@@ -451,7 +515,15 @@ namespace PersiaWar.Unity2D5D
                     ? GetCurrentMovementDirection(movementDirection)
                     : direction;
 
-                if (libraryCharacterRig != null)
+                if (importedStageOneModel != null && importedStageOneModel.IsReady)
+                {
+                    bool aiming = player != null && !retreating &&
+                        hasLineOfSight && distance <= rangedRange;
+                    importedStageOneModel.SetFacing(facing);
+                    importedStageOneModel.SetLocomotion(
+                        shouldMove, aiming, shouldMove ? Mathf.Clamp01(moveSpeed / 8.5f) : 0f);
+                }
+                else if (libraryCharacterRig != null)
                 {
                     libraryCharacterRig.moveSpeed01 = shouldMove ? Mathf.Clamp01(moveSpeed / 8.5f) : 0f;
                     libraryCharacterRig.aiming = player != null && !retreating &&
@@ -477,11 +549,15 @@ namespace PersiaWar.Unity2D5D
             if (distance <= meleeDistance && Time.time >= nextAttackTime && hasLineOfSight)
             {
                 player.ReceiveDamage(meleeDamage);
+                if (importedStageOneModel != null)
+                    importedStageOneModel.PlayAttack();
                 nextAttackTime = Time.time + meleeCooldown;
             }
 
             if (distance <= rangedRange && Time.time >= nextRangedTime && hasLineOfSight)
             {
+                if (importedStageOneModel != null)
+                    importedStageOneModel.PlayAttack();
                 FireProjectile(direction);
                 nextRangedTime = Time.time + rangedCooldown;
             }
@@ -983,9 +1059,11 @@ namespace PersiaWar.Unity2D5D
                 return;
 
             Vector3 origin = libraryMuzzle != null ? libraryMuzzle.position
-                : (visual != null && visual.Muzzle != null
-                    ? visual.Muzzle.position
-                    : transform.position + Vector3.up * 0.9f);
+                : (importedStageOneModel != null
+                    ? importedStageOneModel.ProjectileOrigin
+                    : (visual != null && visual.Muzzle != null
+                        ? visual.Muzzle.position
+                        : transform.position + Vector3.up * 0.9f));
 
             Vector3 targetPoint = target.position + Vector3.up * 0.75f;
             Vector3 shotDirection = targetPoint - origin;
@@ -1038,10 +1116,13 @@ namespace PersiaWar.Unity2D5D
             EnemyProjectile shot = projectile.AddComponent<EnemyProjectile>();
             shot.Configure(shotDirection, rangedDamage, transform, rangedRange);
 
-            bool alienWeapon = transform.name.IndexOf("Alien", System.StringComparison.OrdinalIgnoreCase) >= 0
-                || transform.name.StartsWith("S3_") || transform.name.StartsWith("S4_");
+            bool alienWeapon = transform.name.StartsWith("Enemy_W", System.StringComparison.Ordinal) ||
+                transform.name.IndexOf("Alien", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                transform.name.StartsWith("S3_") || transform.name.StartsWith("S4_");
             MuzzleFlashFX.Show(libraryMuzzle != null ? libraryMuzzle
-                : (visual != null ? visual.Muzzle : null), alienWeapon);
+                : (importedStageOneModel != null && importedStageOneModel.Muzzle != null
+                    ? importedStageOneModel.Muzzle
+                    : (visual != null ? visual.Muzzle : null)), alienWeapon);
 
             if (libraryCharacterRig != null)
                 libraryCharacterRig.Kick(1f);

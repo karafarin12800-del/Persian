@@ -1,0 +1,326 @@
+using System;
+using System.Collections;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
+using GLTFast;
+
+namespace PersiaWar.Unity2D5D
+{
+    /// <summary>
+    /// Loads the bundled animated tactical soldier GLB from split Resources text
+    /// chunks and exposes its authored right-hand weapon socket.
+    /// </summary>
+    public sealed class TacticalSoldierRuntimeModel : MonoBehaviour
+    {
+        private const string ChunkResourcesPath = "PersianCharacters/SoldierChunks";
+        public bool IsReady { get; private set; }
+        public bool Failed { get; private set; }
+        public Transform WeaponMount { get; private set; }
+
+        private GltfImport gltfImport;
+        private Animation legacyAnimation;
+        private string currentClip;
+        private bool moving;
+        private bool aiming;
+        private float locomotionSpeed01 = 1f;
+        private float oneShotUntil;
+        private GameObject modelSceneRoot;
+        private Coroutine loadRoutine;
+
+        public void BeginLoad(Transform parent)
+        {
+            if (loadRoutine != null || IsReady || Failed || parent == null)
+                return;
+            loadRoutine = StartCoroutine(LoadModel(parent));
+        }
+
+        private IEnumerator LoadModel(Transform parent)
+        {
+            TextAsset[] chunks = Resources.LoadAll<TextAsset>(ChunkResourcesPath);
+            if (chunks == null || chunks.Length == 0)
+            {
+                Fail("No bundled tactical soldier model chunks were found.");
+                yield break;
+            }
+
+            Array.Sort(chunks, (a, b) => string.CompareOrdinal(a.name, b.name));
+            var encoded = new StringBuilder();
+            for (int i = 0; i < chunks.Length; i++)
+            {
+                if (chunks[i] == null || string.IsNullOrEmpty(chunks[i].text))
+                {
+                    Fail("A tactical soldier model chunk is empty.");
+                    yield break;
+                }
+                encoded.Append(chunks[i].text.Trim());
+            }
+
+            byte[] glbBytes;
+            try
+            {
+                glbBytes = Convert.FromBase64String(encoded.ToString());
+            }
+            catch (FormatException exception)
+            {
+                Fail("The bundled tactical soldier data is invalid: " + exception.Message);
+                yield break;
+            }
+
+            gltfImport = new GltfImport();
+            var settings = new ImportSettings
+            {
+                AnimationMethod = AnimationMethod.Legacy,
+                GenerateMipMaps = true,
+                AnisotropicFilterLevel = 4
+            };
+            Task<bool> loadTask = gltfImport.Load(glbBytes, null, settings);
+            while (!loadTask.IsCompleted)
+                yield return null;
+
+            if (loadTask.IsFaulted || loadTask.IsCanceled || !loadTask.Result)
+            {
+                string reason = loadTask.Exception != null ? loadTask.Exception.GetBaseException().Message : "GLB import failed.";
+                Fail(reason);
+                yield break;
+            }
+
+            modelSceneRoot = new GameObject("ImportedTacticalSoldierScene");
+            modelSceneRoot.transform.SetParent(parent, false);
+            modelSceneRoot.transform.localPosition = Vector3.zero;
+            modelSceneRoot.transform.localRotation = Quaternion.identity;
+            modelSceneRoot.transform.localScale = Vector3.one;
+
+            Task<bool> instantiateTask = gltfImport.InstantiateMainSceneAsync(modelSceneRoot.transform);
+            while (!instantiateTask.IsCompleted)
+                yield return null;
+
+            if (instantiateTask.IsFaulted || instantiateTask.IsCanceled || !instantiateTask.Result)
+            {
+                string reason = instantiateTask.Exception != null ? instantiateTask.Exception.GetBaseException().Message : "Tactical soldier scene instantiation failed.";
+                Fail(reason);
+                yield break;
+            }
+
+            legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
+            if (legacyAnimation == null || legacyAnimation.GetClip("idle") == null)
+            {
+                Fail("The imported tactical soldier did not expose its expected legacy animation clips.");
+                yield break;
+            }
+
+            legacyAnimation.playAutomatically = false;
+            legacyAnimation.cullingType = AnimationCullingType.AlwaysAnimate;
+            SetWrapMode("idle", WrapMode.Loop);
+            SetWrapMode("run", WrapMode.Loop);
+            SetWrapMode("aim_idle", WrapMode.Loop);
+            SetWrapMode("aim_run", WrapMode.Loop);
+            SetWrapMode("aim_walk", WrapMode.Loop);
+            SetWrapMode("shoot", WrapMode.Once);
+            SetWrapMode("reload", WrapMode.Once);
+            SetWrapMode("melee", WrapMode.Once);
+            SetWrapMode("death", WrapMode.Once);
+
+            Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i].name == "WeaponSocket")
+                {
+                    WeaponMount = bones[i];
+                    break;
+                }
+            }
+            if (WeaponMount == null)
+            {
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    if (bones[i].name == "mixamorig:RightHand")
+                    {
+                        WeaponMount = bones[i];
+                        break;
+                    }
+                }
+            }
+            if (WeaponMount == null)
+            {
+                Fail("The tactical soldier is missing its right-hand weapon socket.");
+                yield break;
+            }
+
+            var renderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
+            ApplyAndroidCharacterMaterials(renderers);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                renderers[i].receiveShadows = true;
+            }
+
+            IsReady = true;
+            loadRoutine = null;
+            PlayLoop("idle");
+            StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
+        }
+
+        private void Update()
+        {
+            if (!IsReady || legacyAnimation == null || Time.time < oneShotUntil)
+                return;
+            string desired = moving
+                ? (aiming ? "aim_run" : "run")
+                : (aiming ? "aim_idle" : "idle");
+            PlayLoop(desired);
+        }
+
+        public void SetLocomotion(bool isMoving, bool isAiming, float speed01 = 1f)
+        {
+            moving = isMoving;
+            aiming = isAiming;
+            locomotionSpeed01 = Mathf.Clamp01(speed01);
+            if (legacyAnimation != null)
+            {
+                if (legacyAnimation["run"] != null)
+                    legacyAnimation["run"].speed = Mathf.Lerp(0.95f, 1.50f, locomotionSpeed01);
+                if (legacyAnimation["aim_run"] != null)
+                    legacyAnimation["aim_run"].speed = Mathf.Lerp(0.90f, 1.35f, locomotionSpeed01);
+            }
+            if (IsReady && Time.time >= oneShotUntil)
+            {
+                string desired = moving
+                    ? (aiming ? "aim_run" : "run")
+                    : (aiming ? "aim_idle" : "idle");
+                PlayLoop(desired);
+            }
+        }
+
+        // The imported generic shooting clip is not authored for this rifle grip
+        // and raises the weapon over the character's head. Keep the compatible aim
+        // pose active for the short firing window instead.
+        public void PlayShot()
+        {
+            if (!IsReady || legacyAnimation == null)
+                return;
+            oneShotUntil = Time.time + 0.20f;
+            aiming = true;
+            PlayLoop(moving ? "aim_run" : "aim_idle");
+        }
+
+        public void PlayReload()
+        {
+            if (!IsReady || legacyAnimation == null || legacyAnimation["reload"] == null)
+                return;
+            AnimationState state = legacyAnimation["reload"];
+            oneShotUntil = Time.time + Mathf.Max(0.2f, state.length);
+            PlayOneShot("reload", 0.08f);
+        }
+
+        public void PlayMelee()
+        {
+            if (!IsReady || legacyAnimation == null || legacyAnimation["melee"] == null)
+                return;
+            AnimationState state = legacyAnimation["melee"];
+            oneShotUntil = Time.time + Mathf.Max(0.15f, state.length);
+            PlayOneShot("melee", 0.06f);
+        }
+
+        private void ApplyAndroidCharacterMaterials(Renderer[] renderers)
+        {
+            if (renderers == null || renderers.Length == 0)
+                return;
+
+            // Rebind glTFast PBR materials to the project's included mobile shader.
+            // This prevents stripped/unsupported glTF shaders from rendering magenta.
+            Shader mobileShader = Shader.Find("PersiaWar/MobileLit");
+            if (mobileShader == null) mobileShader = Shader.Find("Standard");
+            if (mobileShader == null) mobileShader = Shader.Find("Legacy Shaders/Diffuse");
+            if (mobileShader == null)
+            {
+                Debug.LogWarning("PersiaWar: no compatible mobile character shader was found.");
+                return;
+            }
+
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null) continue;
+                Material[] sourceMaterials = renderer.sharedMaterials;
+                if (sourceMaterials == null || sourceMaterials.Length == 0) continue;
+                var converted = new Material[sourceMaterials.Length];
+
+                for (int m = 0; m < sourceMaterials.Length; m++)
+                {
+                    Material source = sourceMaterials[m];
+                    Material target = new Material(mobileShader);
+                    target.name = source != null ? source.name + "_PWMobile" : "PWMobileCharacter";
+                    if (source != null)
+                    {
+                        Texture texture = source.mainTexture;
+                        if (texture == null && source.HasProperty("_BaseColorTexture"))
+                            texture = source.GetTexture("_BaseColorTexture");
+                        if (texture != null && target.HasProperty("_MainTex"))
+                            target.SetTexture("_MainTex", texture);
+
+                        Color tint = Color.white;
+                        if (source.HasProperty("_Color"))
+                            tint = source.GetColor("_Color");
+                        else if (source.HasProperty("_BaseColorFactor"))
+                            tint = source.GetColor("_BaseColorFactor");
+                        if (target.HasProperty("_Color"))
+                            target.SetColor("_Color", tint);
+                    }
+                    converted[m] = target;
+                }
+                renderer.sharedMaterials = converted;
+            }
+        }
+
+        private void PlayLoop(string clipName)
+        {
+            if (legacyAnimation == null || legacyAnimation[clipName] == null || currentClip == clipName)
+                return;
+            legacyAnimation[clipName].wrapMode = WrapMode.Loop;
+            legacyAnimation.CrossFade(clipName, 0.12f, PlayMode.StopSameLayer);
+            currentClip = clipName;
+        }
+
+        private void PlayOneShot(string clipName, float blendTime)
+        {
+            if (legacyAnimation == null || legacyAnimation[clipName] == null)
+                return;
+            legacyAnimation[clipName].wrapMode = WrapMode.Once;
+            legacyAnimation.CrossFade(clipName, blendTime, PlayMode.StopSameLayer);
+            currentClip = clipName;
+        }
+
+        private void SetWrapMode(string clipName, WrapMode wrapMode)
+        {
+            if (legacyAnimation != null && legacyAnimation[clipName] != null)
+                legacyAnimation[clipName].wrapMode = wrapMode;
+        }
+
+        private void Fail(string reason)
+        {
+            Failed = true;
+            loadRoutine = null;
+            Debug.LogWarning("PersiaWar: imported tactical soldier unavailable; keep the existing hero presentation. " + reason);
+            if (modelSceneRoot != null)
+            {
+                Destroy(modelSceneRoot);
+                modelSceneRoot = null;
+            }
+            if (gltfImport != null)
+            {
+                gltfImport.Dispose();
+                gltfImport = null;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (gltfImport != null)
+            {
+                gltfImport.Dispose();
+                gltfImport = null;
+            }
+        }
+    }
+}

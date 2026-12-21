@@ -389,7 +389,7 @@ namespace PersiaWar.Unity2D5D
             }
             gunRoot.localScale = Vector3.one * (heavy ? 1.08f : 1f);
             gunRestLocalPosition = weaponMount != null
-                ? new Vector3(0f, pistol ? 0.115f : 0.075f, pistol ? 0.035f : 0.06f)
+                ? Vector3.zero
                 : (pistol
                     ? new Vector3(0.24f, 0.93f, 0.33f)
                     : (heavy
@@ -667,7 +667,7 @@ namespace PersiaWar.Unity2D5D
 
                 // Keep the weapon visibly lowered when no nearby opponent is present.
                 // The projectile/fire path remains independent from this presentation pose.
-                Quaternion targetRotation = aimRaised
+                Quaternion targetRotation = weaponMount != null || aimRaised
                     ? Quaternion.identity
                     : Quaternion.Euler(19f, 0f, 0f);
                 gunRoot.localRotation = Quaternion.Slerp(
@@ -720,20 +720,39 @@ namespace PersiaWar.Unity2D5D
                 return;
 
             CharacterRig rig = GetComponentInChildren<CharacterRig>(true);
-            if (rig == null || rig.weaponMount == null)
+            if (rig != null && rig.weaponMount != null)
+            {
+                characterRig = rig;
+                weaponMount = rig.weaponMount;
+                rig.weaponEquipped = true;
+                rig.aiming = aimRaised;
+                AttachWeaponRootsToMount();
+                rig.twoHandedWeapon = weaponKind != WeaponKind.LightPistol &&
+                    weaponKind != WeaponKind.Axe && weaponKind != WeaponKind.AlienSword;
+                return;
+            }
+
+            // Imported glTF hero exposes its weapon socket on the authored right hand.
+            // This method is retried by Update while the model finishes loading.
+            StylizedCharacterVisual importedVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
+            if (importedVisual == null || !importedVisual.UsesImportedCharacterModel ||
+                importedVisual.WeaponMount == null)
                 return;
 
-            characterRig = rig;
-            weaponMount = rig.weaponMount;
-            rig.weaponEquipped = true;
-            rig.aiming = aimRaised;
+            characterRig = null;
+            weaponMount = importedVisual.WeaponMount;
+            AttachWeaponRootsToMount();
+        }
 
-            // The mount is positioned at the right wrist and counter-rotated against
-            // the forearm, so its local +Z axis remains the character's forward axis.
+        private void AttachWeaponRootsToMount()
+        {
+            if (weaponMount == null)
+                return;
+
             if (gunRoot != null)
             {
                 gunRoot.SetParent(weaponMount, false);
-                gunRoot.localPosition = new Vector3(0f, 0.075f, 0.06f);
+                gunRoot.localPosition = Vector3.zero;
                 gunRoot.localRotation = Quaternion.identity;
             }
             if (axeRoot != null)
@@ -754,9 +773,6 @@ namespace PersiaWar.Unity2D5D
             }
             if (muzzle != null && gunRoot != null)
                 muzzle.SetParent(gunRoot, false);
-
-            rig.twoHandedWeapon = weaponKind != WeaponKind.LightPistol &&
-                weaponKind != WeaponKind.Axe && weaponKind != WeaponKind.AlienSword;
         }
 
         private void EnsureWeaponVisual()
@@ -882,6 +898,9 @@ namespace PersiaWar.Unity2D5D
             int amount = Mathf.Min(magazineSize - magazine, reserve);
             magazine += amount;
             reserve -= amount;
+            StylizedCharacterVisual characterVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
+            if (characterVisual != null)
+                characterVisual.PlayReload();
         }
 
         public void AddReserveAmmo(int amount)
@@ -900,6 +919,9 @@ namespace PersiaWar.Unity2D5D
             if (Time.time < nextMeleeTime) return false;
             nextMeleeTime = Time.time + cooldown;
             IsMelee = true;
+            StylizedCharacterVisual characterVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
+            if (characterVisual != null)
+                characterVisual.PlayMelee();
             if (axeAttack && axeRoot != null) axeSwingTimer = AxeSwingDuration;
             if (swordAttack && swordRoot != null) swordSwingTimer = AxeSwingDuration;
 

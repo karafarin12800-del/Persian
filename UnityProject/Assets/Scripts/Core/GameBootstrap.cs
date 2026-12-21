@@ -449,6 +449,11 @@ namespace PersiaWar.Unity2D5D
             BuildAndroidCityPresentation();
             if (!stageTwoRequested)
             {
+                StageOneImportedWorldAssets.Build(worldRoot, this);
+                StartupCheckpoint.Set("StageOneImportedWorldAssetsRequested");
+            }
+            if (!stageTwoRequested)
+            {
                 // Stage 1 gets a batched Persian skyline and ceremonial gates.
                 // This layer is presentation-only: it adds no colliders and does not
                 // change the rescue route, pickups, combat, or existing building layout.
@@ -574,6 +579,11 @@ namespace PersiaWar.Unity2D5D
 
             MeshCollider collider = obj.AddComponent<MeshCollider>();
             collider.sharedMesh = mesh;
+        }
+
+        public float GetStageOneVisualGroundHeight(float worldX, float worldZ)
+        {
+            return CalculateAndroidTerrainHeight(worldX, worldZ);
         }
 
         private float CalculateAndroidTerrainHeight(float worldX, float worldZ)
@@ -1953,6 +1963,17 @@ namespace PersiaWar.Unity2D5D
             if (cachedStageOneAsphaltTexture != null)
                 return cachedStageOneAsphaltTexture;
 
+            Texture2D importedAsphalt = Resources.Load<Texture2D>(
+                "StageOneAssets/Textures/Asphalt003_1K");
+            if (importedAsphalt != null)
+            {
+                importedAsphalt.wrapMode = TextureWrapMode.Repeat;
+                importedAsphalt.filterMode = FilterMode.Trilinear;
+                importedAsphalt.anisoLevel = 8;
+                cachedStageOneAsphaltTexture = importedAsphalt;
+                return cachedStageOneAsphaltTexture;
+            }
+
             const int size = 256;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
             {
@@ -2026,6 +2047,16 @@ namespace PersiaWar.Unity2D5D
             if (cachedStageOneSidewalkTexture != null)
                 return cachedStageOneSidewalkTexture;
 
+            Texture2D importedConcrete = Resources.Load<Texture2D>("StageOneAssets/Textures/Concrete047A");
+            if (importedConcrete != null)
+            {
+                importedConcrete.wrapMode = TextureWrapMode.Repeat;
+                importedConcrete.filterMode = FilterMode.Trilinear;
+                importedConcrete.anisoLevel = 4;
+                cachedStageOneSidewalkTexture = importedConcrete;
+                return cachedStageOneSidewalkTexture;
+            }
+
             const int size = 128;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
             {
@@ -2057,6 +2088,16 @@ namespace PersiaWar.Unity2D5D
         {
             if (cachedStageOneGrassTexture != null)
                 return cachedStageOneGrassTexture;
+
+            Texture2D importedGrass = Resources.Load<Texture2D>("StageOneAssets/Textures/Grass001");
+            if (importedGrass != null)
+            {
+                importedGrass.wrapMode = TextureWrapMode.Repeat;
+                importedGrass.filterMode = FilterMode.Trilinear;
+                importedGrass.anisoLevel = 4;
+                cachedStageOneGrassTexture = importedGrass;
+                return cachedStageOneGrassTexture;
+            }
 
             const int size = 128;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
