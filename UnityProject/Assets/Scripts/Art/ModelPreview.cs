@@ -105,6 +105,32 @@ namespace PersiaWar.Unity2D5D
             rigObject.transform.position = new Vector3(0f, -4000f, 0f);
             rig = rigObject.transform;
 
+            // The portrait camera renders on its own isolated layer. Give that layer
+            // dedicated key/fill lights so the six real 3D hero models keep their
+            // authored fabric, skin, armor and face colours instead of reading as
+            // near-black silhouettes against the transparent card background.
+            GameObject keyLightObject = new GameObject("PW_PreviewKeyLight");
+            keyLightObject.transform.SetParent(rig, false);
+            keyLightObject.layer = PreviewLayer;
+            keyLightObject.transform.rotation = Quaternion.Euler(38f, -28f, 0f);
+            Light keyLight = keyLightObject.AddComponent<Light>();
+            keyLight.type = LightType.Directional;
+            keyLight.color = new Color(1f, 0.88f, 0.70f);
+            keyLight.intensity = 1.25f;
+            keyLight.cullingMask = 1 << PreviewLayer;
+            keyLight.shadows = LightShadows.None;
+
+            GameObject fillLightObject = new GameObject("PW_PreviewFillLight");
+            fillLightObject.transform.SetParent(rig, false);
+            fillLightObject.layer = PreviewLayer;
+            fillLightObject.transform.rotation = Quaternion.Euler(18f, 145f, 0f);
+            Light fillLight = fillLightObject.AddComponent<Light>();
+            fillLight.type = LightType.Directional;
+            fillLight.color = new Color(0.48f, 0.70f, 1f);
+            fillLight.intensity = 0.48f;
+            fillLight.cullingMask = 1 << PreviewLayer;
+            fillLight.shadows = LightShadows.None;
+
             GameObject cameraObject = new GameObject("PW_PreviewCamera");
             cameraObject.transform.SetParent(rig, false);
             previewCamera = cameraObject.AddComponent<Camera>();
