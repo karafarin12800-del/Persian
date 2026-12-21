@@ -109,28 +109,38 @@ namespace PersiaWar.Unity2D5D
             if (sceneRoot == null)
                 return;
 
-            // Preserve each imported texture, but give the enemy faction a readable
-            // identity at the Stage 1 camera distance instead of leaving pale white
-            // GLB surfaces indistinguishable from the player's light uniform.
-            Color faction;
-            float blend;
+            // Tint multiplies the imported albedo instead of replacing it. This keeps
+            // the atlas/paint wear visible. Mechanical archetypes receive a true metal
+            // response (high metallic + smoothness); the organic humanoid stays matte.
+            Color tint;
+            Color emission;
+            float metallic;
+            float smoothness;
             switch (AssetKey)
             {
                 case "EnemyEyeDrone":
-                    faction = new Color(0.10f, 0.68f, 0.82f);
-                    blend = 0.62f;
+                    tint = new Color(0.66f, 0.78f, 0.88f);   // brushed blue-steel
+                    emission = new Color(0.08f, 0.62f, 0.88f);
+                    metallic = 0.96f;
+                    smoothness = 0.78f;
                     break;
                 case "EnemyQuadShell":
-                    faction = new Color(0.14f, 0.48f, 0.55f);
-                    blend = 0.60f;
+                    tint = new Color(0.58f, 0.68f, 0.72f);   // graphite / titanium
+                    emission = new Color(0.08f, 0.42f, 0.50f);
+                    metallic = 0.98f;
+                    smoothness = 0.72f;
                     break;
                 case "BossTrilobite":
-                    faction = new Color(0.48f, 0.20f, 0.68f);
-                    blend = 0.58f;
+                    tint = new Color(0.70f, 0.58f, 0.78f);   // dark violet bio-metal
+                    emission = new Color(0.34f, 0.12f, 0.62f);
+                    metallic = 0.82f;
+                    smoothness = 0.64f;
                     break;
                 default:
-                    faction = new Color(0.28f, 0.68f, 0.40f);
-                    blend = 0.52f;
+                    tint = new Color(0.82f, 0.94f, 0.72f);   // muted living-armor green
+                    emission = new Color(0.10f, 0.22f, 0.08f);
+                    metallic = 0.12f;
+                    smoothness = 0.30f;
                     break;
             }
 
@@ -152,9 +162,17 @@ namespace PersiaWar.Unity2D5D
                     block.Clear();
                     renderer.GetPropertyBlock(block, m);
                     Color baseColor = material.GetColor("_Color");
-                    block.SetColor("_Color", Color.Lerp(baseColor, faction, blend));
+                    block.SetColor("_Color", new Color(
+                        baseColor.r * tint.r,
+                        baseColor.g * tint.g,
+                        baseColor.b * tint.b,
+                        baseColor.a));
+                    if (material.HasProperty("_Metallic"))
+                        block.SetFloat("_Metallic", metallic);
+                    if (material.HasProperty("_Glossiness"))
+                        block.SetFloat("_Glossiness", smoothness);
                     if (material.HasProperty("_EmissionColor"))
-                        block.SetColor("_EmissionColor", faction * 0.06f);
+                        block.SetColor("_EmissionColor", emission * 0.08f);
                     renderer.SetPropertyBlock(block, m);
                 }
             }
