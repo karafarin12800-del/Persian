@@ -497,6 +497,8 @@ namespace PersiaWar.Unity2D5D
                 DrawTransitionErrorPanel();
                 return;
             }
+            if (mode != ScreenMode.Match)
+                DrawMenuBackdrop();
             switch (mode)
             {
                 case ScreenMode.MainMenu: DrawMainMenu(); break;
@@ -1037,6 +1039,36 @@ namespace PersiaWar.Unity2D5D
                     return;
                 }
             }
+        }
+
+        private void DrawMenuBackdrop()
+        {
+            float scale = GetUiScale();
+            Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            Fill(screen, new Color(0.012f, 0.035f, 0.060f, 1f));
+
+            // Restrained navy/teal panels and a narrow warm-metal horizon create
+            // a consistent command-centre identity across every lobby screen.
+            Fill(new Rect(0f, 0f, Screen.width, Screen.height * 0.16f),
+                new Color(0.035f, 0.105f, 0.16f, 0.92f));
+            Fill(new Rect(0f, Screen.height * 0.16f, Screen.width, 2f * scale),
+                new Color(0.80f, 0.59f, 0.25f, 0.85f));
+            Fill(new Rect(0f, Screen.height * 0.16f + 2f * scale,
+                Screen.width, Screen.height * 0.003f),
+                new Color(0.20f, 0.62f, 0.76f, 0.24f));
+
+            float sideWidth = Mathf.Max(10f * scale, Screen.width * 0.018f);
+            Fill(new Rect(0f, Screen.height * 0.16f, sideWidth, Screen.height * 0.72f),
+                new Color(0.10f, 0.34f, 0.48f, 0.12f));
+            Fill(new Rect(Screen.width - sideWidth, Screen.height * 0.16f,
+                sideWidth, Screen.height * 0.72f), new Color(0.10f, 0.34f, 0.48f, 0.12f));
+
+            float footerY = Screen.height * 0.88f;
+            Fill(new Rect(0f, footerY, Screen.width, Screen.height - footerY),
+                new Color(0.018f, 0.055f, 0.085f, 0.94f));
+            Fill(new Rect(Screen.width * 0.08f, footerY,
+                Screen.width * 0.84f, 1.5f * scale),
+                new Color(0.24f, 0.62f, 0.72f, 0.42f));
         }
 
         private void DrawMainMenu()
