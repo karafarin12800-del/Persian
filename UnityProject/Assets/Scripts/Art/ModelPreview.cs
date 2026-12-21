@@ -260,8 +260,14 @@ namespace PersiaWar.Unity2D5D
                 if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
                 else bounds.Encapsulate(renderers[i].bounds);
             }
-            entry.localCenter = hasBounds ? bounds.center - entry.pivot.transform.position : Vector3.up * 0.9f;
-            entry.radius = hasBounds ? Mathf.Max(0.9f, bounds.extents.magnitude) : 1.0f;
+            // Character-select cards are bust portraits, never full-body renders.
+            // Aim above the geometric centre and size the camera to head + shoulders
+            // so legs and the lower body are cropped consistently for all six heroes.
+            Vector3 upperBodyCenter = hasBounds
+                ? new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * 0.70f, bounds.center.z)
+                : Vector3.up * 1.25f;
+            entry.localCenter = upperBodyCenter - entry.pivot.transform.position;
+            entry.radius = hasBounds ? Mathf.Clamp(bounds.size.y * 0.34f, 0.62f, 0.88f) : 0.76f;
             entry.boundsReady = true;
         }
 
@@ -281,7 +287,7 @@ namespace PersiaWar.Unity2D5D
             Transform cameraTransform = previewCamera.transform;
             cameraTransform.position = target + direction * 5.2f;
             cameraTransform.LookAt(target);
-            previewCamera.orthographicSize = Mathf.Max(1.0f, entry.radius * 1.10f);
+            previewCamera.orthographicSize = Mathf.Clamp(entry.radius * 0.88f, 0.58f, 0.78f);
             previewCamera.targetTexture = entry.texture;
             previewCamera.Render();
             previewCamera.targetTexture = null;
