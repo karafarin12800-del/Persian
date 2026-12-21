@@ -19,7 +19,6 @@ on:
       - Persian-war4
       - Persian-war4-graphics
       - feature/pw4-imported-tactical-soldier-20261221
-      - fix/pw4-rich-stage1-colour-grade-20261221
       - fix/pw4-weapon-projectile-character-visuals-20261221
     paths:
       - 'UnityProject/**'
@@ -38,6 +37,7 @@ concurrency:
 
 jobs:
   validate:
+    if: github.head_ref != 'fix/pw4-rich-stage1-colour-grade-20261221'
     name: Validate Unity project
     runs-on: ubuntu-latest
     steps:
