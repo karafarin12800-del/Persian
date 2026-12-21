@@ -772,11 +772,11 @@ namespace PersiaWar.Unity2D5D
                 float x = -0.045f + finger * 0.030f;
                 k.AddTaper(new Vector3(x, -0.67f, 0.045f),
                     new Vector2(0.018f, 0.018f), new Vector2(0.010f, 0.010f),
-                    0.085f, glove, Quaternion.identity);
+                    0.085f, glove, Quaternion.Euler(90f, 0f, 0f));
             }
             k.AddTaper(new Vector3(-0.078f, -0.61f, 0.055f),
                 new Vector2(0.022f, 0.022f), new Vector2(0.012f, 0.012f),
-                0.075f, glove, Quaternion.Euler(0f, 0f, 42f));
+                0.075f, glove, Quaternion.Euler(90f, 0f, 42f));
         }
 
         // ------------------------------------------------------------------ leg (origin = hip, hangs down -Y)
