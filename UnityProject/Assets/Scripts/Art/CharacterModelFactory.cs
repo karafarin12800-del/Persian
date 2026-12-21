@@ -703,7 +703,7 @@ namespace PersiaWar.Unity2D5D
                     k.AddBox(new Vector3(0f, -0.40f, 0.02f), new Vector3(0.11f, 0.27f, 0.11f), OliveDark);
                     k.AddCylinder(new Vector3(0f, -0.48f, 0.02f), 0.078f, 0.085f, 0.10f, 8, Gold,
                         MeshKit.AlongY, true, true);
-                    AddGlovedHand(k, OliveDark, Brass);
+                    AddGlovedHand(k, OliveDark, Gold);
                     break;
                 case CharacterStyle.AlienScout:
                     // Long segmented forearms end in two visible talons instead of hands.
