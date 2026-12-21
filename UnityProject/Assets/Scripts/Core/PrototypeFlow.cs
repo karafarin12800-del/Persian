@@ -1908,7 +1908,8 @@ namespace PersiaWar.Unity2D5D
                 stageTwoLobbyPlayers = 1;
                 selectedStoreWeaponKind = PlayerPrefs.GetInt("PW.SelectedWeaponKind",
                     (int)WeaponController.WeaponKind.AssaultRifle);
-                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
+                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.Axe ||
+                    selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
                     selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
                 spawnWorld = Vector2.zero;
                 spawnChosen = false;
@@ -3992,7 +3993,8 @@ namespace PersiaWar.Unity2D5D
                     selectedKind = WeaponController.WeaponKind.AssaultRifle;
 
                 // Stage 4 opens with ranged combat inside the mothership.
-                if (stageNumber == 4 && selectedKind == WeaponController.WeaponKind.AlienSword)
+                if (stageNumber == 4 && (selectedKind == WeaponController.WeaponKind.Axe ||
+                    selectedKind == WeaponController.WeaponKind.AlienSword))
                     selectedKind = WeaponController.WeaponKind.AssaultRifle;
 
                 player.Weapon.SelectWeapon(selectedKind);
