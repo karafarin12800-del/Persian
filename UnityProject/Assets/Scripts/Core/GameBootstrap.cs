@@ -2160,6 +2160,7 @@ namespace PersiaWar.Unity2D5D
                     if (sceneRoot != null)
                     {
                         sceneRoot.name = "PW_MintCC0_" + assetKey;
+                        ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);
                         LiftImportedVehicleAboveGround(sceneRoot, position.y, assetKey);
                         Debug.Log("PERSIA_VEHICLES: local CC0 GLB ready: " + assetKey);
                     }
@@ -2172,6 +2173,62 @@ namespace PersiaWar.Unity2D5D
                     CreateAndroidVehicleProceduralVisual(position, body, longAxisZ, vehicleStyle);
                     FlushAndroidBoxBatches();
                 });
+        }
+
+        private void ApplyImportedVehicleFinish(GameObject sceneRoot, int vehicleStyle, string assetKey)
+        {
+            if (sceneRoot == null)
+                return;
+
+            Color[] bodyPaints =
+            {
+                new Color(0.10f, 0.29f, 0.58f, 1f), // executive blue sedan
+                new Color(0.82f, 0.30f, 0.10f, 1f), // metallic copper pickup
+                new Color(0.62f, 0.69f, 0.74f, 1f), // silver SUV
+                new Color(0.82f, 0.84f, 0.78f, 1f), // ivory delivery van
+                new Color(0.62f, 0.055f, 0.075f, 1f) // performance red supercar
+            };
+            Color bodyPaint = bodyPaints[Mathf.Abs(vehicleStyle) % bodyPaints.Length];
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            int materialCount = 0;
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null)
+                    continue;
+
+                Material[] materials = renderer.materials;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null)
+                        continue;
+
+                    string materialName = material.name.ToLowerInvariant();
+                    bool rubber = materialName.Contains("tire") || materialName.Contains("tyre") ||
+                        materialName.Contains("rubber") || materialName.Contains("wheel");
+                    Color tint = rubber
+                        ? new Color(0.055f, 0.065f, 0.075f, 1f)
+                        : bodyPaint;
+
+                    // Keep the source GLB's base-colour texture: dark tyre pixels,
+                    // glass and trim remain legible while the white body panels take
+                    // the selected paint colour.
+                    if (material.HasProperty("_BaseColor"))
+                        material.SetColor("_BaseColor", tint);
+                    if (material.HasProperty("_Color"))
+                        material.SetColor("_Color", tint);
+                    if (material.HasProperty("_Metallic"))
+                        material.SetFloat("_Metallic", rubber ? 0.02f : 0.68f);
+                    if (material.HasProperty("_Glossiness"))
+                        material.SetFloat("_Glossiness", rubber ? 0.18f : 0.72f);
+                    materialCount++;
+                }
+                renderers[r].materials = materials;
+            }
+
+            Debug.Log("PERSIA_VEHICLES: applied body/rubber finish " + assetKey +
+                " | materials=" + materialCount + " | paint=" + bodyPaint);
         }
 
         private void LiftImportedVehicleAboveGround(GameObject sceneRoot, float groundY, string assetKey)
