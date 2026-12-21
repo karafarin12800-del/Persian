@@ -761,7 +761,7 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        private static void AddGlovedHand(MeshKit k, Color glove, Color cuff)
+        private static void AddGlovedHand(MeshKit k, Color32 glove, Color32 cuff)
         {
             // A readable palm, cuff and five separated finger forms replace the old
             // smooth sphere hands. The weapon grip socket sits at the wrist above them.
