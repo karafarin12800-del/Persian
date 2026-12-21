@@ -334,25 +334,25 @@ namespace PersiaWar.Unity2D5D
             string name = materialName ?? string.Empty;
             Color palette;
             if (name.IndexOf("Clothes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 0)
-                palette = new Color(0.28f, 0.43f, 0.25f, imported.a);          // visible field uniform
+                palette = new Color(0.12f, 0.22f, 0.40f, imported.a);          // visible field uniform
             else if (name.IndexOf("Iron", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 1)
-                palette = new Color(0.36f, 0.45f, 0.51f, imported.a);          // blue-grey steel
+                palette = new Color(0.48f, 0.59f, 0.70f, imported.a);          // blue-grey steel
             else if (name.IndexOf("Fabric", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 2)
-                palette = new Color(0.64f, 0.46f, 0.26f, imported.a);          // canvas / leather
+                palette = new Color(0.56f, 0.16f, 0.22f, imported.a);          // canvas / leather
             else if (name.IndexOf("Metal", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 3)
-                palette = new Color(0.74f, 0.79f, 0.83f, imported.a);          // bright brushed alloy
+                palette = new Color(0.84f, 0.66f, 0.28f, imported.a);          // bright brushed alloy
             else if (name.IndexOf("Elements", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 4)
-                palette = new Color(0.13f, 0.17f, 0.18f, imported.a);          // graphite
+                palette = new Color(0.07f, 0.09f, 0.15f, imported.a);          // graphite
             else if (name.IndexOf("Armor", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 5)
-                palette = new Color(0.43f, 0.59f, 0.29f, imported.a);          // olive armor
+                palette = new Color(0.20f, 0.34f, 0.57f, imported.a);          // olive armor
             else if (name.IndexOf("Flesh", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 6)
                 palette = new Color(0.73f, 0.52f, 0.36f, imported.a);          // skin
             else if (name.IndexOf("Shoes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 7)
-                palette = new Color(0.19f, 0.20f, 0.22f, imported.a);
+                palette = new Color(0.15f, 0.16f, 0.19f, imported.a);
             else if (name.IndexOf("Boots", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 8)
-                palette = new Color(0.10f, 0.12f, 0.13f, imported.a);
+                palette = new Color(0.08f, 0.10f, 0.14f, imported.a);
             else if (name.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 9)
-                palette = new Color(0.12f, 0.43f, 0.54f, imported.a);
+                palette = new Color(0.10f, 0.48f, 0.58f, imported.a);
             else if (name.IndexOf("Skin", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 10)
                 palette = new Color(0.77f, 0.58f, 0.42f, imported.a);
             else
