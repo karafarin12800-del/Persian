@@ -392,7 +392,7 @@ namespace PersiaWar.Unity2D5D
             // too dark on Android and reduced contrast against buildings and sidewalks.
             roadMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("Road", new Color(0.52f, 0.54f, 0.57f))
-                : MakeMaterial("Road", new Color(0.52f, 0.54f, 0.57f));
+                : MakeMaterial("Road", new Color(0.45f, 0.47f, 0.49f));
 
 #if UNITY_ANDROID
             // Android uses a lightweight real 3D terrain mesh rather than the old flat
@@ -425,11 +425,16 @@ namespace PersiaWar.Unity2D5D
             {
                 // Keep the authored Stage 1 ground base color for compatibility,
                 // but grade its displayed tint so the grass is not fluorescent.
-                ApplyRuntimeMaterialTint(groundMaterial, new Color(0.10f, 0.34f, 0.075f));
+                // A softer olive-green grade replaces the previous highly saturated emerald
+                // tint. The Grass001 microtexture remains visible instead of reading as
+                // a single neon-green flat colour from the elevated camera.
+                ApplyRuntimeMaterialTint(groundMaterial, new Color(0.23f, 0.32f, 0.17f));
                 if (roadMaterial != null && roadMaterial.HasProperty("_MainTex"))
                 {
                     roadMaterial.mainTexture = GetStageOneAsphaltTexture();
                     roadMaterial.mainTextureScale = Vector2.one;
+                    if (roadMaterial.HasProperty("_Metallic")) roadMaterial.SetFloat("_Metallic", 0f);
+                    if (roadMaterial.HasProperty("_Glossiness")) roadMaterial.SetFloat("_Glossiness", 0.16f);
                 }
             }
             BuildAndroidTerrain3D(groundMaterial);
@@ -2183,11 +2188,11 @@ namespace PersiaWar.Unity2D5D
             // Retain the original authored Stage 1 grass base tint; the runtime
             // grade below still mutes the displayed green to match the established look.
             cachedStageOneGroundMaterial = RuntimeMaterialFactory.CreateTextured(
-                "PW_StageOne_GrassGround", new Color(0.12f, 0.46f, 0.08f),
+                "PW_StageOne_GrassGround", new Color(0.23f, 0.34f, 0.17f),
                 GetStageOneGrassTexture(), 22f);
             if (cachedStageOneGroundMaterial == null)
                 cachedStageOneGroundMaterial = RuntimeMaterialFactory.Create(
-                    "PW_StageOne_GrassGroundFallback", new Color(0.12f, 0.46f, 0.08f));
+                    "PW_StageOne_GrassGroundFallback", new Color(0.23f, 0.34f, 0.17f));
             return ConfigureStageOneSurface(cachedStageOneGroundMaterial, 0f, 0.06f);
         }
 
@@ -2628,11 +2633,13 @@ namespace PersiaWar.Unity2D5D
                 }
                 : new Color[]
                 {
-                    new Color(0.76f, 0.67f, 0.54f),
-                    new Color(0.67f, 0.73f, 0.75f),
-                    new Color(0.80f, 0.71f, 0.57f),
-                    new Color(0.58f, 0.66f, 0.68f),
-                    new Color(0.63f, 0.70f, 0.58f)
+                    // Persian residential palette: warm lime plaster, glazed turquoise,
+                    // sun-baked terracotta, muted lapis blue and olive-toned stone.
+                    new Color(0.76f, 0.56f, 0.38f),
+                    new Color(0.27f, 0.53f, 0.50f),
+                    new Color(0.72f, 0.39f, 0.28f),
+                    new Color(0.39f, 0.52f, 0.65f),
+                    new Color(0.65f, 0.66f, 0.48f)
                 };
             int paletteIndex = Mathf.Abs(Mathf.RoundToInt(position.x + position.z)) % palette.Length;
             Material facade = stageTwoRequested
