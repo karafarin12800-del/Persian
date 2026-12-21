@@ -7,7 +7,7 @@ on:
       build_ref:
         description: 'Unity branch or commit to build'
         required: true
-        default: 'fix/android-multitouch-pointer-zones'
+        default: 'feature/pw4-imported-tactical-soldier-20261221'
         type: string
   push:
     branches:
