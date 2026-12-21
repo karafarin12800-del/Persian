@@ -2507,15 +2507,21 @@ namespace PersiaWar.Unity2D5D
 
         private void DrawHeroSelect()
         {
-            Fill(new Rect(0f, 0f, Screen.width, 92f), new Color(0.025f, 0.075f, 0.12f, 0.94f));
-            Fill(new Rect(0f, 90f, Screen.width, 3f), new Color(0.95f, 0.72f, 0.25f, 0.95f));
-            GUI.Label(new Rect(0f, 112f, Screen.width, 58f), stageNumber >= 2 ? "STAGE " + stageNumber + "  •  CHOOSE YOUR HERO" : "CHOOSE YOUR HERO", menuHeaderStyle);
+            bool landscape = Screen.width >= Screen.height;
+            float headerHeight = landscape ? 66f : 92f;
+            float titleTop = landscape ? 72f : 112f;
+            float titleHeight = landscape ? 38f : 58f;
+            float hintTop = landscape ? 112f : 176f;
+            float hintHeight = landscape ? 26f : 36f;
+            Fill(new Rect(0f, 0f, Screen.width, headerHeight), new Color(0.025f, 0.075f, 0.12f, 0.94f));
+            Fill(new Rect(0f, headerHeight - 2f, Screen.width, 3f), new Color(0.95f, 0.72f, 0.25f, 0.95f));
+            GUI.Label(new Rect(0f, titleTop, Screen.width, titleHeight), stageNumber >= 2 ? "STAGE " + stageNumber + "  •  CHOOSE YOUR HERO" : "CHOOSE YOUR HERO", menuHeaderStyle);
             string heroHint = stageNumber >= 2
                 ? (IsAnahitaUnlocked()
                     ? "ARDESHIR OR RESCUED ANAHITA ARE AVAILABLE  •  OTHERS LOCKED"
                     : "RESCUE ANAHITA IN STAGE 1 TO UNLOCK HER  •  OTHERS LOCKED")
                 : "ONLY ARDESHIR IS AVAILABLE  •  RESCUE ANAHITA FOR STAGE 2";
-            GUI.Label(new Rect(24f, 176f, Screen.width - 48f, 36f), heroHint, menuSmallStyle);
+            GUI.Label(new Rect(24f, hintTop, Screen.width - 48f, hintHeight), heroHint, menuSmallStyle);
 
             for (int i = 0; i < HeroNames.Length; i++)
             {
@@ -2543,7 +2549,9 @@ namespace PersiaWar.Unity2D5D
                 float continueWidth = Mathf.Min(420f, Screen.width - 64f - shopWidth - gapButtons);
                 float groupWidth = continueWidth + gapButtons + shopWidth;
                 float left = (Screen.width - groupWidth) * 0.5f;
-                Rect continueRect = new Rect(left, Screen.height - 112f, continueWidth, 62f);
+                float footerHeight = landscape ? 48f : 62f;
+                float footerBottom = landscape ? 10f : 50f;
+                Rect continueRect = new Rect(left, Screen.height - footerHeight - footerBottom, continueWidth, footerHeight);
                 Rect shopRect = new Rect(continueRect.xMax + gapButtons, continueRect.y, shopWidth, continueRect.height);
                 if (DrawFantasyButton(continueRect, continueLabel, true))
                     ContinueFromHeroSelection();
@@ -2552,7 +2560,9 @@ namespace PersiaWar.Unity2D5D
             }
             else
             {
-                Rect continueRect = new Rect(Screen.width * 0.5f - 180f, Screen.height - 112f, 360f, 62f);
+                float footerHeight = landscape ? 48f : 62f;
+                float footerBottom = landscape ? 10f : 50f;
+                Rect continueRect = new Rect(Screen.width * 0.5f - 180f, Screen.height - footerHeight - footerBottom, 360f, footerHeight);
                 if (DrawFantasyButton(continueRect, continueLabel, true))
                     EnterDropMap();
             }
@@ -2635,10 +2645,10 @@ namespace PersiaWar.Unity2D5D
             Fill(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, 5f), selected ? new Color(0.98f, 0.70f, 0.16f) : new Color(0.20f, 0.28f, 0.36f));
 
             bool compact = rect.height < 150f;
-            float nameOffset = compact ? 44f : 76f;
-            float stateOffset = compact ? 21f : 38f;
-            Rect figure = new Rect(rect.x + rect.width * 0.08f, rect.y + 8f,
-                rect.width * 0.84f, Mathf.Max(44f, rect.height - nameOffset - 14f));
+            float nameOffset = compact ? 34f : 66f;
+            float stateOffset = compact ? 17f : 32f;
+            Rect figure = new Rect(rect.x + rect.width * 0.04f, rect.y + 6f,
+                rect.width * 0.92f, Mathf.Max(38f, rect.height - nameOffset - 10f));
             DrawHeroPortrait(figure, index);
 
             GUI.Label(new Rect(rect.x + 5f, rect.yMax - nameOffset, rect.width - 10f,
@@ -2660,30 +2670,23 @@ namespace PersiaWar.Unity2D5D
 
         private Rect GetHeroCardRect(int index)
         {
-            // Three columns/two rows on narrow portrait phones give each face room
-            // to remain visible and keep large, reliable native touch targets.
-            if (Screen.height > Screen.width * 1.18f)
-            {
-                const int columns = 3;
-                const float gap = 10f;
-                float totalWidth = Mathf.Min(Screen.width - 28f, 600f);
-                float cardWidth = (totalWidth - gap * (columns - 1)) / columns;
-                float startX = (Screen.width - totalWidth) * 0.5f;
-                float cardHeight = Mathf.Clamp((Screen.height - 420f) * 0.20f, 120f, 250f);
-                const float portraitGridTop = 218f;
-                return new Rect(
-                    startX + (index % columns) * (cardWidth + gap),
-                    portraitGridTop + (index / columns) * (cardHeight + gap),
-                    cardWidth, cardHeight);
-            }
-
-            const float horizontalGap = 12f;
-            float total = Mathf.Min(Screen.width - 64f, 1380f);
-            float itemWidth = (total - horizontalGap * (HeroNames.Length - 1)) / HeroNames.Length;
-            float left = (Screen.width - total) * 0.5f;
-            float height = Mathf.Clamp(Screen.height - 300f, 250f, 360f);
-            float top = 208f;
-            return new Rect(left + index * (itemWidth + horizontalGap), top, itemWidth, height);
+            bool portrait = Screen.height > Screen.width * 1.18f;
+            int columns = portrait ? 2 : 3;
+            int rows = portrait ? 3 : 2;
+            float gap = portrait ? 12f : 10f;
+            float sideMargin = portrait ? 22f : 18f;
+            float top = portrait ? 218f : 144f;
+            float bottom = portrait ? 112f : 68f;
+            float totalWidth = Mathf.Max(0f, Screen.width - sideMargin * 2f);
+            float cardWidth = (totalWidth - gap * (columns - 1)) / columns;
+            float cardHeight = Mathf.Max(90f,
+                (Screen.height - top - bottom - gap * (rows - 1)) / rows);
+            float startX = (Screen.width - totalWidth) * 0.5f;
+            return new Rect(
+                startX + (index % columns) * (cardWidth + gap),
+                top + (index / columns) * (cardHeight + gap),
+                cardWidth,
+                cardHeight);
         }
 
         private void EnsureHeroPortraitDisc()
