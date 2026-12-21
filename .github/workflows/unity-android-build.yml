@@ -160,7 +160,7 @@ jobs:
           projectile_factory = Path('UnityProject/Assets/Scripts/Core/AndroidSafeRuntimeFactory.cs').read_text(encoding='utf-8')
           assert 'Visible3DProjectileTracer' in projectile_factory and 'PrimitiveType.Capsule' in projectile_factory and 'trail.time = 0.14f;' in projectile_factory and 'trail.startWidth = Mathf.Max(0.065f' in projectile_factory, 'Android bullets must use a visible 3D tracer with a readable trail, not a flat sprite.'
           model_preview = Path('UnityProject/Assets/Scripts/Art/ModelPreview.cs').read_text(encoding='utf-8')
-          assert 'Upper-body portraits, never full-body renders' in model_preview and 'bounds.size.y * 0.70f' in model_preview and 'Mathf.Clamp(entry.radius * 0.88f, 0.58f, 0.78f)' in model_preview, 'Hero selection previews must frame head and torso only.'
+          assert 'Character-select cards are bust portraits, never full-body renders.' in model_preview and 'bounds.size.y * 0.70f' in model_preview and 'Mathf.Clamp(entry.radius * 0.88f, 0.58f, 0.78f)' in model_preview, 'Hero selection previews must frame head and torso only.'
           assert 'BuildAndroidVillageVehicles();' in bootstrap and 'VillageVehicleTeal' in bootstrap and 'VillageVehicleIvory' in bootstrap and 'VillageParkingBayLineA' in bootstrap, 'Stage 2 village must include detailed parked vehicles and marked bays.'
           assert 'new Color(0.25f, 0.58f, 0.58f)' in bootstrap and 'new Color(0.75f, 0.34f, 0.23f)' in bootstrap and 'i % 7 == 0 ? 6.0f : 5.1f' in bootstrap, 'Stage 2 homes must use a varied Persian palette and larger two-storey proportions.'
           assert 'sprite.enabled = false;' in visual, 'Mobile 3D character must not be hidden behind its overlaid sprite.'
