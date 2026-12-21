@@ -172,7 +172,7 @@ namespace PersiaWar.Unity2D5D
             if (mobileCharacterRig != null)
                 mobileCharacterRig.aiming = value || Time.time < fireUntil;
             if (importedTacticalSoldier != null)
-                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity);
+                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity, combatWalkMode);
         }
 
         public void PlayReload()
