@@ -68,6 +68,15 @@ jobs:
           test -f UnityProject/Assets/Scripts/Core/GameBootstrap.cs
           test -f UnityProject/Assets/Scripts/Core/RuntimeMaterialFactory.cs
           test -f UnityProject/Assets/Scripts/Core/AndroidSafeRuntimeFactory.cs
+          vehicle_dir=UnityProject/Assets/StreamingAssets/PersianWarStageOne
+          for vehicle in VehicleFamilySedan VehicleSilverSUV VehicleElectricPickup VehicleDeliveryVan VehicleSupercar; do
+            test -s "${vehicle_dir}/${vehicle}.glb"
+            test -f "${vehicle_dir}/${vehicle}.glb.meta"
+          done
+          ! test -f "${vehicle_dir}/VehicleSedan.glb"
+          ! test -f "${vehicle_dir}/VehicleTaxi.glb"
+          ! test -f "${vehicle_dir}/VehicleSUV.glb"
+          ! test -f "${vehicle_dir}/VehicleVan.glb"
           grep -q 'Assets/Scenes/BootScene.unity' UnityProject/ProjectSettings/EditorBuildSettings.asset
           grep -q 'Assets/Scenes/PersiaWarPrototype.unity' UnityProject/ProjectSettings/EditorBuildSettings.asset
           python3 - <<'PY'
@@ -210,6 +219,10 @@ jobs:
           assert 'renderer.receiveShadows = shadowsEnabled && !lightOnly;' in stage3_builder, 'Stage 3 architecture must receive shadows.'
           assert 'BuildAlienTrooperDetails(' not in stage_four and 'S4_AlienTrooper_' in enemy_chase and 'CharacterStyle.AlienTrooper' in enemy_chase and 'EnsureSharedImportedAlienVisual()' in enemy_chase, 'Stage 4 troopers must use the shared complete alien model and imported alien loader.'
           stage1_bootstrap = Path('UnityProject/Assets/Scripts/Core/GameBootstrap.cs').read_text(encoding='utf-8')
+          vehicle_builder = stage1_bootstrap[stage1_bootstrap.index('private void CreateAndroidVehicle('):stage1_bootstrap.index('private void CreateAndroidVehicleProceduralVisual(')]
+          for vehicle_key in ('VehicleFamilySedan', 'VehicleSilverSUV', 'VehicleElectricPickup', 'VehicleDeliveryVan', 'VehicleSupercar'):
+              assert vehicle_key in vehicle_builder, f'Missing imported CC0 vehicle model: {vehicle_key}'
+          assert 'switch (vehicleStyle % 5)' in vehicle_builder and 'Vector3.one * 2.55f' in vehicle_builder and 'PW_MintCC0_' in vehicle_builder, 'Imported Mint vehicles must use the five-style mobile model mapping and consistent real-world scale.'
           assert 'const int grid = 65;' in stage1_bootstrap and 'if (!stageTwoRequested)\n                return 0f;' in stage1_bootstrap, 'Stage 1 terrain must be dense and flat while Stage 2 retains its terrain.'
           assert 'VehicleNumberPlateRear' in stage1_bootstrap and 'VehicleWheelArchLip_' in stage1_bootstrap and 'VehicleSideRockerTrim_' in stage1_bootstrap, 'Parked vehicles need complete rear and side-body detail.'
           assert 'BuildAndroidVillageVehicles();' in stage1_bootstrap and 'CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 5);' in stage1_bootstrap, 'Stage 2 village vehicles must use the shared five-model imported car builder.'
