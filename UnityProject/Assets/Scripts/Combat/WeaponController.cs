@@ -58,6 +58,7 @@ namespace PersiaWar.Unity2D5D
         private const float AxeSwingDuration = 0.48f;
         private Vector3 gunRestLocalPosition;
         private float recoilAmount;
+        private Quaternion mountedGunGripRotation = Quaternion.identity;
         private bool aimRaised;
         private LineRenderer rangeRing;
         private const int RangeRingSegments = 64;
@@ -128,75 +129,80 @@ namespace PersiaWar.Unity2D5D
         public void SetAxeEnabledForMatch(bool enabledForStageTwo)
         {
             axeEnabledForMatch = enabledForStageTwo;
-            // Each match begins with fists again; an axe is kept only after pickup.
             axeEquippedAsMelee = false;
-            if (!axeEnabledForMatch && (weaponKind == WeaponKind.Axe ||
-                weaponKind == WeaponKind.VoidRifle || weaponKind == WeaponKind.AlienSword))
+            if (!CanUseWeapon(weaponKind))
             {
                 weaponKind = WeaponKind.AssaultRifle;
                 ApplyWeaponProfile(false);
-                RefreshWeaponVisual();
                 UpdateRangeIndicator();
             }
-            else
-            {
-                RefreshWeaponVisual();
-            }
+            RefreshWeaponVisual();
         }
 
         public void CycleWeapon()
         {
             SaveFirearmAmmoState();
-            if (!axeEnabledForMatch)
+            WeaponKind[] available =
             {
-                weaponKind = (WeaponKind)(((int)weaponKind + 1) % 3);
-            }
-            else
+                WeaponKind.LightPistol, WeaponKind.AssaultRifle, WeaponKind.HeavyMachineGun,
+                WeaponKind.Axe, WeaponKind.VoidRifle, WeaponKind.AlienSword
+            };
+            int current = System.Array.IndexOf(available, weaponKind);
+            for (int step = 1; step <= available.Length; step++)
             {
-                WeaponKind[] stageTwoWeapons =
-                {
-                    WeaponKind.LightPistol, WeaponKind.AssaultRifle, WeaponKind.HeavyMachineGun,
-                    WeaponKind.VoidRifle, WeaponKind.AlienSword
-                };
-                int current = System.Array.IndexOf(stageTwoWeapons, weaponKind);
-                weaponKind = stageTwoWeapons[(current + 1 + stageTwoWeapons.Length) % stageTwoWeapons.Length];
+                WeaponKind candidate = available[(current + step + available.Length) % available.Length];
+                if (!CanUseWeapon(candidate)) continue;
+                weaponKind = candidate;
+                axeEquippedAsMelee = candidate == WeaponKind.Axe;
+                ApplyWeaponProfile(true);
+                RefreshWeaponVisual();
+                UpdateRangeIndicator();
+                StartupCheckpoint.Set("WeaponSwitched_" + CurrentWeaponName);
+                return;
             }
-            ApplyWeaponProfile(true);
-            RefreshWeaponVisual();
-            UpdateRangeIndicator();
-            StartupCheckpoint.Set("WeaponSwitched_" + CurrentWeaponName);
         }
 
         public void SelectWeapon(WeaponKind selectedWeapon)
         {
             SaveFirearmAmmoState();
-            if (selectedWeapon == WeaponKind.Axe)
-            {
-                if (axeEnabledForMatch)
-                {
-                    axeEquippedAsMelee = true;
-                    RefreshWeaponVisual();
-                    StartupCheckpoint.Set("AxeEquippedAsMelee");
-                }
-                return;
-            }
-
-            if ((selectedWeapon == WeaponKind.VoidRifle || selectedWeapon == WeaponKind.AlienSword) &&
-                !axeEnabledForMatch)
+            if (!CanUseWeapon(selectedWeapon))
                 selectedWeapon = WeaponKind.AssaultRifle;
 
-            bool changed = weaponKind != selectedWeapon;
+            bool changed = weaponKind != selectedWeapon || axeEquippedAsMelee != (selectedWeapon == WeaponKind.Axe);
             weaponKind = selectedWeapon;
+            axeEquippedAsMelee = selectedWeapon == WeaponKind.Axe;
 
-            // Always re-apply the chosen profile. In particular, a pickup must
-            // restore the weapon's configured range, projectile lifetime, damage,
-            // fire cadence, and magazine size even if its kind is already selected.
+            // Every weapon kind now applies its own combat profile and its own hand pose.
             ApplyWeaponProfile(true);
             RefreshWeaponVisual();
             UpdateRangeIndicator();
 
             if (changed)
                 StartupCheckpoint.Set("WeaponSwitched_" + CurrentWeaponName);
+        }
+
+        private bool CanUseWeapon(WeaponKind kind)
+        {
+            if (kind == WeaponKind.LightPistol || kind == WeaponKind.AssaultRifle)
+                return true;
+            if (axeEnabledForMatch)
+                return true;
+
+            switch (kind)
+            {
+                case WeaponKind.HeavyMachineGun:
+                    return PlayerPrefs.GetInt("PW.WeaponOwned.2", 0) != 0;
+                case WeaponKind.Axe:
+                    return PlayerPrefs.GetInt("PW.WeaponOwned.3", 0) != 0;
+                case WeaponKind.VoidRifle:
+                    return PlayerPrefs.GetInt("PW.WeaponOwned.4",
+                        PlayerPrefs.GetInt("PW.Reward.VoidRifle", 0)) != 0;
+                case WeaponKind.AlienSword:
+                    return PlayerPrefs.GetInt("PW.WeaponOwned.5",
+                        PlayerPrefs.GetInt("PW.Reward.AlienSword", 0)) != 0;
+                default:
+                    return false;
+            }
         }
 
         public void EquipWeaponFromPickup(WeaponKind selectedWeapon, int reserveAmmo)
@@ -388,14 +394,23 @@ namespace PersiaWar.Unity2D5D
                 else swordSwingTimer = 0f;
             }
             gunRoot.localScale = Vector3.one * (heavy ? 1.08f : 1f);
+            // The weapon origin is its grip. Offset it slightly inside the palm and
+            // vary the carry angle by weapon class; the right-hand bone drives the
+            // socket while two-handed profiles keep the left hand on the foregrip.
             gunRestLocalPosition = weaponMount != null
-                ? Vector3.zero
+                ? (pistol ? new Vector3(0.006f, -0.006f, 0.020f)
+                    : (heavy ? new Vector3(0f, -0.018f, 0.048f)
+                        : new Vector3(0f, -0.012f, 0.038f)))
                 : (pistol
                     ? new Vector3(0.24f, 0.93f, 0.33f)
                     : (heavy
                         ? new Vector3(0.40f, 1.04f, 0.48f)
                         : new Vector3(0.34f, 1.02f, 0.42f)));
+            mountedGunGripRotation = pistol
+                ? Quaternion.Euler(0f, 0f, 3f)
+                : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity);
             gunRoot.localPosition = gunRestLocalPosition;
+            gunRoot.localRotation = weaponMount != null ? mountedGunGripRotation : Quaternion.identity;
 
             SetWeaponPart("Receiver", true,
                 Vector3.zero,
@@ -667,9 +682,9 @@ namespace PersiaWar.Unity2D5D
 
                 // Keep the weapon visibly lowered when no nearby opponent is present.
                 // The projectile/fire path remains independent from this presentation pose.
-                Quaternion targetRotation = weaponMount != null || aimRaised
-                    ? Quaternion.identity
-                    : Quaternion.Euler(19f, 0f, 0f);
+                Quaternion targetRotation = weaponMount != null
+                    ? mountedGunGripRotation
+                    : (aimRaised ? Quaternion.identity : Quaternion.Euler(19f, 0f, 0f));
                 gunRoot.localRotation = Quaternion.Slerp(
                     gunRoot.localRotation,
                     targetRotation,
