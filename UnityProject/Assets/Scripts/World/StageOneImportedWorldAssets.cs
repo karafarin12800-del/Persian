@@ -187,6 +187,7 @@ namespace PersiaWar.Unity2D5D
                     (sceneRoot, animation) =>
                     {
                         FitSceneToHeight(sceneRoot, 10.4f);
+                        ApplyImportedHousePalette(sceneRoot, index + 3);
                         sceneRoot.name = "PW_Quaternius_DowntownBuilding_Mesh";
                         landmark.transform.position = position;
                         landmark.transform.rotation = Quaternion.Euler(0f, index == 0 ? 90f : 0f, 0f);
@@ -226,6 +227,15 @@ namespace PersiaWar.Unity2D5D
                 Vector3 position = positions[i];
                 position.y = bootstrap.GetStageOneVisualGroundHeight(position.x, position.z);
 
+                // Replace the small closed KenneyHouseA placeholder with a larger,
+                // genuinely enterable villa built from wall sections and an open door.
+                // Its interior and matching doorway colliders are supplied by bootstrap.
+                if (i == 0)
+                {
+                    bootstrap.CreateStageOneEnterableHouse(position, i);
+                    continue;
+                }
+
                 GameObject house = new GameObject("PW_KenneyResidentialHouse_" + (i + 1));
                 house.transform.SetParent(worldRoot, false);
                 house.transform.position = Vector3.zero;
@@ -234,7 +244,8 @@ namespace PersiaWar.Unity2D5D
                 runtime.RequestModel(assets[i], house.transform,
                     (sceneRoot, animation) =>
                     {
-                        FitSceneToHeight(sceneRoot, heights[index]);
+                        FitSceneToHeight(sceneRoot, heights[index] + 0.65f);
+                        ApplyImportedHousePalette(sceneRoot, index);
                         sceneRoot.name = "PW_KenneyResidentialHouseMesh_" + (index + 1);
                         house.transform.position = position;
                         house.transform.rotation = Quaternion.Euler(0f, index * 90f, 0f);
@@ -263,6 +274,85 @@ namespace PersiaWar.Unity2D5D
                         Destroy(house);
                     });
             }
+        }
+
+        private static void ApplyImportedHousePalette(GameObject sceneRoot, int variant)
+        {
+            if (sceneRoot == null)
+                return;
+
+            // The Kenney GLBs contain a single cream-coloured colormap material and
+            // no embedded albedo texture. Downtown landmark GLBs also vary by import
+            // path, so set both common glTF/Unity base-colour properties explicitly.
+            // Multiplication preserves any supplied albedo texture on future variants.
+            Color tint;
+            switch (Mathf.Abs(variant) % 5)
+            {
+                case 0:
+                    tint = new Color(0.94f, 0.56f, 0.34f, 1f); // terracotta
+                    break;
+                case 1:
+                    tint = new Color(0.34f, 0.80f, 0.76f, 1f); // glazed turquoise
+                    break;
+                case 2:
+                    tint = new Color(0.91f, 0.72f, 0.44f, 1f); // sandstone
+                    break;
+                case 3:
+                    tint = new Color(0.48f, 0.66f, 0.82f, 1f); // lapis blue
+                    break;
+                default:
+                    tint = new Color(0.72f, 0.48f, 0.36f, 1f); // warm brick
+                    break;
+            }
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null)
+                    continue;
+
+                Material[] materials = renderer.sharedMaterials;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null)
+                        continue;
+
+                    bool hasBaseColor = material.HasProperty("_BaseColor");
+                    bool hasColor = material.HasProperty("_Color");
+                    bool hasFactor = material.HasProperty("_BaseColorFactor");
+                    if (!hasBaseColor && !hasColor && !hasFactor)
+                        continue;
+
+                    Color source = Color.white;
+                    if (hasFactor) source = material.GetColor("_BaseColorFactor");
+                    else if (hasBaseColor) source = material.GetColor("_BaseColor");
+                    else if (hasColor) source = material.GetColor("_Color");
+
+                    Color result = new Color(
+                        source.r * tint.r,
+                        source.g * tint.g,
+                        source.b * tint.b,
+                        source.a);
+
+                    block.Clear();
+                    renderer.GetPropertyBlock(block, m);
+                    if (hasBaseColor) block.SetColor("_BaseColor", result);
+                    if (hasColor) block.SetColor("_Color", result);
+                    if (hasFactor) block.SetColor("_BaseColorFactor", result);
+                    if (material.HasProperty("_Metallic"))
+                        block.SetFloat("_Metallic", 0.04f);
+                    if (material.HasProperty("_Glossiness"))
+                        block.SetFloat("_Glossiness", 0.26f);
+                    if (material.HasProperty("_Roughness"))
+                        block.SetFloat("_Roughness", 0.74f);
+                    renderer.SetPropertyBlock(block, m);
+                }
+            }
+
+            StartupCheckpoint.Set("StageOneImportedHousePaletteReady_" + variant);
         }
 
         private static void FitSceneToHeight(GameObject sceneRoot, float targetHeight)
