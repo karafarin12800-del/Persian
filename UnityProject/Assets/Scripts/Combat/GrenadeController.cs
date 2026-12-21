@@ -116,23 +116,24 @@ namespace PersiaWar.Unity2D5D
 
         private static GameObject CreateRuntimeGrenade(Vector3 position)
         {
-#if UNITY_ANDROID
-            return AndroidSafeRuntimeFactory.CreateMarker(
-                "RuntimeGrenade",
-                position,
-                Vector3.one * 0.18f,
-                new Color(0.32f, 0.90f, 0.28f),
-                false);
-#else
-            GameObject grenade = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            // Use the detailed 3D fragmentation grenade on every platform.
+            // The old Android fallback was a flat SpriteRenderer marker.
+            GameObject grenade = ModelLibrary.Spawn(
+                ModelKind.Grenade, null, Vector3.zero, Quaternion.identity, 1f);
+            if (grenade == null)
+            {
+                grenade = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Renderer fallbackRenderer = grenade.GetComponent<Renderer>();
+                if (fallbackRenderer != null)
+                    fallbackRenderer.sharedMaterial = RuntimeMaterialFactory.Create(
+                        "RuntimeGrenadeFallback", new Color(0.32f, 0.42f, 0.18f));
+                Collider fallbackCollider = grenade.GetComponent<Collider>();
+                if (fallbackCollider != null) Destroy(fallbackCollider);
+            }
             grenade.name = "RuntimeGrenade";
             grenade.transform.position = position;
-            grenade.transform.localScale = Vector3.one * 0.2f;
-
-            Collider collider = grenade.GetComponent<Collider>();
-            if (collider != null) Destroy(collider);
+            grenade.transform.localScale = Vector3.one;
             return grenade;
-#endif
         }
     }
 }
