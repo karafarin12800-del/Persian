@@ -2670,10 +2670,10 @@ namespace PersiaWar.Unity2D5D
                 float cardWidth = (totalWidth - gap * (columns - 1)) / columns;
                 float startX = (Screen.width - totalWidth) * 0.5f;
                 float cardHeight = Mathf.Clamp((Screen.height - 420f) * 0.20f, 120f, 250f);
-                const float top = 218f;
+                const float portraitGridTop = 218f;
                 return new Rect(
                     startX + (index % columns) * (cardWidth + gap),
-                    top + (index / columns) * (cardHeight + gap),
+                    portraitGridTop + (index / columns) * (cardHeight + gap),
                     cardWidth, cardHeight);
             }
 
