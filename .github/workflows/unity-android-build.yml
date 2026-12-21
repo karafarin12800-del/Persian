@@ -7,7 +7,7 @@ on:
       build_ref:
         description: 'Unity branch or commit to build'
         required: true
-        default: 'feature/pw4-imported-tactical-soldier-20261221'
+        default: 'fix/pw4-rich-stage1-colour-grade-20261221'
         type: string
   push:
     branches:
@@ -19,6 +19,7 @@ on:
       - Persian-war4
       - Persian-war4-graphics
       - feature/pw4-imported-tactical-soldier-20261221
+      - fix/pw4-rich-stage1-colour-grade-20261221
       - fix/pw4-weapon-projectile-character-visuals-20261221
     paths:
       - 'UnityProject/**'
@@ -64,6 +65,7 @@ jobs:
           test -f UnityProject/Assets/Resources/PersiaWarAndroidFlat.shader.meta
           test -f UnityProject/Assets/Resources/PersiaWarAndroidFade.shader
           test -f UnityProject/Assets/Resources/PersiaWarAndroidFade.shader.meta
+          test -f UnityProject/Assets/Resources/PersiaWarMobileLit.shader
           test -f UnityProject/Assets/Scripts/Core/GameBootstrap.cs
           test -f UnityProject/Assets/Scripts/Core/RuntimeMaterialFactory.cs
           test -f UnityProject/Assets/Scripts/Core/AndroidSafeRuntimeFactory.cs
