@@ -256,15 +256,30 @@ namespace PersiaWar.Unity2D5D
                         // on its imported material. Reading only _Color left every
                         // converted material white, which is why the soldier appeared
                         // untextured/washed out in the Android build.
+                        // Prefer glTF's authored PBR factor over a shader's default
+                        // _Color value. Some import configurations expose both, with
+                        // _Color left white even when the source armor is dark olive/metal.
                         Color tint = Color.white;
-                        if (source.HasProperty("_BaseColor"))
+                        if (source.HasProperty("_BaseColorFactor"))
+                            tint = source.GetColor("_BaseColorFactor");
+                        else if (source.HasProperty("_BaseColor"))
                             tint = source.GetColor("_BaseColor");
                         else if (source.HasProperty("_Color"))
                             tint = source.GetColor("_Color");
-                        else if (source.HasProperty("_BaseColorFactor"))
-                            tint = source.GetColor("_BaseColorFactor");
                         if (target.HasProperty("_Color"))
                             target.SetColor("_Color", tint);
+
+                        float metallic = source.HasProperty("_Metallic")
+                            ? Mathf.Clamp01(source.GetFloat("_Metallic")) : 0f;
+                        float smoothness = 0.28f;
+                        if (source.HasProperty("_Glossiness"))
+                            smoothness = Mathf.Clamp01(source.GetFloat("_Glossiness"));
+                        else if (source.HasProperty("_Roughness"))
+                            smoothness = 1f - Mathf.Clamp01(source.GetFloat("_Roughness"));
+                        if (target.HasProperty("_Metallic"))
+                            target.SetFloat("_Metallic", metallic);
+                        if (target.HasProperty("_Glossiness"))
+                            target.SetFloat("_Glossiness", smoothness);
 
                         if (texture == null)
                             texture = CreateDetailTexture(source.name);
