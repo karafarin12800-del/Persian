@@ -49,6 +49,7 @@ namespace PersiaWar.Unity2D5D
         private RenderTexture minimapTexture;
         private Texture2D circleTexture;
         private GUIStyle buttonTextStyle;
+        private GUIStyle movementModeTextStyle;
         private GUIStyle smallButtonHintStyle;
         private GUIStyle touchDiagnosticStyle;
         private int touchDiagnosticUpdateFrame;
@@ -1178,9 +1179,12 @@ namespace PersiaWar.Unity2D5D
 
         private static Rect GetMovementModeRect(float scale)
         {
-            float width = 196f * scale;
-            float height = 48f * scale;
-            return new Rect((Screen.width - width) * 0.5f, Screen.height - height - 24f * scale, width, height);
+            float width = Mathf.Min(236f * scale, Screen.width - 32f * scale);
+            float height = 58f * scale;
+            // Keep the sprint control visibly separate from the lower-corner combat buttons.
+            float bottomMargin = 88f * scale;
+            return new Rect((Screen.width - width) * 0.5f,
+                Screen.height - height - bottomMargin, width, height);
         }
 
         private void FillRect(Rect rect, Color color)
@@ -1215,13 +1219,36 @@ namespace PersiaWar.Unity2D5D
                 out Vector2 reloadPos);
 
             Rect movementModeRect = GetMovementModeRect(scale);
-            Color modeColor = player != null && player.IsCombatWalkMode
-                ? new Color(0.06f, 0.40f, 0.48f, 0.90f)
-                : new Color(0.55f, 0.25f, 0.08f, 0.90f);
-            FillRect(movementModeRect, modeColor);
-            GUI.Label(movementModeRect,
-                player != null && player.IsCombatWalkMode ? "COMBAT WALK  •  TAP: RUN" : "FAST RUN  •  TAP: WALK",
-                buttonTextStyle ?? GUI.skin.button);
+            bool sprintActive = player != null && !player.IsCombatWalkMode;
+            Color modeColor = sprintActive
+                ? new Color(0.06f, 0.48f, 0.28f, 0.98f)
+                : new Color(0.62f, 0.31f, 0.07f, 0.98f);
+            FillRect(new Rect(movementModeRect.x + 3f * scale,
+                movementModeRect.y + 4f * scale, movementModeRect.width, movementModeRect.height),
+                new Color(0f, 0f, 0f, 0.62f));
+            FillRect(movementModeRect, new Color(0.76f, 0.83f, 0.84f, 0.96f));
+            Rect innerModeRect = new Rect(movementModeRect.x + 3f * scale,
+                movementModeRect.y + 3f * scale,
+                movementModeRect.width - 6f * scale,
+                movementModeRect.height - 6f * scale);
+            FillRect(innerModeRect, modeColor);
+
+            if (movementModeTextStyle == null)
+            {
+                movementModeTextStyle = new GUIStyle(GUI.skin.button)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = false,
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(16f * scale), 12, 22)
+                };
+                movementModeTextStyle.normal.textColor = Color.white;
+                movementModeTextStyle.hover.textColor = Color.white;
+                movementModeTextStyle.active.textColor = Color.white;
+            }
+            GUI.Label(innerModeRect,
+                sprintActive ? "SPRINT ACTIVE  •  TAP TO WALK" : ">> SPRINT  •  TAP TO RUN",
+                movementModeTextStyle);
 
             // Floating joystick: nothing is fixed on the screen. The control
             // appears at the exact touch origin and remains visible while held.
