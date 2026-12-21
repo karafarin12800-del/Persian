@@ -28,3 +28,11 @@ The following assets are bundled for the Stage 1 Android environment/enemy test 
 - Asset catalogue and original source paths: https://github.com/Touhid-HZ/shooter-asset-library
 
 The original GLB models and texture files are bundled into the application; there is no runtime third-party download. The building GLB is reconstructed from local text chunks before glTFast import. Asset copies are retained in the project for attribution and reproducibility.
+
+
+## Additional Stage 1 residential houses and asphalt surface
+
+- Kenney City Kit Suburban house models A, B and C: https://kenney-assets.itch.io/city-kit-suburban
+- License: CC0 1.0. The copies bundled here have been converted to use a built-in cream plaster PBR base colour because the repackaged GLBs referenced an external colormap image not present in the source catalogue; their model geometry is retained.
+- AmbientCG Asphalt003 1K Color map: https://ambientcg.com/view?id=Asphalt003
+- License: CC0. Bundled as a 1K albedo map for the Stage 1 road material. Road markings remain separate geometry/decals.

@@ -1963,6 +1963,17 @@ namespace PersiaWar.Unity2D5D
             if (cachedStageOneAsphaltTexture != null)
                 return cachedStageOneAsphaltTexture;
 
+            Texture2D importedAsphalt = Resources.Load<Texture2D>(
+                "StageOneAssets/Textures/Asphalt003_1K");
+            if (importedAsphalt != null)
+            {
+                importedAsphalt.wrapMode = TextureWrapMode.Repeat;
+                importedAsphalt.filterMode = FilterMode.Trilinear;
+                importedAsphalt.anisoLevel = 8;
+                cachedStageOneAsphaltTexture = importedAsphalt;
+                return cachedStageOneAsphaltTexture;
+            }
+
             const int size = 256;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, true)
             {

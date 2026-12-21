@@ -6,8 +6,8 @@ namespace PersiaWar.Unity2D5D
     /// <summary>
     /// Stage 1 visual-only environment asset pass. It preserves the authored house
     /// footprints/doors and all tree collision/occlusion colliders while upgrading
-    /// only the visible tree meshes and filling two unused city blocks with landmark
-    /// buildings.
+    /// visible tree meshes and adding three Kenney residential houses plus two
+    /// Quaternius landmark buildings on unused blocks.
     /// </summary>
     public sealed class StageOneImportedWorldAssets : MonoBehaviour
     {
@@ -35,6 +35,7 @@ namespace PersiaWar.Unity2D5D
             yield return null;
             ReplaceTreeMeshes();
             SpawnLandmarkBuildings();
+            SpawnResidentialHouses();
         }
 
         private void ReplaceTreeMeshes()
@@ -94,8 +95,8 @@ namespace PersiaWar.Unity2D5D
             // collision footprints are not moved or replaced.
             Vector3[] landmarks =
             {
-                new Vector3(-31f, 0f, -79f),
-                new Vector3(-7f, 0f, -55f)
+                new Vector3(-7f, 0f, -79f),
+                new Vector3(-31f, 0f, -31f)
             };
 
             for (int i = 0; i < landmarks.Length; i++)
@@ -128,6 +129,64 @@ namespace PersiaWar.Unity2D5D
                     {
                         Debug.LogWarning("PERSIA_STAGE1_ASSETS: Downtown landmark not loaded; existing city houses remain unchanged. " + reason);
                         Destroy(landmark);
+                    });
+            }
+        }
+
+        private void SpawnResidentialHouses()
+        {
+            // Three free block centers between the original procedural buildings.
+            // These do not overlap an existing door, rescue interior, loot point,
+            // or street lane; each new model receives a simple navigation collider.
+            Vector3[] positions =
+            {
+                new Vector3(-31f, 0f, -79f),
+                new Vector3(-7f, 0f, -55f),
+                new Vector3(-55f, 0f, 89f)
+            };
+            string[] assets = { "KenneyHouseA", "KenneyHouseB", "KenneyHouseC" };
+            float[] heights = { 4.2f, 5.2f, 4.5f };
+
+            for (int i = 0; i < positions.Length; i++)
+            {
+                Vector3 position = positions[i];
+                position.y = bootstrap.GetStageOneVisualGroundHeight(position.x, position.z);
+
+                GameObject house = new GameObject("PW_KenneyResidentialHouse_" + (i + 1));
+                house.transform.SetParent(worldRoot, false);
+                house.transform.position = Vector3.zero;
+
+                int index = i;
+                runtime.RequestModel(assets[i], house.transform,
+                    (sceneRoot, animation) =>
+                    {
+                        FitSceneToHeight(sceneRoot, heights[index]);
+                        sceneRoot.name = "PW_KenneyResidentialHouseMesh_" + (index + 1);
+                        house.transform.position = position;
+                        house.transform.rotation = Quaternion.Euler(0f, index * 90f, 0f);
+
+                        Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+                        if (renderers == null || renderers.Length == 0)
+                        {
+                            Debug.LogWarning("PERSIA_STAGE1_ASSETS: house renderer missing for " + assets[index]);
+                            Destroy(house);
+                            return;
+                        }
+
+                        Bounds bounds = renderers[0].bounds;
+                        for (int r = 1; r < renderers.Length; r++)
+                            if (renderers[r] != null)
+                                bounds.Encapsulate(renderers[r].bounds);
+
+                        BoxCollider collider = house.AddComponent<BoxCollider>();
+                        collider.center = house.transform.InverseTransformPoint(bounds.center);
+                        collider.size = bounds.size;
+                        StartupCheckpoint.Set("StageOneResidentialHouse_" + (index + 1) + "_Ready");
+                    },
+                    reason =>
+                    {
+                        Debug.LogWarning("PERSIA_STAGE1_ASSETS: Kenney house kept out of the scene because import failed. " + reason);
+                        Destroy(house);
                     });
             }
         }
