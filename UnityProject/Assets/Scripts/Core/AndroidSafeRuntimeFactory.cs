@@ -59,12 +59,34 @@ namespace PersiaWar.Unity2D5D
             Vector3 scale,
             Color tint)
         {
-            GameObject obj = CreateMarker(objectName, position, scale, tint, true);
+            // The previous Android path reused a 2D SpriteRenderer marker here.
+            // That made every fired round look like a flat paper/leaf sprite.
+            // Spawn the same authored 3D projectile mesh used by the desktop path.
+            GameObject obj = new GameObject(objectName);
+            obj.transform.position = position;
             obj.transform.rotation = rotation;
+            obj.transform.localScale = scale;
 
-            Rigidbody body = obj.GetComponent<Rigidbody>();
-            if (body == null)
-                body = obj.AddComponent<Rigidbody>();
+            GameObject mesh = ModelLibrary.Spawn(
+                ModelKind.Bullet, obj.transform, Vector3.zero, Quaternion.identity, 1f);
+            if (mesh == null)
+            {
+                GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                fallback.name = "ProjectileMeshFallback";
+                fallback.transform.SetParent(obj.transform, false);
+                fallback.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                fallback.transform.localScale = new Vector3(0.045f, 0.18f, 0.045f);
+                Renderer fallbackRenderer = fallback.GetComponent<Renderer>();
+                if (fallbackRenderer != null)
+                    fallbackRenderer.sharedMaterial = RuntimeMaterialFactory.Create(objectName + "Material", tint);
+                Collider fallbackCollider = fallback.GetComponent<Collider>();
+                if (fallbackCollider != null) Object.Destroy(fallbackCollider);
+            }
+
+            SphereCollider projectileCollider = obj.AddComponent<SphereCollider>();
+            projectileCollider.isTrigger = true;
+            projectileCollider.radius = 0.12f;
+            Rigidbody body = obj.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.useGravity = false;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
