@@ -36,6 +36,9 @@ namespace PersiaWar.Unity2D5D
             {
                 if (GetComponent<EnemyChase>() != null)
                 {
+                    EnemyChase enemy = GetComponent<EnemyChase>();
+                    if (enemy != null)
+                        enemy.PlayImportedHitVisual();
                     // Blood (when enabled) + a short stagger/knockback. Level 0 keeps the energy sparks.
                     HitReactor.NotifyDamaged(gameObject, attackerPosition, amount, null);
                     if (BloodFX.Level <= 0)
@@ -87,6 +90,7 @@ namespace PersiaWar.Unity2D5D
                 enemy.gameObject.name.StartsWith("S3_HostileHovercraft_", System.StringComparison.Ordinal);
             if (enemy != null)
             {
+                enemy.PlayImportedDeathVisual();
                 // Keep the existing combat shutdown behaviour unchanged.
                 enemy.enabled = false;
                 Collider[] colliders = enemy.GetComponentsInChildren<Collider>();
@@ -98,6 +102,8 @@ namespace PersiaWar.Unity2D5D
                 {
                     if (behaviours[i] == null || behaviours[i] == this) continue;
                     if (behaviours[i] is HitReactor) continue;   // it drives the launched fall below
+                    if (behaviours[i] is Animation || behaviours[i] is StageOneEnemyModelVisual)
+                        continue; // keep the imported one-shot death clip alive until the body is removed
                     behaviours[i].enabled = false;
                 }
 

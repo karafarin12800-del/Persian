@@ -15,3 +15,16 @@
 - Author: Andreas Atteneder / glTFast contributors
 - License: Apache License 2.0
 - Source: https://github.com/atteneder/glTFast
+
+## Stage 1 environment and alien models
+
+The following assets are bundled for the Stage 1 Android environment/enemy test pass. The model files are from the `Touhid-HZ/shooter-asset-library` catalogue, which identifies the original Kenney and Quaternius assets and their CC0 terms.
+
+- Quaternius Downtown City MegaKit — `q-downtown-building-small-1.glb`, CC0: https://quaternius.com/packs/downtowncitymegakit.html
+- Kenney Nature — `k-nature-tree-oak.glb`, CC0: https://kenney.nl/assets/nature-kit
+- Quaternius Toon Shooter Game Kit — `q-toonshooter-b-alien.glb`, CC0: https://quaternius.com/packs/toonshootergamekit.html
+- Quaternius Sci-Fi Essentials — `q-scifi-ess-enemy-eyedrone.glb`, `q-scifi-ess-enemy-quadshell.glb`, `q-scifi-ess-enemy-trilobite.glb`, CC0: https://quaternius.com/packs/scifiessentialskit.html
+- AmbientCG Grass001 and Concrete047A 512×512 color previews, CC0: https://ambientcg.com/
+- Asset catalogue and original source paths: https://github.com/Touhid-HZ/shooter-asset-library
+
+The original GLB models and texture files are bundled into the application; there is no runtime third-party download. The building GLB is reconstructed from local text chunks before glTFast import. Asset copies are retained in the project for attribution and reproducibility.
