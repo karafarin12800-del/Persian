@@ -134,9 +134,9 @@ namespace PersiaWar.Unity2D5D
 
         private void EnsureSharedImportedAlienVisual()
         {
-            Renderer placeholder = GetComponent<Renderer>();
-            if (placeholder != null)
-                placeholder.enabled = false;
+            Renderer placeholderRenderer = GetComponent<Renderer>();
+            if (placeholderRenderer != null)
+                placeholderRenderer.enabled = false;
 
             if (importedStageOneModel == null)
             {
