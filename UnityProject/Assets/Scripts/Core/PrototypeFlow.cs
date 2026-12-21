@@ -50,7 +50,7 @@ namespace PersiaWar.Unity2D5D
         private Camera androidRuntimeCamera;
         private const float AndroidCameraPitch = 37f;
         private const float AndroidCameraYaw = 32f;
-        private const float AndroidCameraDistance = 16.63f;
+        private const float AndroidCameraDistance = 15.5f;
         private const float AndroidCameraLookHeight = 0.90f;
         private const float AndroidCameraLookAhead = 4.5f;
         private EnemyChase[] minimapEnemies = new EnemyChase[0];
@@ -3909,7 +3909,7 @@ namespace PersiaWar.Unity2D5D
             camera.tag = "MainCamera";
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.15f, 0.16f, 0.17f, 1f);
-            camera.fieldOfView = 50f;
+            camera.fieldOfView = 52f;
             camera.nearClipPlane = 0.1f;
             camera.farClipPlane = 240f;
             camera.allowHDR = false;
