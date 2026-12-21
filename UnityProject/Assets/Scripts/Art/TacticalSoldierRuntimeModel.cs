@@ -23,6 +23,7 @@ namespace PersiaWar.Unity2D5D
         private string currentClip;
         private bool moving;
         private bool aiming;
+        private bool combatWalk;
         private float locomotionSpeed01 = 1f;
         private float oneShotUntil;
         private GameObject modelSceneRoot;
@@ -159,15 +160,16 @@ namespace PersiaWar.Unity2D5D
             if (!IsReady || legacyAnimation == null || Time.time < oneShotUntil)
                 return;
             string desired = moving
-                ? (aiming ? "aim_run" : "run")
+                ? (combatWalk ? "aim_walk" : (aiming ? "aim_run" : "run"))
                 : (aiming ? "aim_idle" : "idle");
             PlayLoop(desired);
         }
 
-        public void SetLocomotion(bool isMoving, bool isAiming, float speed01 = 1f)
+        public void SetLocomotion(bool isMoving, bool isAiming, float speed01 = 1f, bool isCombatWalk = true)
         {
             moving = isMoving;
             aiming = isAiming;
+            combatWalk = isCombatWalk;
             locomotionSpeed01 = Mathf.Clamp01(speed01);
             if (legacyAnimation != null)
             {
@@ -175,6 +177,8 @@ namespace PersiaWar.Unity2D5D
                     legacyAnimation["run"].speed = Mathf.Lerp(0.95f, 1.50f, locomotionSpeed01);
                 if (legacyAnimation["aim_run"] != null)
                     legacyAnimation["aim_run"].speed = Mathf.Lerp(0.90f, 1.35f, locomotionSpeed01);
+                if (legacyAnimation["aim_walk"] != null)
+                    legacyAnimation["aim_walk"].speed = Mathf.Lerp(0.78f, 1.02f, locomotionSpeed01);
             }
             if (IsReady && Time.time >= oneShotUntil)
             {
@@ -194,7 +198,7 @@ namespace PersiaWar.Unity2D5D
                 return;
             oneShotUntil = Time.time + 0.20f;
             aiming = true;
-            PlayLoop(moving ? "aim_run" : "aim_idle");
+            PlayLoop(moving ? (combatWalk ? "aim_walk" : "aim_run") : "aim_idle");
         }
 
         public void PlayReload()
