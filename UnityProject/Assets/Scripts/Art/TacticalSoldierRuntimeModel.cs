@@ -290,7 +290,29 @@ namespace PersiaWar.Unity2D5D
                     converted[m] = target;
                 }
                 renderer.sharedMaterials = converted;
+
+                // glTFast may leave a per-renderer MaterialPropertyBlock on imported
+                // skinned meshes. Reapply the mapped colour/surface to each slot so
+                // an inherited white block cannot wash out the whole player.
+                MaterialPropertyBlock paletteBlock = new MaterialPropertyBlock();
+                for (int m = 0; m < converted.Length; m++)
+                {
+                    Material mapped = converted[m];
+                    if (mapped == null)
+                        continue;
+                    paletteBlock.Clear();
+                    renderer.GetPropertyBlock(paletteBlock, m);
+                    if (mapped.HasProperty("_Color"))
+                        paletteBlock.SetColor("_Color", mapped.GetColor("_Color"));
+                    if (mapped.HasProperty("_Metallic"))
+                        paletteBlock.SetFloat("_Metallic", mapped.GetFloat("_Metallic"));
+                    if (mapped.HasProperty("_Glossiness"))
+                        paletteBlock.SetFloat("_Glossiness", mapped.GetFloat("_Glossiness"));
+                    renderer.SetPropertyBlock(paletteBlock, m);
+                }
             }
+
+            StartupCheckpoint.Set("AndroidTacticalSoldierPaletteApplied");
         }
 
         private static Color ApplyPersianSoldierPalette(string materialName, Color imported, int materialIndex)
