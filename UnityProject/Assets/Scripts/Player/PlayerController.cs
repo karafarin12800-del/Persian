@@ -6,7 +6,8 @@ namespace PersiaWar.Unity2D5D
     {
         [SerializeField] private float moveSpeed = 9.2f;
         [SerializeField] private bool combatWalkMode = true;
-        [SerializeField, Range(0.35f, 0.75f)] private float combatWalkSpeedMultiplier = 0.52f;
+        [SerializeField, Range(0.75f, 1.10f)] private float combatWalkSpeedMultiplier = 0.88f;
+        [SerializeField, Range(1.05f, 1.45f)] private float fastRunSpeedMultiplier = 1.28f;
         [SerializeField] private float worldLimit = 108.1f;
         [SerializeField] private float turnSpeed = 18f;
         [SerializeField] private float collisionRadius = 0.62f;
@@ -37,7 +38,7 @@ namespace PersiaWar.Unity2D5D
         public GrenadeController Grenades => grenadeController;
         public int Shield => shield;
         public float WorldLimit => worldLimit;
-        public float EffectiveMoveSpeed => moveSpeed * (combatWalkMode ? combatWalkSpeedMultiplier : 1f) * (weapon != null ? weapon.MoveSpeedMultiplier : 1f);
+        public float EffectiveMoveSpeed => moveSpeed * (combatWalkMode ? combatWalkSpeedMultiplier : fastRunSpeedMultiplier) * (weapon != null ? weapon.MoveSpeedMultiplier : 1f);
         public bool IsCombatWalkMode => combatWalkMode;
 
         public void SetCombatWalkMode(bool enabled)
@@ -220,7 +221,7 @@ namespace PersiaWar.Unity2D5D
             if (canMove)
             {
                 float weaponMoveMultiplier = weapon != null ? weapon.MoveSpeedMultiplier : 1f;
-                float locomotionMultiplier = combatWalkMode ? combatWalkSpeedMultiplier : 1f;
+                float locomotionMultiplier = combatWalkMode ? combatWalkSpeedMultiplier : fastRunSpeedMultiplier;
                 Vector3 desired = input * moveSpeed * locomotionMultiplier * weaponMoveMultiplier * Time.deltaTime;
                 Vector3 next = transform.position + desired;
                 next.x = Mathf.Clamp(next.x, -worldLimit, worldLimit);
@@ -249,7 +250,7 @@ namespace PersiaWar.Unity2D5D
             }
 
             if (visual != null)
-                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.38f : 1f), combatWalkMode);
+                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.68f : 1.12f), combatWalkMode);
 
             // Preserve an explicit mobile aim direction as the fallback, but never
             // let the movement stick overwrite it. The nearest nearby enemy takes
