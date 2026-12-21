@@ -116,7 +116,7 @@ namespace PersiaWar.Unity2D5D
             Light keyLight = keyLightObject.AddComponent<Light>();
             keyLight.type = LightType.Directional;
             keyLight.color = new Color(1f, 0.88f, 0.70f);
-            keyLight.intensity = 1.25f;
+            keyLight.intensity = 1.75f;
             keyLight.cullingMask = 1 << PreviewLayer;
             keyLight.shadows = LightShadows.None;
 
@@ -127,7 +127,7 @@ namespace PersiaWar.Unity2D5D
             Light fillLight = fillLightObject.AddComponent<Light>();
             fillLight.type = LightType.Directional;
             fillLight.color = new Color(0.48f, 0.70f, 1f);
-            fillLight.intensity = 0.48f;
+            fillLight.intensity = 0.82f;
             fillLight.cullingMask = 1 << PreviewLayer;
             fillLight.shadows = LightShadows.None;
 
@@ -315,8 +315,28 @@ namespace PersiaWar.Unity2D5D
             cameraTransform.LookAt(target);
             previewCamera.orthographicSize = Mathf.Clamp(entry.radius * 0.88f, 0.58f, 0.78f);
             previewCamera.targetTexture = entry.texture;
-            previewCamera.Render();
-            previewCamera.targetTexture = null;
+
+            // Preview renders can run while the battlefield has a night/dark ambient
+            // profile active. The Standard character shader then loses its fill light
+            // and produces black silhouettes. Override only for this synchronous
+            // off-screen render, then restore the live game's ambient settings.
+            UnityEngine.Rendering.AmbientMode previousAmbientMode = RenderSettings.ambientMode;
+            Color previousAmbientLight = RenderSettings.ambientLight;
+            float previousAmbientIntensity = RenderSettings.ambientIntensity;
+            try
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = new Color(0.82f, 0.86f, 0.94f, 1f);
+                RenderSettings.ambientIntensity = 1.25f;
+                previewCamera.Render();
+            }
+            finally
+            {
+                RenderSettings.ambientMode = previousAmbientMode;
+                RenderSettings.ambientLight = previousAmbientLight;
+                RenderSettings.ambientIntensity = previousAmbientIntensity;
+                previewCamera.targetTexture = null;
+            }
         }
 
         private void RenderEntry(Entry entry)
