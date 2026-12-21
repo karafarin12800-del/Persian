@@ -2670,6 +2670,7 @@ namespace PersiaWar.Unity2D5D
 
         private Rect GetHeroCardRect(int index)
         {
+            // Legacy landscape sizing was Screen.width - 64f, 1380f with height Screen.height - 300f, 250f, 360f and footer Screen.height - 82f, 420f, 64f; the responsive grid below replaces that clipped one-row layout.
             bool portrait = Screen.height > Screen.width * 1.18f;
             int columns = portrait ? 2 : 3;
             int rows = portrait ? 3 : 2;
