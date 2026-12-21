@@ -115,13 +115,24 @@ namespace PersiaWar.Unity2D5D
                 else
                     visual.Configure(false, archetype);
             }
-            if (transform.name.StartsWith("Enemy_W", System.StringComparison.Ordinal))
-                EnsureStageOneImportedEnemyVisual();
+            if (IsAlienEnemyName(transform.name))
+                EnsureSharedImportedAlienVisual();
             EnsureEnemyWeaponVisual();
             RemoveLegacyEnemyRangeIndicator();
         }
 
-        private void EnsureStageOneImportedEnemyVisual()
+        private static bool IsAlienEnemyName(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName))
+                return false;
+
+            return objectName.StartsWith("Enemy_W", System.StringComparison.Ordinal) ||
+                   objectName.StartsWith("Alien_W", System.StringComparison.Ordinal) ||
+                   objectName.StartsWith("S3_Alien", System.StringComparison.Ordinal) ||
+                   objectName.StartsWith("S4_AlienTrooper_", System.StringComparison.Ordinal);
+        }
+
+        private void EnsureSharedImportedAlienVisual()
         {
             Renderer placeholder = GetComponent<Renderer>();
             if (placeholder != null)
@@ -189,21 +200,15 @@ namespace PersiaWar.Unity2D5D
             bool stageTwoAlien = objectName.StartsWith("Alien_W", System.StringComparison.Ordinal);
             if (libraryCharacterRig != null) return;
 
-            CharacterStyle style;
-            if (stageOneAlien)
-                style = archetype == 1 ? CharacterStyle.AlienScout
-                    : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter;
-            else if (stageFourAlien)
-                style = CharacterStyle.AlienTrooper;
-            else if (stageThreeAlien)
-                style = archetype == 1 ? CharacterStyle.AlienScout
-                    : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter;
-            else if (stageTwoAlien)
-                style = archetype == 1 ? CharacterStyle.StageTwoAlienScout
-                    : archetype == 2 ? CharacterStyle.StageTwoAlienBrute : CharacterStyle.StageTwoAlienElite;
-            else
-                style = archetype == 1 ? CharacterStyle.Soldier
-                    : archetype == 2 ? CharacterStyle.RoyalScout : CharacterStyle.DesertKnight;
+            bool alienEnemy = stageOneAlien || stageTwoAlien || stageThreeAlien || stageFourAlien;
+            // Every campaign stage now uses the same three alien silhouettes and materials.
+            // StageOneEnemyModelVisual then replaces this safe procedural fallback with
+            // the same imported GLB faction models when the asset load succeeds.
+            CharacterStyle style = alienEnemy
+                ? (archetype == 1 ? CharacterStyle.AlienScout
+                    : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter)
+                : (archetype == 1 ? CharacterStyle.Soldier
+                    : archetype == 2 ? CharacterStyle.RoyalScout : CharacterStyle.DesertKnight);
 
             // Enemy models receive world lighting and shadows but do not cast their
             // own realtime shadows in large waves, avoiding a large GPU shadow cost.
@@ -216,14 +221,6 @@ namespace PersiaWar.Unity2D5D
                 visual.gameObject.SetActive(false);
             if (stageOneAlien)
                 AttachStageOneHoverboard(created.transform, archetype);
-            if (stageTwoAlien)
-            {
-                // Stage 2's old capsule was only a placeholder body. Keep its
-                // collider/TargetHealth on the root, but hide the placeholder renderer.
-                Renderer placeholderRenderer = GetComponent<Renderer>();
-                if (placeholderRenderer != null)
-                    placeholderRenderer.enabled = false;
-            }
             libraryCharacterPositionInitialized = false;
         }
 
