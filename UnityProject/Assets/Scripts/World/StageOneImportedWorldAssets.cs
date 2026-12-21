@@ -73,6 +73,7 @@ namespace PersiaWar.Unity2D5D
                     (sceneRoot, animation) =>
                     {
                         FitSceneToHeight(sceneRoot, treeHeight);
+                        ApplyTreePalette(sceneRoot, treeAsset, index);
                         sceneRoot.name = "PW_Quaternius_" + treeAsset + "_Mesh";
                         anchor.transform.position = ground;
                         anchor.transform.rotation = Quaternion.Euler(0f, (index * 47f) % 360f, 0f);
@@ -89,6 +90,76 @@ namespace PersiaWar.Unity2D5D
             }
 
             Debug.Log("PERSIA_STAGE1_ASSETS: requested " + treeCount + " varied low-poly tree models.");
+        }
+
+        private static void ApplyTreePalette(GameObject sceneRoot, string assetKey, int variant)
+        {
+            if (sceneRoot == null)
+                return;
+
+            // These three GLBs ship with one neutral grey material and no texture.
+            // Their leaves and bark are separate named meshes, so tint each renderer
+            // independently while preserving the original geometry and tree colliders.
+            Color leafTint = assetKey == "TreePine"
+                ? new Color(0.24f, 0.66f, 0.31f)
+                : assetKey == "TreeBroad"
+                    ? new Color(0.38f, 0.76f, 0.30f)
+                    : new Color(0.50f, 0.80f, 0.29f);
+            float variation = (variant % 3) * 0.035f;
+            leafTint = new Color(
+                Mathf.Clamp01(leafTint.r + variation),
+                Mathf.Clamp01(leafTint.g - variation * 0.35f),
+                Mathf.Clamp01(leafTint.b),
+                1f);
+            Color barkTint = new Color(0.78f, 0.52f, 0.29f, 1f);
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null)
+                    continue;
+
+                string nodeName = renderer.gameObject.name;
+                Transform parent = renderer.transform.parent;
+                while (parent != null && parent != sceneRoot.transform)
+                {
+                    nodeName += "_" + parent.name;
+                    parent = parent.parent;
+                }
+
+                bool leaves = nodeName.IndexOf("Leaf", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                bool bark = nodeName.IndexOf("Bark", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nodeName.IndexOf("Trunk", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!leaves && !bark)
+                    leaves = i == 0;
+
+                Material[] materials = renderer.sharedMaterials;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null || !material.HasProperty("_Color"))
+                        continue;
+
+                    Color source = material.GetColor("_Color");
+                    Color tint = leaves ? leafTint : barkTint;
+                    block.Clear();
+                    renderer.GetPropertyBlock(block, m);
+                    block.SetColor("_Color", new Color(
+                        source.r * tint.r,
+                        source.g * tint.g,
+                        source.b * tint.b,
+                        source.a));
+                    if (material.HasProperty("_Metallic"))
+                        block.SetFloat("_Metallic", 0.02f);
+                    if (material.HasProperty("_Glossiness"))
+                        block.SetFloat("_Glossiness", leaves ? 0.18f : 0.22f);
+                    renderer.SetPropertyBlock(block, m);
+                }
+            }
+
+            StartupCheckpoint.Set("StageOneTreePaletteReady_" + assetKey + "_" + variant);
         }
 
         private void SpawnLandmarkBuildings()
