@@ -266,6 +266,7 @@ namespace PersiaWar.Unity2D5D
                             tint = source.GetColor("_BaseColor");
                         else if (source.HasProperty("_Color"))
                             tint = source.GetColor("_Color");
+                        tint = ApplyPersianSoldierPalette(source.name, tint);
                         if (target.HasProperty("_Color"))
                             target.SetColor("_Color", tint);
 
@@ -290,6 +291,35 @@ namespace PersiaWar.Unity2D5D
                 }
                 renderer.sharedMaterials = converted;
             }
+        }
+
+        private static Color ApplyPersianSoldierPalette(string materialName, Color imported)
+        {
+            // The supplied soldier GLB intentionally uses very dark flat PBR factors
+            // and has no embedded colour maps. Keep its tactical silhouette, but lift
+            // each authored material into a readable Persian olive/bronze/steel palette.
+            string name = materialName ?? string.Empty;
+            if (name.IndexOf("Clothes", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.16f, 0.24f, 0.17f, imported.a);
+            if (name.IndexOf("Iron", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.23f, 0.29f, 0.30f, imported.a);
+            if (name.IndexOf("Fabric", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.38f, 0.31f, 0.18f, imported.a);
+            if (name.IndexOf("Metal", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.43f, 0.40f, 0.32f, imported.a);
+            if (name.IndexOf("Elements", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.08f, 0.11f, 0.10f, imported.a);
+            if (name.IndexOf("Armor", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.28f, 0.36f, 0.19f, imported.a);
+            if (name.IndexOf("Flesh", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("Skin", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.55f, 0.38f, 0.26f, imported.a);
+            if (name.IndexOf("Shoes", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("Boots", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.09f, 0.08f, 0.07f, imported.a);
+            if (name.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Color(0.04f, 0.18f, 0.20f, imported.a);
+            return imported;
         }
 
         private static Texture2D CreateDetailTexture(string materialName)
