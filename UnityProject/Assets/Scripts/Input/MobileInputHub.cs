@@ -263,6 +263,8 @@ namespace PersiaWar.Unity2D5D
                 keyboard.Normalize();
 
             player.SetMoveInput(keyboard);
+            if (Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift))
+                player.SetCombatWalkMode(!player.IsCombatWalkMode);
 
             if (Input.GetKeyDown(KeyCode.R))
                 player.Weapon?.Reload();
@@ -1095,6 +1097,7 @@ namespace PersiaWar.Unity2D5D
             grenadePointerId = -1;
             reloadPointerId = -1;
             dashPointerId = -1;
+            movementModePointerId = -1;
             stageInteractionPointerId = -1;
             guiMoveMouseButton = -1;
             guiFireMouseButton = -1;
