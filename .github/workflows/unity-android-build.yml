@@ -141,6 +141,12 @@ jobs:
           assert factory.index('Resources.Load<Shader>("PersiaWarAndroidFlat")') < factory.index('Shader.Find("Unlit/Texture")'), 'Built-in lookup runs before the bundled Android fallback shader.'
           enemy_chase = Path('UnityProject/Assets/Scripts/Enemy/EnemyChase.cs').read_text(encoding='utf-8')
           assert 'RemoveLegacyEnemyRangeIndicator();' in enemy_chase and 'EnsureEnemyRangeIndicator' not in enemy_chase and 'UpdateEnemyRangeIndicator' not in enemy_chase, 'Enemy weapon-range rings must stay removed.'
+          tactical_soldier = Path('UnityProject/Assets/Scripts/Art/TacticalSoldierRuntimeModel.cs').read_text(encoding='utf-8')
+          assert 'ApplyPersianSoldierPalette(source.name, tint, m)' in tactical_soldier and 'materialIndex == 10' in tactical_soldier and 'AndroidTacticalSoldierPaletteApplied' in tactical_soldier, 'The imported player must receive a visible multi-material palette even when glTFast renames materials.'
+          stage_one_enemy_visual = Path('UnityProject/Assets/Scripts/Enemy/StageOneEnemyModelVisual.cs').read_text(encoding='utf-8')
+          assert 'ApplyAlienFactionPalette(sceneRoot);' in stage_one_enemy_visual and 'baseColor.r * tint.r' in stage_one_enemy_visual and 'block.SetFloat("_Metallic", metallic);' in stage_one_enemy_visual and 'block.SetFloat("_Glossiness", smoothness);' in stage_one_enemy_visual, 'Robotic aliens must preserve their textures and receive explicit metallic/smoothness response.'
+          tree_assets = Path('UnityProject/Assets/Scripts/World/StageOneImportedWorldAssets.cs').read_text(encoding='utf-8')
+          assert 'ApplyTreePalette(sceneRoot, treeAsset, index);' in tree_assets and 'Tree_Leaves' in tree_assets and 'Bark' in tree_assets and 'StageOneTreePaletteReady_' in tree_assets, 'Every imported Stage 1 tree must receive separate leaf and bark colours.'
           assert 'sprite.enabled = false;' in visual, 'Mobile 3D character must not be hidden behind its overlaid sprite.'
           quality = Path('UnityProject/Assets/Scripts/Core/GraphicsQualityProfile.cs').read_text(encoding='utf-8')
           assert 'QualitySettings.shadowDistance = high ? 70f' in quality and 'QualitySettings.shadowResolution = high ? ShadowResolution.VeryHigh' in quality, 'HIGH tier must retain 70m VeryHigh real-time shadows.'
@@ -343,6 +349,8 @@ jobs:
           assert 'new Color(0.23f, 0.34f, 0.17f)' in bootstrap, 'Stage 1 Android grass must keep the new natural olive-green colour grade.'
           assert 'i % 5 == 0 ? 5.8f' in bootstrap and 'PersianFacadeTile_Left' in bootstrap and 'PersianFacadeTile_Right' in bootstrap, 'Stage 1 homes must include varied taller facades and Persian tile pilasters.'
           assert 'new Color(0.52f, 0.54f, 0.57f)' in bootstrap, 'Android asphalt must remain light gray.'
+          assert 'MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy"' in bootstrap and 'VehicleAlloyHub' in bootstrap and 'VehicleFrontHeadlamp_' in bootstrap and 'VehicleFrontWindshield' in bootstrap, 'Stage 1 vehicles must include metallic alloy wheels, lighting and glazed windows.'
+          assert 'BuildAndroidStreetFurniture();' in bootstrap and 'PW_TrafficSignPanel' in bootstrap and 'PW_BenchSeat' in bootstrap and 'PW_StreetBinBody' in bootstrap, 'Stage 1 must include batched road signs, benches and street bins.'
 
           enemy_ai = Path('UnityProject/Assets/Scripts/Enemy/EnemyChase.cs').read_text(encoding='utf-8')
           assert 'EnemyRifleVisual' in enemy_ai and 'RifleBarrel' in enemy_ai, 'Enemy characters do not have visible rifle geometry.'
