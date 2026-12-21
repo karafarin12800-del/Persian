@@ -29,9 +29,22 @@ namespace PersiaWar.Unity2D5D
             public float angle;
         }
 
+        private sealed class HeroEntry
+        {
+            public int index;
+            public RenderTexture texture;
+            public GameObject pivot;
+            public Vector3 localCenter;
+            public float radius;
+            public float lastRequest;
+            public float lastRender;
+            public float angle;
+        }
+
         private static ModelPreview instance;
 
         private readonly List<Entry> entries = new List<Entry>(8);
+        private readonly List<HeroEntry> heroEntries = new List<HeroEntry>(6);
         private Camera previewCamera;
         private Transform rig;
 
@@ -52,6 +65,18 @@ namespace PersiaWar.Unity2D5D
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
             Texture texture = Get(kind, 192);
             if (texture != null) GUI.DrawTexture(rect, texture, ScaleMode.ScaleToFit, true);
+        }
+
+        public static void DrawHero(Rect rect, int heroIndex)
+        {
+            if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            ModelPreview preview = Ensure();
+            if (preview == null) return;
+            HeroEntry entry = preview.FindOrCreateHero(Mathf.Clamp(heroIndex, 0, 5), 256);
+            if (entry == null) return;
+            entry.lastRequest = Time.unscaledTime;
+            if (entry.texture != null)
+                GUI.DrawTexture(rect, entry.texture, ScaleMode.ScaleToFit, true);
         }
 
         public static void ReleaseAll()
@@ -126,6 +151,58 @@ namespace PersiaWar.Unity2D5D
             return entry;
         }
 
+        private HeroEntry FindOrCreateHero(int index, int size)
+        {
+            for (int i = 0; i < heroEntries.Count; i++)
+            {
+                HeroEntry existing = heroEntries[i];
+                if (existing.index == index && existing.texture != null && existing.pivot != null)
+                    return existing;
+            }
+            if (rig == null) return null;
+
+            CharacterStyle style = index == 0 ? CharacterStyle.HeroArdeshir
+                : index == 1 ? CharacterStyle.HeroAnahita
+                : index == 2 ? CharacterStyle.Soldier
+                : index == 3 ? CharacterStyle.RoyalScout
+                : index == 4 ? CharacterStyle.SilkWarrior
+                : CharacterStyle.DesertKnight;
+
+            HeroEntry entry = new HeroEntry();
+            entry.index = index;
+            entry.texture = new RenderTexture(size, size, 16, RenderTextureFormat.ARGB32);
+            entry.texture.antiAliasing = 1;
+            entry.texture.Create();
+            entry.pivot = new GameObject("PW_HeroPreview_" + index);
+            entry.pivot.transform.SetParent(rig, false);
+            entry.pivot.transform.localPosition = new Vector3(100f + heroEntries.Count * 5f, 0f, 30f);
+
+            CharacterRig character = CharacterModelFactory.Create(style, entry.pivot.transform, Vector3.zero, 1f, false, true);
+            if (character == null)
+            {
+                ReleaseHero(entry);
+                return null;
+            }
+            character.weaponEquipped = true;
+            character.twoHandedWeapon = true;
+            character.aiming = true;
+            Renderer[] renderers = entry.pivot.GetComponentsInChildren<Renderer>(true);
+            Bounds bounds = new Bounds(entry.pivot.transform.position + Vector3.up * 0.9f, new Vector3(0.7f, 1.8f, 0.6f));
+            bool hasBounds = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null) continue;
+                if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
+                else bounds.Encapsulate(renderers[i].bounds);
+            }
+            entry.localCenter = hasBounds ? bounds.center - entry.pivot.transform.position : Vector3.up * 0.9f;
+            entry.radius = hasBounds ? Mathf.Max(0.9f, bounds.extents.magnitude) : 1.0f;
+            SetLayerRecursive(entry.pivot, PreviewLayer);
+            entry.lastRequest = Time.unscaledTime;
+            heroEntries.Add(entry);
+            return entry;
+        }
+
         private static void SetLayerRecursive(GameObject root, int layer)
         {
             root.layer = layer;
@@ -154,6 +231,36 @@ namespace PersiaWar.Unity2D5D
                 entry.lastRender = now;
                 RenderEntry(entry);
             }
+            for (int i = heroEntries.Count - 1; i >= 0; i--)
+            {
+                HeroEntry entry = heroEntries[i];
+                if (entry.texture == null || entry.pivot == null || now - entry.lastRequest > ReleaseAfter)
+                {
+                    ReleaseHero(entry);
+                    heroEntries.RemoveAt(i);
+                    continue;
+                }
+                if (now - entry.lastRequest > VisibleWindow || now - entry.lastRender < RenderInterval)
+                    continue;
+                entry.angle += Mathf.Min(now - entry.lastRender, 0.2f) * 12f;
+                entry.lastRender = now;
+                RenderHeroEntry(entry);
+            }
+        }
+
+        private void RenderHeroEntry(HeroEntry entry)
+        {
+            Transform pivot = entry.pivot.transform;
+            pivot.localRotation = Quaternion.Euler(0f, entry.angle, 0f);
+            Vector3 target = pivot.position + entry.localCenter;
+            Vector3 direction = new Vector3(0.75f, 0.42f, -0.85f).normalized;
+            Transform cameraTransform = previewCamera.transform;
+            cameraTransform.position = target + direction * 5.2f;
+            cameraTransform.LookAt(target);
+            previewCamera.orthographicSize = Mathf.Max(1.0f, entry.radius * 1.10f);
+            previewCamera.targetTexture = entry.texture;
+            previewCamera.Render();
+            previewCamera.targetTexture = null;
         }
 
         private void RenderEntry(Entry entry)
@@ -184,10 +291,25 @@ namespace PersiaWar.Unity2D5D
             entry.pivot = null;
         }
 
+        private static void ReleaseHero(HeroEntry entry)
+        {
+            if (entry == null) return;
+            if (entry.texture != null)
+            {
+                entry.texture.Release();
+                Destroy(entry.texture);
+                entry.texture = null;
+            }
+            if (entry.pivot != null) Destroy(entry.pivot);
+            entry.pivot = null;
+        }
+
         private void ReleaseEverything()
         {
             for (int i = 0; i < entries.Count; i++) Release(entries[i]);
             entries.Clear();
+            for (int i = 0; i < heroEntries.Count; i++) ReleaseHero(heroEntries[i]);
+            heroEntries.Clear();
         }
 
         private void OnDestroy()
