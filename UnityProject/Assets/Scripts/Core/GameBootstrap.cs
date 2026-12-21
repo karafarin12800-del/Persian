@@ -404,13 +404,13 @@ namespace PersiaWar.Unity2D5D
             // The old CreateFlatMesh battlefield floor is intentionally not used here;
             // this path now owns the actual 3D terrain geometry.
             Material groundMaterial = stageTwoRequested
-                ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.43f, 0.34f, 0.23f))
+                ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.39f, 0.32f, 0.24f))
                 : GetStageOneGroundMaterial();
             buildingMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f))
                 : MakeMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f));
             roofMaterial = stageTwoRequested
-                ? MakeStageTwoLitMaterial("AndroidRoof", new Color(0.095f, 0.115f, 0.145f))
+                ? MakeStageTwoLitMaterial("AndroidRoof", new Color(0.47f, 0.17f, 0.10f))
                 : GetStageOneRoofMaterial();
             accentMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidAccent", new Color(0.86f, 0.66f, 0.22f))
@@ -455,6 +455,11 @@ namespace PersiaWar.Unity2D5D
             else
                 BuildAndroidRoadGrid();
             BuildAndroidCityPresentation();
+            if (stageTwoRequested)
+            {
+                BuildAndroidVillageVehicles();
+                StartupCheckpoint.Set("StageTwoVillageVehiclesReady");
+            }
             if (!stageTwoRequested)
             {
                 StageOneImportedWorldAssets.Build(worldRoot, this);
@@ -2889,16 +2894,16 @@ namespace PersiaWar.Unity2D5D
                 // two-storey homes, with the original compact village dimensions
                 // retained for Stage 2.
                 float houseHeight = stageTwoRequested
-                    ? (i % 7 == 0 ? 4.4f : 3.35f)
+                    ? (i % 7 == 0 ? 6.0f : 5.1f)
                     : (i % 5 == 0 ? 5.8f : (i % 3 == 0 ? 4.8f : 4.0f));
 
                 if (style == 1)
                 {
                     // A real central-courtyard compound: two side wings and a rear
                     // wing form a U around a garden, instead of a single box beside it.
-                    const float wingWidth = 4.0f;
-                    const float wingDepth = 6.8f;
-                    const float wingOffsetX = 4.0f;
+                    const float wingWidth = 4.4f;
+                    const float wingDepth = 7.4f;
+                    const float wingOffsetX = 4.25f;
                     Vector3 leftWing = plot + new Vector3(-wingOffsetX, 0f, 0f);
                     Vector3 rightWing = plot + new Vector3(wingOffsetX, 0f, 0f);
                     // Gate entry is on the south side for every plot; the rear wing
@@ -2928,29 +2933,29 @@ namespace PersiaWar.Unity2D5D
                     if (style == 0)
                     {
                         house = plot + new Vector3(0f, 0f, northPlot ? -2.35f : 2.35f);
-                        footprint = 6.8f + (i % 3) * 0.32f;
-                        depth = 4.9f + (i % 2) * 0.38f;
+                        footprint = stageTwoRequested ? 8.0f + (i % 3) * 0.28f : 6.8f + (i % 3) * 0.32f;
+                        depth = stageTwoRequested ? 6.0f + (i % 2) * 0.35f : 4.9f + (i % 2) * 0.38f;
                     }
                     else if (style == 2)
                     {
                         // Corner plot: offset house leaves an L-shaped yard.
                         house = plot + new Vector3(-2.25f, 0f, northPlot ? -2.55f : 2.55f);
-                        footprint = 5.9f;
-                        depth = 5.3f;
+                        footprint = stageTwoRequested ? 7.1f : 5.9f;
+                        depth = stageTwoRequested ? 6.3f : 5.3f;
                     }
                     else
                     {
                         // Long side-facing house with a garden strip along one edge.
                         house = plot + new Vector3(0f, 0f, northPlot ? -2.35f : 2.35f);
-                        footprint = 7.2f;
-                        depth = 5.1f;
+                        footprint = stageTwoRequested ? 8.2f : 7.2f;
+                        depth = stageTwoRequested ? 6.1f : 5.1f;
                     }
 
                     androidBuildingCenters.Add(house);
                     androidBuildingHalfExtents.Add(new Vector2(footprint * 0.5f, depth * 0.5f));
                     CreateAndroidBuilding(house, footprint, houseHeight, depth, i,
                         false,
-                        !stageTwoRequested && i % 4 == 2,
+                        stageTwoRequested ? i % 3 == 0 : i % 4 == 2,
                         !stageTwoRequested && i % 9 == 4);
                 }
 
@@ -3051,6 +3056,50 @@ namespace PersiaWar.Unity2D5D
                 ", windcatchers=" + windcatchers + ", courtyard plans=4, boxwood dividers enabled");
         }
 
+        private void BuildAndroidVillageVehicles()
+        {
+            // Stage 2 previously had a mostly empty dirt field and no parked-vehicle
+            // layer. Add readable, scaled civilian vehicles on the village perimeter,
+            // each with its own PBR paint, glass, rubber, alloy and obstacle collider.
+            Material[] paints =
+            {
+                MakeStageOneMobilePbrMaterial("VillageVehicleIvory", new Color(0.78f, 0.80f, 0.75f), 0.52f, 0.62f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleTeal", new Color(0.08f, 0.36f, 0.34f), 0.58f, 0.68f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleRust", new Color(0.58f, 0.19f, 0.11f), 0.62f, 0.64f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleSand", new Color(0.70f, 0.49f, 0.25f), 0.56f, 0.60f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleBlue", new Color(0.13f, 0.28f, 0.52f), 0.60f, 0.70f)
+            };
+            Material parking = MakeStageTwoLitMaterial("VillageParkingAsphalt", new Color(0.25f, 0.27f, 0.27f));
+            Material line = MakeStageTwoLitMaterial("VillageParkingLine", new Color(0.88f, 0.77f, 0.52f));
+            Vector3[] points =
+            {
+                new Vector3(-91f, 0f, -18f),
+                new Vector3(-91f, 0f, 78f),
+                new Vector3(91f, 0f, -82f),
+                new Vector3(91f, 0f, 18f),
+                new Vector3(8f, 0f, -92f),
+                new Vector3(34f, 0f, 92f)
+            };
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 p = points[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                bool longAxisZ = i % 2 == 0;
+                CreateAndroidBox("VillageVehicleParkingBay", p + Vector3.down * 0.035f,
+                    longAxisZ ? new Vector3(4.6f, 0.07f, 8.2f) : new Vector3(8.2f, 0.07f, 4.6f),
+                    parking, false);
+                Vector3 side = longAxisZ ? Vector3.right : Vector3.forward;
+                CreateAndroidBox("VillageParkingBayLineA", p + side * 2.0f + Vector3.up * 0.015f,
+                    longAxisZ ? new Vector3(0.12f, 0.025f, 7.2f) : new Vector3(7.2f, 0.025f, 0.12f),
+                    line, false);
+                CreateAndroidBox("VillageParkingBayLineB", p - side * 2.0f + Vector3.up * 0.015f,
+                    longAxisZ ? new Vector3(0.12f, 0.025f, 7.2f) : new Vector3(7.2f, 0.025f, 0.12f),
+                    line, false);
+                CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 3);
+            }
+            Debug.Log("PERSIA_STAGE2: six detailed parked vehicles and marked parking bays added to the village.");
+        }
+
         private void CreateAndroidVillageWindcatcher(Vector3 house, float footprint, float bodyHeight, float depth, int index)
         {
             Material adobe = MakeStageTwoLitMaterial("VillageWindcatcherAdobe_" + index, new Color(0.68f, 0.52f, 0.35f));
@@ -3094,11 +3143,11 @@ namespace PersiaWar.Unity2D5D
             Color[] palette = stageTwoRequested
                 ? new Color[]
                 {
-                    new Color(0.70f, 0.53f, 0.36f),
-                    new Color(0.77f, 0.61f, 0.43f),
-                    new Color(0.64f, 0.47f, 0.31f),
-                    new Color(0.73f, 0.56f, 0.39f),
-                    new Color(0.67f, 0.51f, 0.35f)
+                    new Color(0.82f, 0.70f, 0.54f), // warm limestone
+                    new Color(0.25f, 0.58f, 0.58f), // turquoise plaster
+                    new Color(0.75f, 0.34f, 0.23f), // terracotta
+                    new Color(0.47f, 0.61f, 0.72f), // dusty lapis blue
+                    new Color(0.69f, 0.72f, 0.54f)  // sage limewash
                 }
                 : new Color[]
                 {
