@@ -185,7 +185,9 @@ namespace PersiaWar.Unity2D5D
         {
             if (kind == WeaponKind.LightPistol || kind == WeaponKind.AssaultRifle)
                 return true;
-            if (axeEnabledForMatch)
+            // Stage 2 grants the Axe as its story melee option only; it must not
+            // accidentally unlock the three other paid weapons as a side effect.
+            if (kind == WeaponKind.Axe && axeEnabledForMatch)
                 return true;
 
             switch (kind)
