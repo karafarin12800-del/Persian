@@ -208,9 +208,11 @@ jobs:
           assert 'if (!alien.UpperPatrol || alien.Root == null' in stage3_builder, 'Stage 3 lower sentries must not remain in the stationary scripted firing loop.'
           assert 'RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;' in stage3_builder and 'EnvironmentLightingProfile.AddFillLights(worldRoot, false);' in stage3_builder, 'Stage 3 must use brighter ambient and fill lighting.'
           assert 'renderer.receiveShadows = shadowsEnabled && !lightOnly;' in stage3_builder, 'Stage 3 architecture must receive shadows.'
-          assert 'BuildAlienTrooperDetails(' not in stage_four and 'S4_AlienTrooper_' in enemy_chase and 'CharacterStyle.AlienTrooper' in enemy_chase, 'Stage 4 troopers must use the shared complete alien model.'
+          assert 'BuildAlienTrooperDetails(' not in stage_four and 'S4_AlienTrooper_' in enemy_chase and 'CharacterStyle.AlienTrooper' in enemy_chase and 'EnsureSharedImportedAlienVisual()' in enemy_chase, 'Stage 4 troopers must use the shared complete alien model and imported alien loader.'
           stage1_bootstrap = Path('UnityProject/Assets/Scripts/Core/GameBootstrap.cs').read_text(encoding='utf-8')
           assert 'const int grid = 65;' in stage1_bootstrap and 'if (!stageTwoRequested)\n                return 0f;' in stage1_bootstrap, 'Stage 1 terrain must be dense and flat while Stage 2 retains its terrain.'
+          assert 'VehicleNumberPlateRear' in stage1_bootstrap and 'VehicleWheelArchLip_' in stage1_bootstrap and 'VehicleSideRockerTrim_' in stage1_bootstrap, 'Parked vehicles need complete rear and side-body detail.'
+          assert 'BuildAndroidVillageVehicles();' in stage1_bootstrap and 'CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 3);' in stage1_bootstrap, 'Stage 2 village vehicles must use the shared detailed car builder.'
           road_grid = stage1_bootstrap[stage1_bootstrap.index('private void BuildAndroidRoadGrid()'):stage1_bootstrap.index('private void BuildAndroidCrosswalks(')]
           assert 'List<float> roadCenters' in road_grid and 'new Vector2(roadWidth, roadWidth)' in road_grid, 'Stage 1 asphalt must use non-overlapping road runs and one tile per junction.'
           quad_batch_start = stage1_bootstrap.index('private GameObject CreateAndroidQuadBatch(')
