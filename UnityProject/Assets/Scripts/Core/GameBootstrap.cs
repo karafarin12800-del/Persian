@@ -1168,6 +1168,258 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        /// <summary>
+        /// Builds the main Stage 1 Persian villa as a true walk-in shell. The imported
+        /// Kenney placeholder at this block is intentionally replaced: its single
+        /// closed mesh and whole-house collider made it impossible to enter.
+        /// </summary>
+        public void CreateStageOneEnterableHouse(Vector3 position, int variant)
+        {
+            if (stageTwoRequested || worldRoot == null)
+                return;
+
+            position.y = CalculateAndroidTerrainHeight(position.x, position.z);
+
+            const float width = 12.8f;
+            const float depth = 11.6f;
+            const float wallHeight = 6.8f;
+            const float wallThickness = 0.42f;
+            const float doorWidth = 2.85f;
+            const float doorHeight = 3.0f;
+            float frontZ = -depth * 0.5f + wallThickness * 0.5f;
+            float backZ = depth * 0.5f - wallThickness * 0.5f;
+            float sideWidth = (width - doorWidth) * 0.5f;
+
+            Transform previousBuildingRoot = androidCurrentBuildingRoot;
+            androidCurrentBuildingRoot = new GameObject("Building_House_Enterable_PersianVilla").transform;
+            androidCurrentBuildingRoot.SetParent(worldRoot, true);
+
+            Material facade = MakeStageOneMobilePbrMaterial("EnterableVilla_WarmTerracottaPlaster",
+                new Color(0.78f, 0.43f, 0.27f), 0.04f, 0.24f);
+            Material upperFacade = MakeStageOneMobilePbrMaterial("EnterableVilla_SandstoneUpper",
+                new Color(0.86f, 0.69f, 0.48f), 0.03f, 0.22f);
+            Material tile = MakeStageOneMobilePbrMaterial("EnterableVilla_TurquoiseTile",
+                new Color(0.08f, 0.48f, 0.49f), 0.18f, 0.46f);
+            Material tileLight = MakeStageOneMobilePbrMaterial("EnterableVilla_GlazedTileHighlight",
+                new Color(0.23f, 0.70f, 0.66f), 0.12f, 0.52f);
+            Material roof = MakeStageOneMobilePbrMaterial("EnterableVilla_RedClayRoof",
+                new Color(0.43f, 0.12f, 0.10f), 0.05f, 0.30f);
+            Material roofTrim = MakeStageOneMobilePbrMaterial("EnterableVilla_RoofRidge",
+                new Color(0.22f, 0.16f, 0.15f), 0.34f, 0.56f);
+            Material stone = MakeStageOneMobilePbrMaterial("EnterableVilla_BaseStone",
+                new Color(0.31f, 0.30f, 0.27f), 0.08f, 0.26f);
+            Material glass = MakeStageOneMobilePbrMaterial("EnterableVilla_TealGlass",
+                new Color(0.035f, 0.17f, 0.22f), 0.22f, 0.84f);
+            Material wood = MakeStageOneMobilePbrMaterial("EnterableVilla_DarkWalnut",
+                new Color(0.20f, 0.095f, 0.045f), 0.04f, 0.24f);
+            Material metal = MakeStageOneMobilePbrMaterial("EnterableVilla_BrushedBronze",
+                new Color(0.62f, 0.39f, 0.16f), 0.88f, 0.78f);
+            Material interior = MakeStageOneMobilePbrMaterial("EnterableVilla_InteriorPlaster",
+                new Color(0.69f, 0.58f, 0.43f), 0.01f, 0.18f);
+            Material floor = MakeStageOneMobilePbrMaterial("EnterableVilla_InteriorStoneFloor",
+                new Color(0.49f, 0.42f, 0.32f), 0.04f, 0.22f);
+            Material rug = MakeStageOneMobilePbrMaterial("EnterableVilla_Rug",
+                new Color(0.44f, 0.075f, 0.065f), 0.01f, 0.16f);
+            Material sofa = MakeStageOneMobilePbrMaterial("EnterableVilla_Sofa",
+                new Color(0.045f, 0.24f, 0.22f), 0.02f, 0.2f);
+            Material woodFurniture = MakeStageOneMobilePbrMaterial("EnterableVilla_FurnitureWood",
+                new Color(0.33f, 0.17f, 0.085f), 0.04f, 0.25f);
+
+            // Foundation and walkable interior floor.
+            QueueAndroidBox("EnterableVilla_StoneFoundation",
+                position + Vector3.up * 0.13f,
+                new Vector3(width + 0.55f, 0.26f, depth + 0.55f), stone);
+            QueueAndroidBox("EnterableVilla_InteriorFloor",
+                position + Vector3.up * 0.29f,
+                new Vector3(width - wallThickness * 2f, 0.10f, depth - wallThickness * 2f), floor);
+
+            // Four exterior walls are built as separate visual sections. The front
+            // wall leaves a 2.85m x 3m opening, and the matching colliders leave the
+            // exact same opening clear for the mobile player controller.
+            QueueAndroidBox("EnterableVilla_LeftWall",
+                position + new Vector3(-width * 0.5f + wallThickness * 0.5f, wallHeight * 0.5f, 0f),
+                new Vector3(wallThickness, wallHeight, depth), facade);
+            QueueAndroidBox("EnterableVilla_RightWall",
+                position + new Vector3(width * 0.5f - wallThickness * 0.5f, wallHeight * 0.5f, 0f),
+                new Vector3(wallThickness, wallHeight, depth), facade);
+            QueueAndroidBox("EnterableVilla_BackWall",
+                position + new Vector3(0f, wallHeight * 0.5f, backZ),
+                new Vector3(width, wallHeight, wallThickness), upperFacade);
+            QueueAndroidBox("EnterableVilla_FrontLeftWall",
+                position + new Vector3(-doorWidth * 0.5f - sideWidth * 0.5f, wallHeight * 0.5f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness), facade);
+            QueueAndroidBox("EnterableVilla_FrontRightWall",
+                position + new Vector3(doorWidth * 0.5f + sideWidth * 0.5f, wallHeight * 0.5f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness), facade);
+            float headerHeight = wallHeight - doorHeight;
+            QueueAndroidBox("EnterableVilla_DoorHeader",
+                position + new Vector3(0f, doorHeight + headerHeight * 0.5f, frontZ),
+                new Vector3(doorWidth, headerHeight, wallThickness), upperFacade);
+
+            CreateAndroidCollider("EnterableVilla_LeftWallCollider",
+                position + new Vector3(-width * 0.5f + wallThickness * 0.5f, 0f, 0f),
+                new Vector3(wallThickness, wallHeight, depth));
+            CreateAndroidCollider("EnterableVilla_RightWallCollider",
+                position + new Vector3(width * 0.5f - wallThickness * 0.5f, 0f, 0f),
+                new Vector3(wallThickness, wallHeight, depth));
+            CreateAndroidCollider("EnterableVilla_BackWallCollider",
+                position + new Vector3(0f, 0f, backZ),
+                new Vector3(width, wallHeight, wallThickness));
+            CreateAndroidCollider("EnterableVilla_FrontLeftCollider",
+                position + new Vector3(-doorWidth * 0.5f - sideWidth * 0.5f, 0f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness));
+            CreateAndroidCollider("EnterableVilla_FrontRightCollider",
+                position + new Vector3(doorWidth * 0.5f + sideWidth * 0.5f, 0f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness));
+            CreateAndroidCollider("EnterableVilla_DoorHeaderCollider",
+                position + new Vector3(0f, doorHeight, frontZ),
+                new Vector3(doorWidth, headerHeight, wallThickness));
+
+            // A visible open door is hinged to the left jamb; it does not block the
+            // entrance. Bronze handle, raised stone step and tiled portal frame it.
+            QueueAndroidBox("EnterableVilla_DoorFrame_Left",
+                position + new Vector3(-doorWidth * 0.5f - 0.13f, doorHeight * 0.5f, frontZ - 0.12f),
+                new Vector3(0.22f, doorHeight + 0.18f, 0.20f), tile);
+            QueueAndroidBox("EnterableVilla_DoorFrame_Right",
+                position + new Vector3(doorWidth * 0.5f + 0.13f, doorHeight * 0.5f, frontZ - 0.12f),
+                new Vector3(0.22f, doorHeight + 0.18f, 0.20f), tile);
+            QueueAndroidBox("EnterableVilla_DoorHeaderTrim",
+                position + new Vector3(0f, doorHeight + 0.13f, frontZ - 0.12f),
+                new Vector3(doorWidth + 0.48f, 0.24f, 0.20f), tileLight);
+            QueueAndroidBox("EnterableVilla_Threshold",
+                position + new Vector3(0f, 0.18f, frontZ - 0.32f),
+                new Vector3(doorWidth + 0.30f, 0.22f, 0.75f), stone);
+
+            GameObject openDoor = CreateAndroidBox("EnterableVilla_OpenDoorLeaf",
+                position + new Vector3(-doorWidth * 0.5f + 0.28f, doorHeight * 0.5f, frontZ + 0.48f),
+                new Vector3(doorWidth * 0.66f, doorHeight, 0.13f), wood, false);
+            if (openDoor != null)
+                openDoor.transform.rotation = Quaternion.Euler(0f, 82f, 0f);
+            QueueAndroidBox("EnterableVilla_DoorHandle",
+                position + new Vector3(-doorWidth * 0.5f + 0.30f, 1.45f, frontZ + 0.38f),
+                new Vector3(0.11f, 0.11f, 0.08f), metal);
+
+            // Front windows with turquoise surrounds and bronze mullions.
+            float[] windowX = { -4.25f, 4.25f };
+            float[] windowY = { 1.65f, 4.75f };
+            for (int row = 0; row < windowY.Length; row++)
+            {
+                for (int col = 0; col < windowX.Length; col++)
+                {
+                    Vector3 center = position + new Vector3(windowX[col], windowY[row], -depth * 0.5f - 0.06f);
+                    QueueAndroidBox("EnterableVilla_FrontWindowGlass",
+                        center, new Vector3(1.75f, 1.15f, 0.10f), glass);
+                    QueueAndroidBox("EnterableVilla_FrontWindowLeftFrame",
+                        center + Vector3.left * 0.94f, new Vector3(0.12f, 1.36f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowRightFrame",
+                        center + Vector3.right * 0.94f, new Vector3(0.12f, 1.36f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowTopFrame",
+                        center + Vector3.up * 0.68f, new Vector3(2.0f, 0.12f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowBottomFrame",
+                        center + Vector3.down * 0.68f, new Vector3(2.0f, 0.12f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowMullion",
+                        center, new Vector3(0.065f, 1.14f, 0.19f), metal);
+                }
+            }
+
+            // Persian glazed-tile bands, pilasters, cornices and parapet details.
+            QueueAndroidBox("EnterableVilla_LowerTileBand",
+                position + new Vector3(0f, 0.47f, -depth * 0.5f - 0.10f),
+                new Vector3(width + 0.1f, 0.20f, 0.18f), tile);
+            QueueAndroidBox("EnterableVilla_UpperTileBand",
+                position + new Vector3(0f, 3.75f, -depth * 0.5f - 0.10f),
+                new Vector3(width + 0.1f, 0.16f, 0.18f), tile);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox("EnterableVilla_TilePilaster_" + side,
+                    position + new Vector3(side * (width * 0.5f - 0.45f), wallHeight * 0.5f, -depth * 0.5f - 0.09f),
+                    new Vector3(0.24f, wallHeight - 0.22f, 0.18f), tile);
+                QueueAndroidBox("EnterableVilla_BalconyRail_" + side,
+                    position + new Vector3(side * 2.55f, 4.02f, -depth * 0.5f - 0.48f),
+                    new Vector3(0.10f, 0.85f, 0.10f), metal);
+            }
+            QueueAndroidBox("EnterableVilla_BalconySlab",
+                position + new Vector3(0f, 3.72f, -depth * 0.5f - 0.52f),
+                new Vector3(5.5f, 0.16f, 0.95f), stone);
+            QueueAndroidBox("EnterableVilla_BalconyRailTop",
+                position + new Vector3(0f, 4.45f, -depth * 0.5f - 0.48f),
+                new Vector3(5.2f, 0.10f, 0.10f), metal);
+            for (int x = -2; x <= 2; x++)
+                QueueAndroidBox("EnterableVilla_BalconySpindle_" + x,
+                    position + new Vector3(x * 1.0f, 4.15f, -depth * 0.5f - 0.48f),
+                    new Vector3(0.055f, 0.55f, 0.055f), metal);
+
+            // Visible interior dressing makes the doorway a real destination, not
+            // an empty hollow box: rug, couch, table, media console and back counter.
+            QueueAndroidBox("EnterableVilla_InteriorBackWallAccent",
+                position + new Vector3(0f, 2.7f, backZ - 0.25f),
+                new Vector3(5.5f, 4.9f, 0.10f), interior);
+            QueueAndroidBox("EnterableVilla_InteriorRug",
+                position + new Vector3(0f, 0.37f, 1.0f),
+                new Vector3(4.4f, 0.035f, 3.0f), rug);
+            QueueAndroidBox("EnterableVilla_SofaBase",
+                position + new Vector3(0f, 0.88f, 3.55f),
+                new Vector3(3.35f, 0.60f, 0.84f), sofa);
+            QueueAndroidBox("EnterableVilla_SofaBack",
+                position + new Vector3(0f, 1.48f, 3.90f),
+                new Vector3(3.35f, 0.82f, 0.20f), sofa);
+            for (int side = -1; side <= 1; side += 2)
+                QueueAndroidBox("EnterableVilla_SofaArm_" + side,
+                    position + new Vector3(side * 1.58f, 1.22f, 3.54f),
+                    new Vector3(0.22f, 0.60f, 0.82f), sofa);
+            QueueAndroidBox("EnterableVilla_CoffeeTableTop",
+                position + new Vector3(0f, 0.90f, 0.55f),
+                new Vector3(1.75f, 0.14f, 0.88f), woodFurniture);
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    QueueAndroidBox("EnterableVilla_CoffeeTableLeg",
+                        position + new Vector3(x * 0.72f, 0.60f, 0.55f + z * 0.34f),
+                        new Vector3(0.10f, 0.52f, 0.10f), metal);
+            QueueAndroidBox("EnterableVilla_BackCounter",
+                position + new Vector3(-3.8f, 0.95f, 3.4f),
+                new Vector3(2.0f, 1.15f, 0.72f), woodFurniture);
+            QueueAndroidBox("EnterableVilla_CounterTop",
+                position + new Vector3(-3.8f, 1.55f, 3.4f),
+                new Vector3(2.12f, 0.10f, 0.78f), stone);
+            QueueAndroidBox("EnterableVilla_MediaConsole",
+                position + new Vector3(3.8f, 0.75f, 3.95f),
+                new Vector3(1.8f, 0.78f, 0.58f), woodFurniture);
+            QueueAndroidBox("EnterableVilla_InteriorCeilingLamp",
+                position + new Vector3(0f, 5.65f, 0.5f),
+                new Vector3(0.60f, 0.14f, 0.60f), metal);
+
+            // Gabled roof with warm clay panels and dark ridge cap.
+            float roofSpan = width + 0.75f;
+            float halfSpan = roofSpan * 0.5f;
+            float roofRise = 1.35f;
+            float slopedLength = Mathf.Sqrt(halfSpan * halfSpan + roofRise * roofRise);
+            float roofAngle = Mathf.Atan2(roofRise, halfSpan) * Mathf.Rad2Deg;
+            GameObject roofLeft = CreateAndroidBox("EnterableVilla_PitchedRoof_Left",
+                position + new Vector3(-roofSpan * 0.25f, wallHeight + roofRise * 0.5f, 0f),
+                new Vector3(slopedLength, 0.24f, depth + 0.75f), roof, false);
+            GameObject roofRight = CreateAndroidBox("EnterableVilla_PitchedRoof_Right",
+                position + new Vector3(roofSpan * 0.25f, wallHeight + roofRise * 0.5f, 0f),
+                new Vector3(slopedLength, 0.24f, depth + 0.75f), roof, false);
+            if (roofLeft != null) roofLeft.transform.rotation = Quaternion.Euler(0f, 0f, roofAngle);
+            if (roofRight != null) roofRight.transform.rotation = Quaternion.Euler(0f, 0f, -roofAngle);
+            QueueAndroidBox("EnterableVilla_RoofRidge",
+                position + Vector3.up * (wallHeight + roofRise),
+                new Vector3(0.42f, 0.28f, depth + 0.85f), roofTrim);
+
+            // Roof collider is deliberately high above the player; a camera ray hit
+            // on it resolves the named house root and fades the roof together with the
+            // walls, revealing the furnished interior when the player enters.
+            CreateAndroidCollider("EnterableVilla_RoofOcclusionCollider",
+                position + Vector3.up * (wallHeight + 0.55f),
+                new Vector3(width + 0.7f, 0.25f, depth + 0.7f));
+
+            FlushAndroidBoxBatches();
+            androidCurrentBuildingRoot = previousBuildingRoot;
+            StartupCheckpoint.Set("StageOneEnterablePersianVillaReady");
+            Debug.Log("PERSIA_STAGE1: enterable Persian villa built at " + position +
+                " size=" + width + "x" + depth + " door=" + doorWidth + "m");
+        }
+
         private void BuildAndroidCityPresentation()
         {
             if (stageTwoRequested)
