@@ -146,7 +146,7 @@ jobs:
           stage_one_enemy_visual = Path('UnityProject/Assets/Scripts/Enemy/StageOneEnemyModelVisual.cs').read_text(encoding='utf-8')
           assert 'ApplyAlienFactionPalette(sceneRoot);' in stage_one_enemy_visual and 'baseColor.r * tint.r' in stage_one_enemy_visual and 'block.SetFloat("_Metallic", metallic);' in stage_one_enemy_visual and 'block.SetFloat("_Glossiness", smoothness);' in stage_one_enemy_visual, 'Robotic aliens must preserve their textures and receive explicit metallic/smoothness response.'
           tree_assets = Path('UnityProject/Assets/Scripts/World/StageOneImportedWorldAssets.cs').read_text(encoding='utf-8')
-          assert 'ApplyTreePalette(sceneRoot, treeAsset, index);' in tree_assets and 'Tree_Leaves' in tree_assets and 'Bark' in tree_assets and 'StageOneTreePaletteReady_' in tree_assets, 'Every imported Stage 1 tree must receive separate leaf and bark colours.'
+          assert 'ApplyTreePalette(sceneRoot, treeAsset, index);' in tree_assets and 'IndexOf("Leaf"' in tree_assets and 'IndexOf("Bark"' in tree_assets and 'StageOneTreePaletteReady_' in tree_assets, 'Every imported Stage 1 tree must receive separate leaf and bark colours.'
           assert 'sprite.enabled = false;' in visual, 'Mobile 3D character must not be hidden behind its overlaid sprite.'
           quality = Path('UnityProject/Assets/Scripts/Core/GraphicsQualityProfile.cs').read_text(encoding='utf-8')
           assert 'QualitySettings.shadowDistance = high ? 70f' in quality and 'QualitySettings.shadowResolution = high ? ShadowResolution.VeryHigh' in quality, 'HIGH tier must retain 70m VeryHigh real-time shadows.'
