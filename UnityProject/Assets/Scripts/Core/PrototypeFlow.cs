@@ -2251,17 +2251,17 @@ namespace PersiaWar.Unity2D5D
                 Fill(new Rect(card.x, card.y, card.width, 3f * scale),
                     equipped ? new Color(0.22f, 0.91f, 0.92f, 1f)
                         : new Color(0.36f, 0.52f, 0.63f, 0.70f));
-                Rect preview = new Rect(card.x + card.width * 0.18f, card.y + 8f * scale,
-                    card.width * 0.64f, card.height * 0.40f);
+                Rect preview = new Rect(card.x + card.width * 0.18f, card.y + 5f * scale,
+                    card.width * 0.64f, card.height * 0.31f);
                 ModelPreview.Draw(preview, ArmoryModels[i]);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.39f,
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.38f,
                     card.width - 10f * scale, 18f * scale), ArmoryNames[i], menuSmallStyle);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.52f,
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.51f,
                     card.width - 10f * scale, 16f * scale), ArmoryRoles[i], menuSmallStyle);
                 string status = equipped ? "EQUIPPED"
                     : owned ? "OWNED"
                     : (ArmoryPrices[i] + " COINS");
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.64f,
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.62f,
                     card.width - 10f * scale, 18f * scale), status, menuBodyStyle);
                 string action = equipped ? "EQUIPPED" : (owned ? "EQUIP" : "UNLOCK");
                 if (DrawFantasyButton(GetWeaponArmoryActionRect(i), action, equipped))
