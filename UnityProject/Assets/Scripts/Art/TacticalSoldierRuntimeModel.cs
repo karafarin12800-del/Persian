@@ -222,15 +222,22 @@ namespace PersiaWar.Unity2D5D
 
             // Rebind glTFast PBR materials to the project's included mobile shader.
             // This prevents stripped/unsupported glTF shaders from rendering magenta.
-            Shader mobileShader = Shader.Find("PersiaWar/MobileLit");
-            if (mobileShader == null) mobileShader = Shader.Find("Standard");
-            if (mobileShader == null) mobileShader = Shader.Find("Legacy Shaders/Diffuse");
+            // Force-include the project-owned shader in Android builds; Shader.Find
+            // alone can return null after player-build shader stripping.
+            Shader mobileShader = Resources.Load<Shader>("PersiaWarMobileLit");
+            if (mobileShader == null || !mobileShader.isSupported)
+                mobileShader = Shader.Find("PersiaWar/MobileLit");
+            if (mobileShader == null || !mobileShader.isSupported)
+                mobileShader = Shader.Find("Standard");
+            if (mobileShader == null || !mobileShader.isSupported)
+                mobileShader = Shader.Find("Legacy Shaders/Diffuse");
             if (mobileShader == null)
             {
                 Debug.LogWarning("PersiaWar: no compatible mobile character shader was found.");
                 return;
             }
 
+            int globalMaterialIndex = 0;
             for (int r = 0; r < renderers.Length; r++)
             {
                 Renderer renderer = renderers[r];
@@ -266,7 +273,8 @@ namespace PersiaWar.Unity2D5D
                             tint = source.GetColor("_BaseColor");
                         else if (source.HasProperty("_Color"))
                             tint = source.GetColor("_Color");
-                        tint = ApplyPersianSoldierPalette(source.name, tint, m);
+                        int paletteIndex = globalMaterialIndex++;
+                        tint = ApplyPersianSoldierPalette(source.name, tint, paletteIndex);
                         if (target.HasProperty("_Color"))
                             target.SetColor("_Color", tint);
 
@@ -322,27 +330,27 @@ namespace PersiaWar.Unity2D5D
             string name = materialName ?? string.Empty;
             Color palette;
             if (name.IndexOf("Clothes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 0)
-                palette = new Color(0.20f, 0.34f, 0.22f, imported.a);          // field uniform
+                palette = new Color(0.28f, 0.43f, 0.25f, imported.a);          // visible field uniform
             else if (name.IndexOf("Iron", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 1)
-                palette = new Color(0.30f, 0.38f, 0.43f, imported.a);         // dark steel
+                palette = new Color(0.36f, 0.45f, 0.51f, imported.a);          // blue-grey steel
             else if (name.IndexOf("Fabric", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 2)
-                palette = new Color(0.55f, 0.39f, 0.20f, imported.a);         // canvas / leather
+                palette = new Color(0.64f, 0.46f, 0.26f, imported.a);          // canvas / leather
             else if (name.IndexOf("Metal", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 3)
-                palette = new Color(0.62f, 0.67f, 0.70f, imported.a);         // silver fittings
+                palette = new Color(0.74f, 0.79f, 0.83f, imported.a);          // bright brushed alloy
             else if (name.IndexOf("Elements", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 4)
-                palette = new Color(0.10f, 0.13f, 0.14f, imported.a);         // graphite
+                palette = new Color(0.13f, 0.17f, 0.18f, imported.a);          // graphite
             else if (name.IndexOf("Armor", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 5)
-                palette = new Color(0.34f, 0.48f, 0.25f, imported.a);         // olive armor
+                palette = new Color(0.43f, 0.59f, 0.29f, imported.a);          // olive armor
             else if (name.IndexOf("Flesh", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 6)
-                palette = new Color(0.66f, 0.45f, 0.31f, imported.a);         // skin
+                palette = new Color(0.73f, 0.52f, 0.36f, imported.a);          // skin
             else if (name.IndexOf("Shoes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 7)
-                palette = new Color(0.12f, 0.13f, 0.14f, imported.a);
+                palette = new Color(0.19f, 0.20f, 0.22f, imported.a);
             else if (name.IndexOf("Boots", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 8)
-                palette = new Color(0.075f, 0.085f, 0.09f, imported.a);
+                palette = new Color(0.10f, 0.12f, 0.13f, imported.a);
             else if (name.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 9)
-                palette = new Color(0.08f, 0.34f, 0.42f, imported.a);
+                palette = new Color(0.12f, 0.43f, 0.54f, imported.a);
             else if (name.IndexOf("Skin", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 10)
-                palette = new Color(0.70f, 0.50f, 0.36f, imported.a);
+                palette = new Color(0.77f, 0.58f, 0.42f, imported.a);
             else
                 palette = imported;
 
