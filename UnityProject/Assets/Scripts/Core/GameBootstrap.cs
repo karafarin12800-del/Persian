@@ -2246,6 +2246,46 @@ namespace PersiaWar.Unity2D5D
             QueueAndroidVehicleBox("VehicleNumberPlateFront",
                 position + Vector3.up * 0.39f + forward * (length * 0.515f),
                 0.035f, width * 0.22f, 0.09f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleNumberPlateRear",
+                position + Vector3.up * 0.39f - forward * (length * 0.515f),
+                0.035f, width * 0.22f, 0.09f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleRearReflectorBar",
+                position + Vector3.up * 0.54f - forward * (length * 0.505f),
+                0.045f, width * 0.44f, 0.07f, longAxisZ, tailLamp);
+
+            // Continuous rocker trim and raised wheel-arch lips add a clearer
+            // silhouette from the elevated third-person camera.
+            for (int sideSign = -1; sideSign <= 1; sideSign += 2)
+            {
+                QueueAndroidVehicleBox("VehicleSideRockerTrim_" + sideSign,
+                    position + Vector3.up * 0.43f + side * (sideSign * width * 0.505f),
+                    length * 0.48f, 0.10f, 0.10f, longAxisZ, trim);
+                for (int wheelEnd = -1; wheelEnd <= 1; wheelEnd += 2)
+                {
+                    Vector3 wheelArch = position + Vector3.up * 0.72f +
+                        side * (sideSign * width * 0.505f) +
+                        forward * (wheelEnd * length * 0.31f);
+                    QueueAndroidVehicleBox("VehicleWheelArchLip_" + sideSign + "_" + wheelEnd,
+                        wheelArch, 0.98f, 0.11f, 0.09f, longAxisZ, trim);
+                }
+            }
+
+            // Compact roof details make civilian cars read differently from one another.
+            if (vehicleStyle == 0)
+            {
+                QueueAndroidVehicleBox("VehicleRoofCrossbar_Front",
+                    position + Vector3.up * (cabinY + cabinHeight * 0.5f + 0.08f) + cabinOffset + forward * (cabinLength * 0.22f),
+                    0.10f, width * 0.56f, 0.045f, longAxisZ, rim);
+                QueueAndroidVehicleBox("VehicleRoofCrossbar_Rear",
+                    position + Vector3.up * (cabinY + cabinHeight * 0.5f + 0.08f) + cabinOffset - forward * (cabinLength * 0.22f),
+                    0.10f, width * 0.56f, 0.045f, longAxisZ, rim);
+            }
+            else if (vehicleStyle == 2)
+            {
+                QueueAndroidVehicleBox("VehicleVanRearDoorHandle",
+                    position + Vector3.up * 0.98f - forward * (length * 0.505f),
+                    0.10f, width * 0.20f, 0.12f, longAxisZ, rim);
+            }
 
             // A single collider keeps the parked car an obstacle; all detail meshes
             // are batched by material and add no per-part physics components.
