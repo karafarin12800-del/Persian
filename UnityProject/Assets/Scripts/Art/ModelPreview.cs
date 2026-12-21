@@ -39,6 +39,8 @@ namespace PersiaWar.Unity2D5D
             public float lastRequest;
             public float lastRender;
             public float angle;
+            public bool boundsReady;
+            public TacticalSoldierRuntimeModel importedModel;
         }
 
         private static ModelPreview instance;
@@ -161,13 +163,6 @@ namespace PersiaWar.Unity2D5D
             }
             if (rig == null) return null;
 
-            CharacterStyle style = index == 0 ? CharacterStyle.HeroArdeshir
-                : index == 1 ? CharacterStyle.HeroAnahita
-                : index == 2 ? CharacterStyle.Soldier
-                : index == 3 ? CharacterStyle.RoyalScout
-                : index == 4 ? CharacterStyle.SilkWarrior
-                : CharacterStyle.DesertKnight;
-
             HeroEntry entry = new HeroEntry();
             entry.index = index;
             entry.texture = new RenderTexture(size, size, 16, RenderTextureFormat.ARGB32);
@@ -177,26 +172,31 @@ namespace PersiaWar.Unity2D5D
             entry.pivot.transform.SetParent(rig, false);
             entry.pivot.transform.localPosition = new Vector3(100f + heroEntries.Count * 5f, 0f, 30f);
 
-            CharacterRig character = CharacterModelFactory.Create(style, entry.pivot.transform, Vector3.zero, 1f, false, true);
-            if (character == null)
+            if (index == 0)
             {
-                ReleaseHero(entry);
-                return null;
+                // Use the exact imported tactical soldier that is spawned in gameplay.
+                entry.importedModel = entry.pivot.AddComponent<TacticalSoldierRuntimeModel>();
+                entry.importedModel.BeginLoad(entry.pivot.transform);
             }
-            character.weaponEquipped = true;
-            character.twoHandedWeapon = true;
-            character.aiming = true;
-            Renderer[] renderers = entry.pivot.GetComponentsInChildren<Renderer>(true);
-            Bounds bounds = new Bounds(entry.pivot.transform.position + Vector3.up * 0.9f, new Vector3(0.7f, 1.8f, 0.6f));
-            bool hasBounds = false;
-            for (int i = 0; i < renderers.Length; i++)
+            else
             {
-                if (renderers[i] == null) continue;
-                if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
-                else bounds.Encapsulate(renderers[i].bounds);
+                CharacterStyle style = index == 1 ? CharacterStyle.HeroAnahita
+                    : index == 2 ? CharacterStyle.Soldier
+                    : index == 3 ? CharacterStyle.RoyalScout
+                    : index == 4 ? CharacterStyle.SilkWarrior
+                    : CharacterStyle.DesertKnight;
+                CharacterRig character = CharacterModelFactory.Create(
+                    style, entry.pivot.transform, Vector3.zero, 1f, false, true);
+                if (character == null)
+                {
+                    ReleaseHero(entry);
+                    return null;
+                }
+                character.weaponEquipped = true;
+                character.twoHandedWeapon = true;
+                character.aiming = true;
+                SetHeroBounds(entry);
             }
-            entry.localCenter = hasBounds ? bounds.center - entry.pivot.transform.position : Vector3.up * 0.9f;
-            entry.radius = hasBounds ? Mathf.Max(0.9f, bounds.extents.magnitude) : 1.0f;
             SetLayerRecursive(entry.pivot, PreviewLayer);
             entry.lastRequest = Time.unscaledTime;
             heroEntries.Add(entry);
@@ -248,12 +248,36 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        private static void SetHeroBounds(HeroEntry entry)
+        {
+            if (entry == null || entry.pivot == null) return;
+            Renderer[] renderers = entry.pivot.GetComponentsInChildren<Renderer>(true);
+            Bounds bounds = new Bounds(entry.pivot.transform.position + Vector3.up * 0.9f, new Vector3(0.7f, 1.8f, 0.6f));
+            bool hasBounds = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null) continue;
+                if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
+                else bounds.Encapsulate(renderers[i].bounds);
+            }
+            entry.localCenter = hasBounds ? bounds.center - entry.pivot.transform.position : Vector3.up * 0.9f;
+            entry.radius = hasBounds ? Mathf.Max(0.9f, bounds.extents.magnitude) : 1.0f;
+            entry.boundsReady = true;
+        }
+
         private void RenderHeroEntry(HeroEntry entry)
         {
+            if (entry.importedModel != null && !entry.importedModel.IsReady)
+                return;
+            if (!entry.boundsReady)
+            {
+                SetHeroBounds(entry);
+                SetLayerRecursive(entry.pivot, PreviewLayer);
+            }
             Transform pivot = entry.pivot.transform;
             pivot.localRotation = Quaternion.Euler(0f, entry.angle, 0f);
             Vector3 target = pivot.position + entry.localCenter;
-            Vector3 direction = new Vector3(0.75f, 0.42f, -0.85f).normalized;
+            Vector3 direction = new Vector3(0.75f, 0.42f, 0.85f).normalized;
             Transform cameraTransform = previewCamera.transform;
             cameraTransform.position = target + direction * 5.2f;
             cameraTransform.LookAt(target);
