@@ -22,6 +22,7 @@ namespace PersiaWar.Unity2D5D
 
         private bool moving;
         private float moveIntensity = 1f;
+        private bool combatWalkMode = true;
         private bool aiming;
         private bool playerCharacter;
         private int archetype = 1;
@@ -154,12 +155,15 @@ namespace PersiaWar.Unity2D5D
                 1f - Mathf.Exp(-18f * Time.deltaTime));
         }
 
-        public void SetMoving(bool value, float intensity = 1f)
+        public void SetMoving(bool value, float intensity = 1f, bool combatWalk = true)
         {
             moving = value;
             moveIntensity = Mathf.Clamp01(intensity);
+            combatWalkMode = combatWalk;
+            if (mobileCharacterRig != null)
+                mobileCharacterRig.SetLocomotion(moving ? moveIntensity : 0f, combatWalkMode);
             if (importedTacticalSoldier != null)
-                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity);
+                importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity, combatWalkMode);
         }
 
         public void SetAiming(bool value)
@@ -264,7 +268,7 @@ namespace PersiaWar.Unity2D5D
                 }
                 else if (mobileCharacterRig != null)
                 {
-                    mobileCharacterRig.moveSpeed01 = moving ? 1f : 0f;
+                    mobileCharacterRig.SetLocomotion(moving ? moveIntensity : 0f, combatWalkMode);
                     mobileCharacterRig.aiming = aiming || Time.time < fireUntil;
                 }
                 else
