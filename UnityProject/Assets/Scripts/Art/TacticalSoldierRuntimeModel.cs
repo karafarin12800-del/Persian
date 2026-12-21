@@ -183,7 +183,7 @@ namespace PersiaWar.Unity2D5D
             if (IsReady && Time.time >= oneShotUntil)
             {
                 string desired = moving
-                    ? (aiming ? "aim_run" : "run")
+                    ? (combatWalk ? "aim_walk" : (aiming ? "aim_run" : "run"))
                     : (aiming ? "aim_idle" : "idle");
                 PlayLoop(desired);
             }
