@@ -467,9 +467,9 @@ jobs:
           assert 'target.SetColor("_BaseColor", tint)' in tactical_soldier and 'paletteBlock.SetColor("_BaseColor"' in tactical_soldier and 'target.SetTexture("_BaseMap", texture)' in tactical_soldier, 'Imported soldier palette must support modern base-colour shaders and textures.'
           assert 'fallbackSlot = Mathf.Abs(materialIndex) % 3' in tactical_soldier, 'Generic imported soldier material names must not remain white.'
           assert 'weaponMount.InverseTransformDirection(transform.forward)' in weapon_source and 'Quaternion.LookRotation(localForward.normalized' in weapon_source, 'Rifle barrel must align to the character forward direction in hand space.'
-          assert 'ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);' in world and 'bodyPaints' in world and 'materialName.Contains("rubber")' in world, 'Imported vehicles must receive individual body paint and dark rubber finishes.'
+          assert 'ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);' in bootstrap and 'bodyPaints' in bootstrap and 'materialName.Contains("rubber")' in bootstrap, 'Imported vehicles must receive individual body paint and dark rubber finishes.'
           assert 'DrawMenuBackdrop();' in camera_flow and 'command-centre identity' in camera_flow and 'Screen.height * 0.88f' in camera_flow, 'All lobby menus must share the new dark navy/teal command-centre visual system.'
-          assert 'CreateStageTwoDirtTexture()' in world and 'stageTwoRequested ? 26f : 1f' in world and 'PW_StageTwo_DetailedEarth' in world, 'Stage 2 ground must use a tiled detailed earth texture instead of flat brown.'
+          assert 'CreateStageTwoDirtTexture()' in bootstrap and 'stageTwoRequested ? 26f : 1f' in bootstrap and 'PW_StageTwo_DetailedEarth' in bootstrap, 'Stage 2 ground must use a tiled detailed earth texture instead of flat brown.'
           print('Combat/city regression checks: PASS (one/two storeys, warehouses, pitched roofs, screen-space enemy HP, no yellow aim line, weapon-specific range/speed, dynamic yellow range ring and weapon switching).')
           PY
 
