@@ -332,6 +332,8 @@ namespace PersiaWar.Unity2D5D
                             texture = source.GetTexture("_MainTex");
                         if (texture != null && target.HasProperty("_MainTex"))
                             target.SetTexture("_MainTex", texture);
+                        if (texture != null && target.HasProperty("_BaseMap"))
+                            target.SetTexture("_BaseMap", texture);
 
                         // glTFast exposes glTF PBR baseColorFactor as _BaseColor
                         // on its imported material. Reading only _Color left every
@@ -351,6 +353,10 @@ namespace PersiaWar.Unity2D5D
                         tint = ApplyPersianSoldierPalette(source.name, tint, paletteIndex);
                         if (target.HasProperty("_Color"))
                             target.SetColor("_Color", tint);
+                        if (target.HasProperty("_BaseColor"))
+                            target.SetColor("_BaseColor", tint);
+                        if (target.HasProperty("_BaseColorFactor"))
+                            target.SetColor("_BaseColorFactor", tint);
 
                         float metallic = source.HasProperty("_Metallic")
                             ? Mathf.Clamp01(source.GetFloat("_Metallic")) : 0f;
@@ -386,6 +392,10 @@ namespace PersiaWar.Unity2D5D
                     renderer.GetPropertyBlock(paletteBlock, m);
                     if (mapped.HasProperty("_Color"))
                         paletteBlock.SetColor("_Color", mapped.GetColor("_Color"));
+                    if (mapped.HasProperty("_BaseColor"))
+                        paletteBlock.SetColor("_BaseColor", mapped.GetColor("_BaseColor"));
+                    if (mapped.HasProperty("_BaseColorFactor"))
+                        paletteBlock.SetColor("_BaseColorFactor", mapped.GetColor("_BaseColorFactor"));
                     if (mapped.HasProperty("_Metallic"))
                         paletteBlock.SetFloat("_Metallic", mapped.GetFloat("_Metallic"));
                     if (mapped.HasProperty("_Glossiness"))
