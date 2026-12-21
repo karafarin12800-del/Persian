@@ -268,12 +268,15 @@ namespace PersiaWar.Unity2D5D
                     hasNearbyEnemy = false;
             }
 
-            // With no nearby enemy, keep the weapon lowered. The character can still
-            // move in its chosen direction; it does not hold the firing pose at idle.
+            // Combat-walk keeps the rifle shouldered while moving, giving the
+            // player a deliberate ready-to-fire stance. Fast-run lowers it for travel;
+            // a nearby threat always overrides that travel pose and raises the weapon.
+            bool shouldAim = hasNearbyEnemy ||
+                (combatWalkMode && canMove && input.sqrMagnitude > 0.0001f);
             if (visual != null)
-                visual.SetAiming(hasNearbyEnemy);
+                visual.SetAiming(shouldAim);
             if (weapon != null)
-                weapon.SetAimRaised(hasNearbyEnemy);
+                weapon.SetAimRaised(shouldAim);
 
             if (facingDirection.sqrMagnitude > 0.0001f)
             {
