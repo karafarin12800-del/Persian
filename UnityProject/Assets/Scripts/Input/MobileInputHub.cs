@@ -28,6 +28,7 @@ namespace PersiaWar.Unity2D5D
         private int grenadePointerId = -1;
         private int reloadPointerId = -1;
         private int dashPointerId = -1;
+        private int movementModePointerId = -1;
         private float musicVolume = 0.75f;
         private int volumePointerId = -1;
         private int stageInteractionPointerId = -1;
@@ -349,8 +350,26 @@ namespace PersiaWar.Unity2D5D
                     continue;
                 }
 
+                if (movementModePointerId == touch.fingerId)
+                {
+                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                        movementModePointerId = -1;
+                    continue;
+                }
+
                 if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
                     continue;
+
+                // A dedicated centre-bottom toggle keeps FAST RUN and COMBAT WALK
+                // independent from the movement stick and preserves multi-touch fire.
+                Rect movementModeRect = GetMovementModeRect(scale);
+                if (movementModeRect.Contains(touchStartGui))
+                {
+                    movementModePointerId = touch.fingerId;
+                    player.SetCombatWalkMode(!player.IsCombatWalkMode);
+                    MarkLateTouchRecovery(touch);
+                    continue;
+                }
 
                 // Retain ownership of the dash contact so a missed Began phase
                 // cannot make the dash action trigger repeatedly on every frame.
@@ -368,7 +387,8 @@ namespace PersiaWar.Unity2D5D
                     touch.fingerId == meleePointerId ||
                     touch.fingerId == grenadePointerId ||
                     touch.fingerId == reloadPointerId ||
-                    touch.fingerId == dashPointerId)
+                    touch.fingerId == dashPointerId ||
+                    touch.fingerId == movementModePointerId)
                     continue;
 
                 // Stage 4 airlock/supply interactions are routed by the same
@@ -1153,6 +1173,21 @@ namespace PersiaWar.Unity2D5D
                 Quaternion.Euler(90f, 0f, 0f);
         }
 
+        private static Rect GetMovementModeRect(float scale)
+        {
+            float width = 196f * scale;
+            float height = 48f * scale;
+            return new Rect((Screen.width - width) * 0.5f, Screen.height - height - 24f * scale, width, height);
+        }
+
+        private void FillRect(Rect rect, Color color)
+        {
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
         private void OnGUI()
         {
             if (!Application.isMobilePlatform && !Application.isEditor)
@@ -1175,6 +1210,15 @@ namespace PersiaWar.Unity2D5D
                 out Vector2 meleePos,
                 out Vector2 grenadePos,
                 out Vector2 reloadPos);
+
+            Rect movementModeRect = GetMovementModeRect(scale);
+            Color modeColor = player != null && player.IsCombatWalkMode
+                ? new Color(0.06f, 0.40f, 0.48f, 0.90f)
+                : new Color(0.55f, 0.25f, 0.08f, 0.90f);
+            FillRect(movementModeRect, modeColor);
+            GUI.Label(movementModeRect,
+                player != null && player.IsCombatWalkMode ? "COMBAT WALK  •  TAP: RUN" : "FAST RUN  •  TAP: WALK",
+                buttonTextStyle ?? GUI.skin.button);
 
             // Floating joystick: nothing is fixed on the screen. The control
             // appears at the exact touch origin and remains visible while held.
