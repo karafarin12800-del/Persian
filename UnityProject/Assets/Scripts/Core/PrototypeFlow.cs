@@ -49,11 +49,11 @@ namespace PersiaWar.Unity2D5D
         private CameraFollow25D followCamera;
         private Camera activeCamera;
         private Camera androidRuntimeCamera;
-        private const float AndroidCameraPitch = 49f;
+        private const float AndroidCameraPitch = 46f;
         private const float AndroidCameraYaw = 30f;
-        private const float AndroidCameraDistance = 17.0f;
-        private const float AndroidCameraLookHeight = 1.00f;
-        private const float AndroidCameraLookAhead = 3.8f;
+        private const float AndroidCameraDistance = 14.0f;
+        private const float AndroidCameraLookHeight = 1.12f;
+        private const float AndroidCameraLookAhead = 2.6f;
         private EnemyChase[] minimapEnemies = new EnemyChase[0];
         private PickupItem[] minimapPickups = new PickupItem[0];
         private float nextMinimapRefresh;
