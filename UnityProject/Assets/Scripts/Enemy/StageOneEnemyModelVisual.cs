@@ -70,6 +70,7 @@ namespace PersiaWar.Unity2D5D
 
             legacyAnimation = animation;
             FitToHeight(sceneRoot, GetTargetHeight(AssetKey));
+            ApplyAlienFactionPalette(sceneRoot);
             sceneRoot.name = "PW_Imported_" + AssetKey;
 
             WeaponMount = FindSocket(sceneRoot.transform, "WeaponSocket", "RightHand", "mixamorig:RightHand");
@@ -101,6 +102,62 @@ namespace PersiaWar.Unity2D5D
             StartupCheckpoint.Set("StageOneImportedEnemy_" + AssetKey + "_Ready");
             SetLocomotion(false, false, 1f);
             ModelReady?.Invoke();
+        }
+
+        private void ApplyAlienFactionPalette(GameObject sceneRoot)
+        {
+            if (sceneRoot == null)
+                return;
+
+            // Preserve each imported texture, but give the enemy faction a readable
+            // identity at the Stage 1 camera distance instead of leaving pale white
+            // GLB surfaces indistinguishable from the player's light uniform.
+            Color faction;
+            float blend;
+            switch (AssetKey)
+            {
+                case "EnemyEyeDrone":
+                    faction = new Color(0.10f, 0.68f, 0.82f);
+                    blend = 0.62f;
+                    break;
+                case "EnemyQuadShell":
+                    faction = new Color(0.14f, 0.48f, 0.55f);
+                    blend = 0.60f;
+                    break;
+                case "BossTrilobite":
+                    faction = new Color(0.48f, 0.20f, 0.68f);
+                    blend = 0.58f;
+                    break;
+                default:
+                    faction = new Color(0.28f, 0.68f, 0.40f);
+                    blend = 0.52f;
+                    break;
+            }
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null)
+                    continue;
+
+                Material[] materials = renderer.sharedMaterials;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null || !material.HasProperty("_Color"))
+                        continue;
+
+                    block.Clear();
+                    renderer.GetPropertyBlock(block, m);
+                    Color baseColor = material.GetColor("_Color");
+                    block.SetColor("_Color", Color.Lerp(baseColor, faction, blend));
+                    if (material.HasProperty("_EmissionColor"))
+                        block.SetColor("_EmissionColor", faction * 0.06f);
+                    renderer.SetPropertyBlock(block, m);
+                }
+            }
         }
 
         private static float GetTargetHeight(string assetKey)
