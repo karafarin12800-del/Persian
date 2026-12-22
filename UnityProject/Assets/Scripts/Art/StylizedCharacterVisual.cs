@@ -310,20 +310,6 @@ namespace PersiaWar.Unity2D5D
         }
 
 
-        private static string HeroModelFile(int heroIndex)
-        {
-            string[] files =
-            {
-                "InfantrySoldier.glb",   // KING ARDESHIR
-                "CombatMedic.glb",       // ANAHITA
-                "TankCrewman.glb",       // PARS GUARD
-                "JungleScout.glb",       // ROYAL SCOUT
-                "NavySailor.glb",        // SILK WARRIOR
-                "DesertSoldier.glb"      // DESERT KNIGHT
-            };
-            return files[Mathf.Clamp(heroIndex, 0, files.Length - 1)];
-        }
-
         private static CharacterStyle HeroFallbackStyle(int heroIndex)
         {
             switch (Mathf.Clamp(heroIndex, 0, 5))
@@ -337,30 +323,34 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        private void EnsureImportedTacticalSoldier(int heroIndex)
+        private void EnsureImportedTacticalSoldier()
         {
-            heroIndex = Mathf.Clamp(heroIndex, 0, 5);
-            if (mobileHeroIndex == heroIndex && mobileModelRoot != null &&
+            // Keep the original commander implementation used by the last known-good
+            // Android build. It reads the pre-bundled tactical soldier from Resources,
+            // not the newly added external GLB files whose rigs vary across exporters.
+            if (mobileHeroIndex == 0 && mobileModelRoot != null &&
                 importedTacticalSoldier != null && !importedTacticalSoldier.Failed)
                 return;
+
             if (mobileModelRoot != null)
             {
                 mobileModelRoot.gameObject.SetActive(false);
                 Destroy(mobileModelRoot.gameObject);
             }
+
             mobileCharacterRig = null;
             mobileLeftArmPivot = mobileRightArmPivot = null;
             mobileLeftLegPivot = mobileRightLegPivot = null;
-            mobileModelRoot = new GameObject("MobileImportedOperator_" + heroIndex).transform;
+            mobileModelRoot = new GameObject("MobileImportedTacticalSoldier").transform;
             mobileModelRoot.SetParent(artRoot, false);
             mobileModelRoot.localPosition = Vector3.zero;
             mobileModelRoot.localRotation = Quaternion.identity;
             mobileModelRoot.localScale = Vector3.one;
-            mobileHeroIndex = heroIndex;
+            mobileHeroIndex = 0;
             proceduralHeroFallbackAttempted = false;
             importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFile(heroIndex));
-            StartupCheckpoint.Set("AndroidRiggedOperatorRequested_" + heroIndex);
+            importedTacticalSoldier.BeginLoad(mobileModelRoot);
+            StartupCheckpoint.Set("AndroidTacticalSoldierRequested");
         }
 
         private void ReplaceFailedImportedHeroWithProcedural()

@@ -68,6 +68,33 @@ namespace PersiaWar.Unity2D5D
             if (sceneRoot == null)
                 return;
 
+            Renderer[] visibleRenderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasVisibleRenderer = false;
+            if (visibleRenderers != null)
+            {
+                for (int i = 0; i < visibleRenderers.Length; i++)
+                {
+                    Renderer renderer = visibleRenderers[i];
+                    if (renderer != null && renderer.enabled &&
+                        renderer.gameObject.activeInHierarchy &&
+                        renderer.bounds.size.sqrMagnitude > 0.0001f)
+                    {
+                        hasVisibleRenderer = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasVisibleRenderer)
+            {
+                const string reason = "imported enemy GLB has no active visible renderers; retaining the procedural 3D fallback.";
+                failed = true;
+                Destroy(sceneRoot);
+                Debug.LogWarning("PERSIA_STAGE1_ENEMY: " + AssetKey + " " + reason);
+                ModelFailed?.Invoke(reason);
+                return;
+            }
+
             legacyAnimation = animation;
             FitToHeight(sceneRoot, GetTargetHeight(AssetKey));
             ApplyAlienFactionPalette(sceneRoot);

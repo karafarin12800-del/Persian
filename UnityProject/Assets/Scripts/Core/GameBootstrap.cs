@@ -2095,7 +2095,9 @@ namespace PersiaWar.Unity2D5D
             // but give each parked car a distinct body style and a real metallic finish.
             Vector3[] vehiclePoints =
             {
-                new Vector3(-43f, 0f, -19f), new Vector3(53f, 0f, 29f),
+                // Put two parked cars within the opening camera area around the
+                // default spawn (0,-4); the other six keep the wider city distribution.
+                new Vector3(10f, 0f, 9f), new Vector3(-12f, 0f, -12f),
                 new Vector3(-67f, 0f, 53f),  new Vector3(77f, 0f, -67f),
                 new Vector3(-19f, 0f, 53f),  new Vector3(5f, 0f, -67f),
                 new Vector3(-67f, 0f, 29f),  new Vector3(77f, 0f, -19f)
@@ -2183,6 +2185,22 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        private static bool HasVisibleVehicleRenderers(GameObject sceneRoot)
+        {
+            if (sceneRoot == null) return false;
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0) return false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer != null && renderer.enabled &&
+                    renderer.gameObject.activeInHierarchy &&
+                    renderer.bounds.size.sqrMagnitude > 0.0001f)
+                    return true;
+            }
+            return false;
+        }
+
         private void CreateAndroidVehicle(Vector3 position, Material body, bool longAxisZ, int vehicleStyle)
         {
             // Mint CC0 realistic vehicle GLBs are bundled locally in StreamingAssets.
@@ -2220,13 +2238,23 @@ namespace PersiaWar.Unity2D5D
                 vehicleAnchor.transform,
                 (sceneRoot, animation) =>
                 {
-                    if (sceneRoot != null)
+                    if (sceneRoot == null || !HasVisibleVehicleRenderers(sceneRoot))
                     {
-                        sceneRoot.name = "PW_MintCC0_" + assetKey;
-                        ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);
-                        LiftImportedVehicleAboveGround(sceneRoot, position.y, assetKey);
-                        Debug.Log("PERSIA_VEHICLES: local CC0 GLB ready: " + assetKey);
+                        Debug.LogWarning("PERSIA_VEHICLES: " + assetKey +
+                            " imported without visible mesh renderers; using the procedural vehicle.");
+                        if (vehicleAnchor != null)
+                            Destroy(vehicleAnchor);
+                        CreateAndroidVehicleProceduralVisual(position, body, longAxisZ, vehicleStyle);
+                        FlushAndroidBoxBatches();
+                        StartupCheckpoint.Set("StageOneVehicleProceduralFallback_" + assetKey);
+                        return;
                     }
+
+                    sceneRoot.name = "PW_MintCC0_" + assetKey;
+                    ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);
+                    LiftImportedVehicleAboveGround(sceneRoot, position.y, assetKey);
+                    Debug.Log("PERSIA_VEHICLES: local CC0 GLB ready: " + assetKey);
+                    StartupCheckpoint.Set("StageOneVehicleModelReady_" + assetKey);
                 },
                 reason =>
                 {
@@ -2235,6 +2263,7 @@ namespace PersiaWar.Unity2D5D
                         Destroy(vehicleAnchor);
                     CreateAndroidVehicleProceduralVisual(position, body, longAxisZ, vehicleStyle);
                     FlushAndroidBoxBatches();
+                    StartupCheckpoint.Set("StageOneVehicleProceduralFallback_" + assetKey);
                 });
         }
 

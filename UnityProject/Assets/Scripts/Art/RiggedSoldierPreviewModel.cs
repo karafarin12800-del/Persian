@@ -22,6 +22,7 @@ namespace PersiaWar.Unity2D5D
         private GltfImport importer;
         private Animation legacyAnimation;
         private Coroutine loadRoutine;
+        private GameObject importedSceneRoot;
 
         private static void SetLayerRecursive(GameObject root, int layer)
         {
@@ -89,6 +90,7 @@ namespace PersiaWar.Unity2D5D
                 }
 
                 GameObject sceneRoot = new GameObject("PW_Operator_" + Path.GetFileNameWithoutExtension(fileName));
+                importedSceneRoot = sceneRoot;
                 sceneRoot.transform.SetParent(parent, false);
                 sceneRoot.transform.localPosition = Vector3.zero;
                 sceneRoot.transform.localRotation = Quaternion.identity;
@@ -169,6 +171,11 @@ namespace PersiaWar.Unity2D5D
         {
             Failed = true;
             loadRoutine = null;
+            if (importedSceneRoot != null)
+            {
+                Destroy(importedSceneRoot);
+                importedSceneRoot = null;
+            }
             Debug.LogWarning("PersianWar operator preview: " + reason);
         }
 
