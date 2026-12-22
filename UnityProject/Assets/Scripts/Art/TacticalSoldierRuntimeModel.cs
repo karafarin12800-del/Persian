@@ -234,7 +234,7 @@ namespace PersiaWar.Unity2D5D
             }
             if (!hasBounds || bounds.size.y < 0.01f) return;
             float factor = Mathf.Clamp(targetHeight / bounds.size.y, 0.20f, 8f);
-            modelSceneRoot.transform.localScale *= factor;
+            root.transform.localScale *= factor;
         }
 
         private void Update()
