@@ -2261,8 +2261,18 @@ namespace PersiaWar.Unity2D5D
                 if (renderer == null)
                     continue;
 
-                string nodeName = renderer.transform != null
-                    ? renderer.transform.name.ToLowerInvariant() : string.Empty;
+                // GLTF exporters often put the mesh renderer on a generic child
+                // (for example "Object_14") while semantic names such as "Windows"
+                // live on its parent. Inspect the complete node path, not only the
+                // leaf renderer name, when classifying glass, tyres and trim.
+                string nodeName = string.Empty;
+                Transform node = renderer.transform;
+                while (node != null)
+                {
+                    nodeName += "/" + node.name.ToLowerInvariant();
+                    if (node == sceneRoot.transform) break;
+                    node = node.parent;
+                }
                 bool wheelNode = nodeName.Contains("wheel") || nodeName.Contains("tire") ||
                     nodeName.Contains("tyre") || nodeName.Contains("rubber");
                 bool glassNode = nodeName.Contains("glass") || nodeName.Contains("window") ||
