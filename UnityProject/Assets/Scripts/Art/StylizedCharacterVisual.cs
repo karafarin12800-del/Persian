@@ -141,6 +141,23 @@ namespace PersiaWar.Unity2D5D
                 EnsureDetailedMobilePlayerCharacter(index);
         }
 
+        public void NotifyImportedCharacterReady()
+        {
+            if (sprite != null)
+                sprite.enabled = false;
+            if (shadowSprite != null)
+                shadowSprite.enabled = false;
+
+            // The weapon component is created before the asynchronous soldier GLB
+            // finishes importing. Rebind immediately when the real hand bone exists
+            // instead of leaving the rifle attached to the player root.
+            WeaponController weaponController = GetComponentInParent<WeaponController>();
+            if (weaponController != null)
+                weaponController.RebindCharacterWeaponMount();
+
+            StartupCheckpoint.Set("PlayerImportedModelReady_WeaponMountRebound");
+        }
+
         public void SetFacing(Vector3 worldDirection)
         {
             worldDirection.y = 0f;
