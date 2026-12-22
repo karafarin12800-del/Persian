@@ -155,7 +155,9 @@ jobs:
           player_visual = Path('UnityProject/Assets/Scripts/Art/StylizedCharacterVisual.cs').read_text(encoding='utf-8')
           weapon_source = Path('UnityProject/Assets/Scripts/Combat/WeaponController.cs').read_text(encoding='utf-8')
           assert 'NotifyImportedCharacterReady()' in tactical_soldier and 'NotifyImportedCharacterReady()' in player_visual and 'RebindCharacterWeaponMount()' in player_visual and 'PlayerWeaponAttachedToHand' in weapon_source, 'The real hand socket must notify and rebind the weapon after asynchronous model import.'
-          assert 'StringComparison.OrdinalIgnoreCase' in tactical_soldier and 'leafName, "RightHand"' in tactical_soldier, 'Right-hand bone discovery must tolerate namespaced and unprefixed Mixamo exports.'
+          assert 'StringComparison.OrdinalIgnoreCase' in tactical_soldier and 'normalizedBone == "righthand"' in tactical_soldier and 'normalizedBone == "handr"' in tactical_soldier, 'Right-hand bone discovery must tolerate common rig naming conventions.'
+          player_visual = Path('UnityProject/Assets/Scripts/Art/StylizedCharacterVisual.cs').read_text(encoding='utf-8')
+          assert 'HeroModelFile(heroIndex)' in player_visual and 'BeginLoad(mobileModelRoot, HeroModelFile(heroIndex))' in player_visual and 'case 5: return CharacterStyle.DesertKnight;' in player_visual, 'All six playable Android heroes must request distinct rigged soldier GLBs with procedural fallbacks.'
           stage_one_enemy_visual = Path('UnityProject/Assets/Scripts/Enemy/StageOneEnemyModelVisual.cs').read_text(encoding='utf-8')
           assert 'ApplyAlienFactionPalette(sceneRoot);' in stage_one_enemy_visual and 'baseColor.r * tint.r' in stage_one_enemy_visual and 'block.SetFloat("_Metallic", metallic);' in stage_one_enemy_visual and 'block.SetFloat("_Glossiness", smoothness);' in stage_one_enemy_visual, 'Robotic aliens must preserve their textures and receive explicit metallic/smoothness response.'
           tree_assets = Path('UnityProject/Assets/Scripts/World/StageOneImportedWorldAssets.cs').read_text(encoding='utf-8')
