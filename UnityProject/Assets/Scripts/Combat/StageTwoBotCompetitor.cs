@@ -117,23 +117,32 @@ namespace PersiaWar.Unity2D5D
 
         private void FindTarget()
         {
+            // All nine competitors share one short-lived enemy snapshot. The previous
+            // per-bot FindObjectsByType scan ran dozens of hierarchy searches every
+            // second on Android and caused the village fight to stall under load.
+            currentTarget = arena != null
+                ? arena.FindNearestEnemy(transform.position, MaximumRange)
+                : FindNearestEnemyFallback();
+        }
+
+        private EnemyChase FindNearestEnemyFallback()
+        {
             EnemyChase[] enemies = FindObjectsByType<EnemyChase>(FindObjectsSortMode.None);
             float nearestDistance = MaximumRange * MaximumRange;
-            currentTarget = null;
-
+            EnemyChase nearest = null;
             for (int i = 0; i < enemies.Length; i++)
             {
                 EnemyChase candidate = enemies[i];
-                if (candidate == null || !candidate.enabled) continue;
-
+                if (candidate == null || !candidate.isActiveAndEnabled)
+                    continue;
                 float distance = (candidate.transform.position - transform.position).sqrMagnitude;
-                if (distance >= nearestDistance) continue;
-
-                // Select nearby enemies even when a wall blocks the shot; the
-                // movement logic can then flank around the obstacle instead of roaming away.
-                nearestDistance = distance;
-                currentTarget = candidate;
+                if (distance < nearestDistance)
+                {
+                    nearestDistance = distance;
+                    nearest = candidate;
+                }
             }
+            return nearest;
         }
 
         private bool HasLineOfSight(EnemyChase target, float distance)
@@ -145,21 +154,14 @@ namespace PersiaWar.Unity2D5D
             float length = delta.magnitude;
             if (length <= 0.01f) return true;
 
-            RaycastHit[] hits = Physics.RaycastAll(origin, delta / length, length,
-                ~0, QueryTriggerInteraction.Ignore);
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-
-            for (int i = 0; i < hits.Length; i++)
-            {
-                Collider hit = hits[i].collider;
-                if (hit == null || hit.transform.IsChildOf(transform) || hit.transform == transform)
-                    continue;
-                if (hit.GetComponentInParent<EnemyChase>() == target)
-                    return true;
-                // Any solid object before the target blocks this competitor's shot.
+            if (!Physics.Raycast(origin, delta / length, out RaycastHit hit, length,
+                ~0, QueryTriggerInteraction.Ignore))
                 return false;
-            }
-            return false;
+
+            // A single first-hit query avoids allocating and sorting a RaycastHit[]
+            // for every competitor's aim/attack tick.
+            return hit.collider != null &&
+                hit.collider.GetComponentInParent<EnemyChase>() == target;
         }
 
         private void FireAt(EnemyChase target)
