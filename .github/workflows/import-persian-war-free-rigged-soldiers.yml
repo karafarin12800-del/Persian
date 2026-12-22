@@ -71,6 +71,17 @@ jobs:
               doc, clips = validate(data, name)
               out = target / (name.title().replace("-", "") + ".glb")
               out.write_bytes(data)
+              guid = hashlib.sha256(("persian-war-vinish-ccby:" + out.name).encode("utf-8")).hexdigest()[:32]
+              out.with_name(out.name + ".meta").write_text(
+                  "fileFormatVersion: 2\\n"
+                  f"guid: {guid}\\n"
+                  "DefaultImporter:\\n"
+                  "  externalObjects: {}\\n"
+                  "  userData:\\n"
+                  "  assetBundleName:\\n"
+                  "  assetBundleVariant:\\n",
+                  encoding="utf-8"
+              )
               digest = hashlib.sha256(data).hexdigest()
               print(f"VALID {out.name}: bytes={len(data)} skins={len(doc['skins'])} clips={clips} sha256={digest}")
 
@@ -83,7 +94,19 @@ jobs:
               "Radio Operator, Field Officer, Paratrooper, Jungle Scout, Navy Sailor, Combat Engineer.\n"
               "Some models may be recoloured or equipped with game props in Persian War.\n"
           )
-          (target / "CREDITS.txt").write_text(credit, encoding="utf-8")
+          credits_path = target / "CREDITS.txt"
+          credits_path.write_text(credit, encoding="utf-8")
+          credits_guid = hashlib.sha256(b"persian-war-vinish-ccby:CREDITS.txt").hexdigest()[:32]
+          credits_path.with_name("CREDITS.txt.meta").write_text(
+              "fileFormatVersion: 2\\n"
+              f"guid: {credits_guid}\\n"
+              "TextScriptImporter:\\n"
+              "  externalObjects: {}\\n"
+              "  userData:\\n"
+              "  assetBundleName:\\n"
+              "  assetBundleVariant:\\n",
+              encoding="utf-8"
+          )
           PY
 
       - name: Commit imported models and attribution
