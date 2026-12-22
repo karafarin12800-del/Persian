@@ -2265,6 +2265,10 @@ namespace PersiaWar.Unity2D5D
                     ? renderer.transform.name.ToLowerInvariant() : string.Empty;
                 bool wheelNode = nodeName.Contains("wheel") || nodeName.Contains("tire") ||
                     nodeName.Contains("tyre") || nodeName.Contains("rubber");
+                bool glassNode = nodeName.Contains("glass") || nodeName.Contains("window") ||
+                    nodeName.Contains("windshield") || nodeName.Contains("windscreen") ||
+                    nodeName.Contains("glazing") || nodeName.Contains("frontglass") ||
+                    nodeName.Contains("sideglass");
                 Material[] materials = renderer.materials;
                 for (int m = 0; m < materials.Length; m++)
                 {
@@ -2278,8 +2282,10 @@ namespace PersiaWar.Unity2D5D
                     bool alloy = materialName.Contains("rim") || materialName.Contains("alloy") ||
                         materialName.Contains("chrome");
                     bool rubber = namedRubber || (wheelNode && !alloy);
-                    bool glass = materialName.Contains("glass") || materialName.Contains("window") ||
-                        materialName.Contains("windshield");
+                    bool glass = glassNode || materialName.Contains("glass") ||
+                        materialName.Contains("window") || materialName.Contains("windshield") ||
+                        materialName.Contains("windscreen") || materialName.Contains("glazing") ||
+                        materialName.Contains("visor");
                     bool darkTrim = materialName.Contains("trim") || materialName.Contains("grille") ||
                         materialName.Contains("grill") || materialName.Contains("bumper");
 
@@ -2289,7 +2295,7 @@ namespace PersiaWar.Unity2D5D
                     Color tint = rubber
                         ? new Color(0.045f, 0.052f, 0.062f, 1f)
                         : glass
-                            ? new Color(0.08f, 0.20f, 0.25f, 1f)
+                            ? new Color(0.012f, 0.032f, 0.048f, 1f)
                             : darkTrim
                                 ? new Color(0.10f, 0.12f, 0.14f, 1f)
                                 : alloy
@@ -2302,10 +2308,14 @@ namespace PersiaWar.Unity2D5D
                         material.SetColor("_BaseColor", tint);
                     if (material.HasProperty("_Color"))
                         material.SetColor("_Color", tint);
+                    if (material.HasProperty("_BaseColorFactor"))
+                        material.SetColor("_BaseColorFactor", tint);
                     if (material.HasProperty("_Metallic"))
-                        material.SetFloat("_Metallic", rubber ? 0.01f : (glass ? 0.48f : (alloy ? 0.78f : 0.62f)));
+                        material.SetFloat("_Metallic", rubber ? 0.01f : (glass ? 0.24f : (alloy ? 0.78f : 0.62f)));
                     if (material.HasProperty("_Glossiness"))
-                        material.SetFloat("_Glossiness", rubber ? 0.16f : (glass ? 0.82f : (alloy ? 0.76f : 0.68f)));
+                        material.SetFloat("_Glossiness", rubber ? 0.16f : (glass ? 0.90f : (alloy ? 0.76f : 0.68f)));
+                    if (material.HasProperty("_Smoothness") && glass)
+                        material.SetFloat("_Smoothness", 0.90f);
                     materialCount++;
                 }
                 renderers[r].materials = materials;
