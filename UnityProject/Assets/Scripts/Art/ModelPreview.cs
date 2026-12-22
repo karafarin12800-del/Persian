@@ -46,7 +46,7 @@ namespace PersiaWar.Unity2D5D
             public float lastRender;
             public float angle;
             public bool boundsReady;
-            public TacticalSoldierRuntimeModel importedModel;
+            public RiggedSoldierPreviewModel importedModel;
         }
 
         private static ModelPreview instance;
@@ -204,31 +204,21 @@ namespace PersiaWar.Unity2D5D
             entry.pivot.transform.SetParent(rig, false);
             entry.pivot.transform.localPosition = new Vector3(100f + heroEntries.Count * 5f, 0f, 30f);
 
-            if (index == 0)
+            // Every selectable operator now uses a distinct rigged, animated soldier
+            // model from the same CC-BY 4.0 set. Shared scale and skeleton keep the
+            // carousel visually consistent instead of mixing one imported soldier
+            // with five unrelated procedural silhouettes.
+            string[] soldierFiles =
             {
-                // Use the exact imported tactical soldier that is spawned in gameplay.
-                entry.importedModel = entry.pivot.AddComponent<TacticalSoldierRuntimeModel>();
-                entry.importedModel.BeginLoad(entry.pivot.transform);
-            }
-            else
-            {
-                CharacterStyle style = index == 1 ? CharacterStyle.HeroAnahita
-                    : index == 2 ? CharacterStyle.Soldier
-                    : index == 3 ? CharacterStyle.RoyalScout
-                    : index == 4 ? CharacterStyle.SilkWarrior
-                    : CharacterStyle.DesertKnight;
-                CharacterRig character = CharacterModelFactory.Create(
-                    style, entry.pivot.transform, Vector3.zero, 1f, false, true);
-                if (character == null)
-                {
-                    ReleaseHero(entry);
-                    return null;
-                }
-                character.weaponEquipped = true;
-                character.twoHandedWeapon = true;
-                character.aiming = true;
-                SetHeroBounds(entry);
-            }
+                "InfantrySoldier.glb",
+                "WinterSoldier.glb",
+                "DesertSoldier.glb",
+                "JungleScout.glb",
+                "Paratrooper.glb",
+                "FieldOfficer.glb"
+            };
+            entry.importedModel = entry.pivot.AddComponent<RiggedSoldierPreviewModel>();
+            entry.importedModel.BeginLoad(entry.pivot.transform, soldierFiles[Mathf.Clamp(index, 0, soldierFiles.Length - 1)]);
             SetLayerRecursive(entry.pivot, PreviewLayer);
             entry.lastRequest = Time.unscaledTime;
             heroEntries.Add(entry);
