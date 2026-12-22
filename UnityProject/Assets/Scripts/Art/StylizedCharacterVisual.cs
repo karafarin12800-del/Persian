@@ -310,9 +310,37 @@ namespace PersiaWar.Unity2D5D
         }
 
 
-        private void EnsureImportedTacticalSoldier()
+        private static string HeroModelFile(int heroIndex)
         {
-            if (mobileHeroIndex == 0 && mobileModelRoot != null &&
+            string[] files =
+            {
+                "InfantrySoldier.glb",
+                "WinterSoldier.glb",
+                "DesertSoldier.glb",
+                "JungleScout.glb",
+                "Paratrooper.glb",
+                "FieldOfficer.glb"
+            };
+            return files[Mathf.Clamp(heroIndex, 0, files.Length - 1)];
+        }
+
+        private static CharacterStyle HeroFallbackStyle(int heroIndex)
+        {
+            switch (Mathf.Clamp(heroIndex, 0, 5))
+            {
+                case 1: return CharacterStyle.HeroAnahita;
+                case 2: return CharacterStyle.Soldier;
+                case 3: return CharacterStyle.RoyalScout;
+                case 4: return CharacterStyle.SilkWarrior;
+                case 5: return CharacterStyle.DesertKnight;
+                default: return CharacterStyle.HeroArdeshir;
+            }
+        }
+
+        private void EnsureImportedTacticalSoldier(int heroIndex)
+        {
+            heroIndex = Mathf.Clamp(heroIndex, 0, 5);
+            if (mobileHeroIndex == heroIndex && mobileModelRoot != null &&
                 importedTacticalSoldier != null && !importedTacticalSoldier.Failed)
                 return;
             if (mobileModelRoot != null)
@@ -323,20 +351,21 @@ namespace PersiaWar.Unity2D5D
             mobileCharacterRig = null;
             mobileLeftArmPivot = mobileRightArmPivot = null;
             mobileLeftLegPivot = mobileRightLegPivot = null;
-            mobileModelRoot = new GameObject("MobileImportedTacticalSoldier").transform;
+            mobileModelRoot = new GameObject("MobileImportedOperator_" + heroIndex).transform;
             mobileModelRoot.SetParent(artRoot, false);
             mobileModelRoot.localPosition = Vector3.zero;
             mobileModelRoot.localRotation = Quaternion.identity;
             mobileModelRoot.localScale = Vector3.one;
-            mobileHeroIndex = 0;
+            mobileHeroIndex = heroIndex;
             proceduralHeroFallbackAttempted = false;
             importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-            importedTacticalSoldier.BeginLoad(mobileModelRoot);
-            StartupCheckpoint.Set("AndroidTacticalSoldierRequested");
+            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFile(heroIndex));
+            StartupCheckpoint.Set("AndroidRiggedOperatorRequested_" + heroIndex);
         }
 
         private void ReplaceFailedImportedHeroWithProcedural()
         {
+            int failedIndex = Mathf.Clamp(mobileHeroIndex, 0, 5);
             proceduralHeroFallbackAttempted = true;
             if (mobileModelRoot != null)
             {
@@ -346,78 +375,38 @@ namespace PersiaWar.Unity2D5D
             importedTacticalSoldier = null;
             mobileModelRoot = null;
             mobileCharacterRig = CharacterModelFactory.Create(
-                CharacterStyle.HeroArdeshir, artRoot, Vector3.zero, 1f);
+                HeroFallbackStyle(failedIndex), artRoot, Vector3.zero, 1f);
             if (mobileCharacterRig == null)
             {
-                Debug.LogError("PersiaWar: imported soldier failed and procedural hero fallback could not be created.");
+                Debug.LogError("PersiaWar: imported operator failed and procedural fallback could not be created.");
                 if (sprite != null) sprite.enabled = true;
                 if (shadowSprite != null) shadowSprite.enabled = true;
                 return;
             }
             mobileModelRoot = mobileCharacterRig.transform;
             mobileModelRoot.localPosition = Vector3.zero;
-            mobileHeroIndex = 0;
+            mobileHeroIndex = failedIndex;
             mobileCharacterRig.moveSpeed01 = 0f;
             mobileCharacterRig.aiming = false;
             if (sprite != null) sprite.enabled = false;
             if (shadowSprite != null) shadowSprite.enabled = false;
-            StartupCheckpoint.Set("AndroidProceduralHeroFallbackReady");
+            StartupCheckpoint.Set("AndroidProceduralOperatorFallbackReady_" + failedIndex);
         }
 
         private void EnsureDetailedMobilePlayerCharacter(int heroIndex)
         {
             heroIndex = Mathf.Clamp(heroIndex, 0, 5);
-            if (heroIndex == 0)
-            {
-                if (proceduralHeroFallbackAttempted && mobileCharacterRig != null)
-                    return;
-                EnsureImportedTacticalSoldier();
-                return;
-            }
-
-            if (mobileCharacterRig != null && mobileHeroIndex == heroIndex)
+            if (mobileHeroIndex == heroIndex && mobileModelRoot != null &&
+                importedTacticalSoldier != null && !importedTacticalSoldier.Failed)
             {
                 if (sprite != null) sprite.enabled = false;
                 if (shadowSprite != null) shadowSprite.enabled = false;
                 return;
             }
 
-            if (mobileModelRoot != null)
-            {
-                mobileModelRoot.gameObject.SetActive(false);
-                Destroy(mobileModelRoot.gameObject);
-            }
-            mobileModelRoot = null;
-            mobileCharacterRig = null;
-            importedTacticalSoldier = null;
-            proceduralHeroFallbackAttempted = false;
-            mobileHeroIndex = -1;
-            mobileLeftArmPivot = mobileRightArmPivot = null;
-            mobileLeftLegPivot = mobileRightLegPivot = null;
-
-            CharacterStyle style = heroIndex == 0 ? CharacterStyle.HeroArdeshir
-                : heroIndex == 1 ? CharacterStyle.HeroAnahita
-                : heroIndex == 2 ? CharacterStyle.Soldier
-                : heroIndex == 3 ? CharacterStyle.RoyalScout
-                : heroIndex == 4 ? CharacterStyle.SilkWarrior
-                : CharacterStyle.DesertKnight;
-
-            mobileCharacterRig = CharacterModelFactory.Create(style, artRoot, Vector3.zero, 1f);
-            if (mobileCharacterRig == null)
-            {
-                Debug.LogError("PersiaWar: failed to create detailed hero model " + style);
-                if (sprite != null) sprite.enabled = true;
-                if (shadowSprite != null) shadowSprite.enabled = true;
-                return;
-            }
-
-            mobileModelRoot = mobileCharacterRig.transform;
-            mobileHeroIndex = heroIndex;
-            mobileCharacterRig.moveSpeed01 = 0f;
-            mobileCharacterRig.aiming = false;
+            EnsureImportedTacticalSoldier(heroIndex);
             if (sprite != null) sprite.enabled = false;
             if (shadowSprite != null) shadowSprite.enabled = false;
-            StartupCheckpoint.Set("AndroidDetailedHeroReady_" + style);
         }
 
         private void EnsureMobile3DCharacter()
