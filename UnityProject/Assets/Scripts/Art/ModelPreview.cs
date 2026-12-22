@@ -29,6 +29,12 @@ namespace PersiaWar.Unity2D5D
             public float angle;
         }
 
+        private sealed class RendererState
+        {
+            public Renderer renderer;
+            public bool enabled;
+        }
+
         private sealed class HeroEntry
         {
             public int index;
@@ -297,6 +303,39 @@ namespace PersiaWar.Unity2D5D
             entry.boundsReady = true;
         }
 
+        // A shared preview camera must render exactly one requested model at a time.
+        // Otherwise recently browsed weapons/characters can leak into the next RenderTexture.
+        private void SetPreviewIsolation(GameObject activeRoot, List<RendererState> saved)
+        {
+            saved.Clear();
+            for (int i = 0; i < entries.Count; i++)
+                SaveAndIsolate(entries[i] != null ? entries[i].pivot : null, activeRoot, saved);
+            for (int i = 0; i < heroEntries.Count; i++)
+                SaveAndIsolate(heroEntries[i] != null ? heroEntries[i].pivot : null, activeRoot, saved);
+        }
+
+        private static void SaveAndIsolate(GameObject root, GameObject activeRoot, List<RendererState> saved)
+        {
+            if (root == null) return;
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null) continue;
+                saved.Add(new RendererState { renderer = renderer, enabled = renderer.enabled });
+                if (root != activeRoot) renderer.enabled = false;
+            }
+        }
+
+        private static void RestorePreviewIsolation(List<RendererState> saved)
+        {
+            for (int i = 0; i < saved.Count; i++)
+                if (saved[i].renderer != null) saved[i].renderer.enabled = saved[i].enabled;
+            saved.Clear();
+        }
+
+        private readonly List<RendererState> previewRendererStates = new List<RendererState>(64);
+
         private void RenderHeroEntry(HeroEntry entry)
         {
             if (entry.importedModel != null && !entry.importedModel.IsReady)
@@ -306,6 +345,7 @@ namespace PersiaWar.Unity2D5D
                 SetHeroBounds(entry);
                 SetLayerRecursive(entry.pivot, PreviewLayer);
             }
+            SetPreviewIsolation(entry.pivot, previewRendererStates);
             Transform pivot = entry.pivot.transform;
             pivot.localRotation = Quaternion.Euler(0f, entry.angle, 0f);
             Vector3 target = pivot.position + entry.localCenter;
@@ -332,6 +372,7 @@ namespace PersiaWar.Unity2D5D
             }
             finally
             {
+                RestorePreviewIsolation(previewRendererStates);
                 RenderSettings.ambientMode = previousAmbientMode;
                 RenderSettings.ambientLight = previousAmbientLight;
                 RenderSettings.ambientIntensity = previousAmbientIntensity;
@@ -341,6 +382,7 @@ namespace PersiaWar.Unity2D5D
 
         private void RenderEntry(Entry entry)
         {
+            SetPreviewIsolation(entry.pivot, previewRendererStates);
             Transform pivot = entry.pivot.transform;
             pivot.localRotation = Quaternion.Euler(0f, entry.angle, 0f);
 
@@ -350,8 +392,24 @@ namespace PersiaWar.Unity2D5D
             cameraTransform.LookAt(pivot.position);
             previewCamera.orthographicSize = entry.radius * 1.08f;
             previewCamera.targetTexture = entry.texture;
-            previewCamera.Render();
-            previewCamera.targetTexture = null;
+            UnityEngine.Rendering.AmbientMode previousAmbientMode = RenderSettings.ambientMode;
+            Color previousAmbientLight = RenderSettings.ambientLight;
+            float previousAmbientIntensity = RenderSettings.ambientIntensity;
+            try
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = new Color(0.86f, 0.89f, 0.96f, 1f);
+                RenderSettings.ambientIntensity = 1.35f;
+                previewCamera.Render();
+            }
+            finally
+            {
+                RestorePreviewIsolation(previewRendererStates);
+                RenderSettings.ambientMode = previousAmbientMode;
+                RenderSettings.ambientLight = previousAmbientLight;
+                RenderSettings.ambientIntensity = previousAmbientIntensity;
+                previewCamera.targetTexture = null;
+            }
         }
 
         private static void Release(Entry entry)
