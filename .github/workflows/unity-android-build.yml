@@ -457,17 +457,17 @@ jobs:
           assert 'n.StartsWith("enemy_w")' in blood and 'new Color32(Clamp8(24f * shade), Clamp8(132f * shade), Clamp8(255f * shade), 235)' in blood, 'Alien blood must be blue for Stage 1 through Stage 4.'
           assert 'private static Rect GetMovementModeRect(float scale)' in input_hub and '"SPRINT ACTIVE"' in input_hub and '"FAST RUN"' in input_hub and '"TAP TO WALK"' in input_hub and '"TAP TO RUN"' in input_hub, 'Android needs a prominent, directly touchable sprint toggle.'
           assert 'BuildAndroidPersianVillageFacadeDetails(' in bootstrap and 'VillagePersianPortalArch_' in bootstrap and 'VillagePersianWindowLattice_V' in bootstrap, 'Stage 2 house fronts need recognizable 3D Persian portal and tile details.'
-          assert 'BuildAndroidVillageStreetFurniture();' in bootstrap and 'QueueAndroidStreetBin(' in bootstrap and 'VillageStreetBinReady' not in bootstrap, 'Stage 2 needs detailed street bins.'
+          assert 'RunWorldBuildStep(BuildAndroidVillageStreetFurniture, "StageTwoStreetFurnitureReady")' in bootstrap and 'QueueAndroidStreetBin(' in bootstrap and 'VillageStreetBinReady' not in bootstrap, 'Stage 2 needs incrementally-created detailed street bins.'
           weapon_source = Path('UnityProject/Assets/Scripts/Combat/WeaponController.cs').read_text(encoding='utf-8')
           can_use = weapon_source[weapon_source.index('private bool CanUseWeapon('):weapon_source.index('public void EquipWeaponFromPickup(')]
           assert 'kind == WeaponKind.Axe && axeEnabledForMatch' in can_use and 'if (axeEnabledForMatch)\n                return true;' not in can_use, 'Stage 2 axe access must not unlock all paid weapons.'
           camera_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           assert 'AndroidCameraPitch = 46f' in camera_flow and 'AndroidCameraDistance = 14.0f' in camera_flow and 'AndroidCameraLookHeight = 1.12f' in camera_flow, 'Android tactical camera must use the closer player-focused composition.'
           tactical_soldier = Path('UnityProject/Assets/Scripts/Art/TacticalSoldierRuntimeModel.cs').read_text(encoding='utf-8')
-          assert 'target.SetColor("_BaseColor", tint)' in tactical_soldier and 'paletteBlock.SetColor("_BaseColor"' in tactical_soldier and 'target.SetTexture("_BaseMap", texture)' in tactical_soldier, 'Imported soldier palette must support modern base-colour shaders and textures.'
-          assert 'fallbackSlot = Mathf.Abs(materialIndex) % 3' in tactical_soldier, 'Generic imported soldier material names must not remain white.'
+          assert 'target.SetColor("_BaseColor", tint)' in tactical_soldier and 'paletteBlock.SetColor("_BaseColor"' in tactical_soldier and 'target.SetTexture("_BaseMap", texture)' in tactical_soldier and 'paletteBlock.Clear();' in tactical_soldier, 'Imported soldier palette must support modern base-colour shaders, textures and clean per-submesh colour blocks.'
+          assert 'switch (Mathf.Abs(materialIndex) % 8)' in tactical_soldier and 'null/default material slot' in tactical_soldier, 'Generic or empty imported soldier material names must always receive a visible palette colour.'
           assert 'weaponMount.InverseTransformDirection(transform.forward)' in weapon_source and 'Quaternion.LookRotation(localForward.normalized' in weapon_source, 'Rifle barrel must align to the character forward direction in hand space.'
-          assert 'ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);' in bootstrap and 'bodyPaints' in bootstrap and 'materialName.Contains("rubber")' in bootstrap, 'Imported vehicles must receive individual body paint and dark rubber finishes.'
+          assert 'ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);' in bootstrap and 'bodyPaints' in bootstrap and 'materialName.Contains("rubber")' in bootstrap and 'AddProceduralVehicleRubberWheels(sceneRoot, assetKey);' in bootstrap and 'PW_BlackRubberTyre_' in bootstrap, 'Imported vehicles must receive individual body paint and visible black tyres even when GLB wheel materials are not named.'
           assert 'DrawMenuBackdrop();' in camera_flow and 'command-centre identity' in camera_flow and 'Screen.height * 0.88f' in camera_flow, 'All lobby menus must share the new dark navy/teal command-centre visual system.'
           assert 'CreateStageTwoDirtTexture()' in bootstrap and 'stageTwoRequested ? 26f : 1f' in bootstrap and 'PW_StageTwo_DetailedEarth' in bootstrap, 'Stage 2 ground must use a tiled detailed earth texture instead of flat brown.'
           print('Combat/city regression checks: PASS (one/two storeys, warehouses, pitched roofs, screen-space enemy HP, no yellow aim line, weapon-specific range/speed, dynamic yellow range ring and weapon switching).')
@@ -492,6 +492,10 @@ jobs:
           health_bar = (root / 'UI/EnemyHealthBar.cs').read_text(encoding='utf-8')
           flow = (root / 'Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           arena_manager = (root / 'Combat/StageTwoArenaManager.cs').read_text(encoding='utf-8')
+          arena_bot = (root / 'Combat/StageTwoBotCompetitor.cs').read_text(encoding='utf-8')
+
+          assert 'BeginArenaRoutine(' in arena_manager and 'yield return null;' in arena_manager and 'Random.Range(1, 6)' in arena_manager, 'Stage 2 AI competitors must build gradually and avoid loading the heavy playable soldier model.'
+          assert 'FindNearestEnemy(' in arena_manager and 'cachedEnemies' in arena_manager and 'Physics.RaycastNonAlloc' in arena_bot, 'Stage 2 bots must share a bounded enemy snapshot and use non-allocating line-of-sight checks.'
 
           assert 'WeaponController.GetEffectiveRangeForKind(DroppedWeaponKind)' in enemy, 'Enemy weapon range must match player range by weapon kind.'
           assert 'PlanLocalRoute(' in enemy and 'CanTravelDirectly(' in enemy, 'Enemy pursuit must route around blocking colliders.'
