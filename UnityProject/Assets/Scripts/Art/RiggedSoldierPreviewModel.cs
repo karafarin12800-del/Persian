@@ -125,19 +125,28 @@ namespace PersiaWar.Unity2D5D
             }
 
             Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
-            if (renderers == null || renderers.Length == 0)
+            bool hasVisibleMesh = false;
+            if (renderers != null)
             {
-                Fail(fileName + ": imported scene contains no visible renderers; keep the 3D fallback active.");
-                yield break;
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Renderer renderer = renderers[i];
+                    if (renderer == null) continue;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    renderer.receiveShadows = true;
+                    if (renderer.enabled && renderer.gameObject.activeInHierarchy &&
+                        renderer.bounds.size.sqrMagnitude > 0.0001f)
+                        hasVisibleMesh = true;
+                }
             }
-            for (int i = 0; i < renderers.Length; i++)
+            if (!hasVisibleMesh)
             {
-                if (renderers[i] == null) continue;
-                renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                renderers[i].receiveShadows = true;
+                Fail(fileName + ": imported scene contains no active visible mesh bounds; keep the 3D fallback active.");
+                yield break;
             }
 
             IsReady = true;
+            StartupCheckpoint.Set("MenuHero3DPreviewReady_" + fileName);
             loadRoutine = null;
         }
 
