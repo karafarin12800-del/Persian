@@ -98,7 +98,21 @@ jobs:
           git diff --cached --check
           if ! git diff --cached --quiet; then
             git commit -m "Import 12 free rigged animated soldier characters"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            # Concurrent Unity build/code commits can move the branch while this
+            # download job runs. Rebase the binary-asset commit on the latest head
+            # before pushing so validated models are not lost to a non-fast-forward race.
+            for attempt in 1 2 3 4 5; do
+              git fetch origin "${GITHUB_REF_NAME}"
+              git rebase "origin/${GITHUB_REF_NAME}"
+              if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "Could not push imported soldier assets after five retries."
+                exit 1
+              fi
+              sleep 2
+            done
           else
             echo "Soldier models already match the imported set."
           fi
