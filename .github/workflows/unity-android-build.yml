@@ -184,9 +184,9 @@ jobs:
           required_soldiers = ['InfantrySoldier.glb', 'WinterSoldier.glb', 'DesertSoldier.glb', 'JungleScout.glb', 'Paratrooper.glb', 'FieldOfficer.glb']
           assert all((soldier_assets / name).is_file() for name in required_soldiers), 'All six selectable rigged soldier GLBs must be bundled in StreamingAssets.'
           assert 'UnityWebRequest.Get(url)' in soldier_preview and 'AnimationMethod.Legacy' in soldier_preview and 'FindClip("idle")' in soldier_preview, 'Android soldier preview loader must read bundled GLBs and play their authored idle clips.'
-          assert 'RiggedSoldierPreviewModel' in model_preview and 'soldierFiles' in model_preview and 'FieldOfficer.glb' in model_preview, 'All six operator carousel entries must use distinct imported rigged soldier models.'
           assert (soldier_assets / 'CREDITS.txt').is_file(), 'CC BY 4.0 soldier model attribution must ship with the game.'
           model_preview = Path('UnityProject/Assets/Scripts/Art/ModelPreview.cs').read_text(encoding='utf-8')
+          assert 'RiggedSoldierPreviewModel' in model_preview and 'soldierFiles' in model_preview and 'FieldOfficer.glb' in model_preview, 'All six operator carousel entries must use distinct imported rigged soldier models.'
           assert 'complete head-to-boots operator render' in model_preview and 'bounds.size.y * 0.56f' in model_preview and 'Mathf.Clamp(entry.radius * 1.08f, 1.10f, 2.25f)' in model_preview, 'Hero selection previews must frame the full operator from head to boots.'
           flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           assert 'DrawCarouselArrow(prev, "‹")' in flow and 'DrawCarouselArrow(next, "›")' in flow and 'OPERATOR DOSSIER' in flow and 'SELECT • INSPECT • EQUIP' in flow, 'Character and weapon selectors must use large left/right carousel previews with operator and weapon dossiers.'
