@@ -2254,12 +2254,17 @@ namespace PersiaWar.Unity2D5D
             Color bodyPaint = bodyPaints[Mathf.Abs(vehicleStyle) % bodyPaints.Length];
             Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
             int materialCount = 0;
+            bool hasRubberSurface = false;
             for (int r = 0; r < renderers.Length; r++)
             {
                 Renderer renderer = renderers[r];
                 if (renderer == null)
                     continue;
 
+                string nodeName = renderer.transform != null
+                    ? renderer.transform.name.ToLowerInvariant() : string.Empty;
+                bool wheelNode = nodeName.Contains("wheel") || nodeName.Contains("tire") ||
+                    nodeName.Contains("tyre") || nodeName.Contains("rubber");
                 Material[] materials = renderer.materials;
                 for (int m = 0; m < materials.Length; m++)
                 {
@@ -2268,30 +2273,144 @@ namespace PersiaWar.Unity2D5D
                         continue;
 
                     string materialName = material.name.ToLowerInvariant();
-                    bool rubber = materialName.Contains("tire") || materialName.Contains("tyre") ||
-                        materialName.Contains("rubber") || materialName.Contains("wheel");
-                    Color tint = rubber
-                        ? new Color(0.055f, 0.065f, 0.075f, 1f)
-                        : bodyPaint;
+                    bool namedRubber = materialName.Contains("tire") ||
+                        materialName.Contains("tyre") || materialName.Contains("rubber");
+                    bool alloy = materialName.Contains("rim") || materialName.Contains("alloy") ||
+                        materialName.Contains("chrome");
+                    bool rubber = namedRubber || (wheelNode && !alloy);
+                    bool glass = materialName.Contains("glass") || materialName.Contains("window") ||
+                        materialName.Contains("windshield");
+                    bool darkTrim = materialName.Contains("trim") || materialName.Contains("grille") ||
+                        materialName.Contains("grill") || materialName.Contains("bumper");
 
-                    // Keep the source GLB's base-colour texture: dark tyre pixels,
-                    // glass and trim remain legible while the white body panels take
-                    // the selected paint colour.
+                    if (rubber)
+                        hasRubberSurface = true;
+
+                    Color tint = rubber
+                        ? new Color(0.045f, 0.052f, 0.062f, 1f)
+                        : glass
+                            ? new Color(0.08f, 0.20f, 0.25f, 1f)
+                            : darkTrim
+                                ? new Color(0.10f, 0.12f, 0.14f, 1f)
+                                : alloy
+                                    ? new Color(0.62f, 0.68f, 0.73f, 1f)
+                                    : bodyPaint;
+
+                    // Keep source textures for paint grain and glass reflections, but
+                    // write explicit colour/surface values for the bundled mobile shader.
                     if (material.HasProperty("_BaseColor"))
                         material.SetColor("_BaseColor", tint);
                     if (material.HasProperty("_Color"))
                         material.SetColor("_Color", tint);
                     if (material.HasProperty("_Metallic"))
-                        material.SetFloat("_Metallic", rubber ? 0.02f : 0.68f);
+                        material.SetFloat("_Metallic", rubber ? 0.01f : (glass ? 0.48f : (alloy ? 0.78f : 0.62f)));
                     if (material.HasProperty("_Glossiness"))
-                        material.SetFloat("_Glossiness", rubber ? 0.18f : 0.72f);
+                        material.SetFloat("_Glossiness", rubber ? 0.16f : (glass ? 0.82f : (alloy ? 0.76f : 0.68f)));
                     materialCount++;
                 }
                 renderers[r].materials = materials;
             }
 
-            Debug.Log("PERSIA_VEHICLES: applied body/rubber finish " + assetKey +
-                " | materials=" + materialCount + " | paint=" + bodyPaint);
+            // Several free CC0 cars arrive with a single combined body material and
+            // no separately named tyre slots. Add four correctly placed black rubber
+            // tyres and alloy hubs so the finish is visible even for those GLBs.
+            if (!hasRubberSurface)
+                AddProceduralVehicleRubberWheels(sceneRoot, assetKey);
+
+            Debug.Log("PERSIA_VEHICLES: applied coloured body and black rubber finish " + assetKey +
+                " | materials=" + materialCount + " | namedRubber=" + hasRubberSurface +
+                " | paint=" + bodyPaint);
+        }
+
+        private void AddProceduralVehicleRubberWheels(GameObject sceneRoot, string assetKey)
+        {
+            if (sceneRoot == null)
+                return;
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds bounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled)
+                    continue;
+                if (!hasBounds)
+                {
+                    bounds = renderer.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+            if (!hasBounds)
+                return;
+
+            bool forwardIsZ = bounds.size.z >= bounds.size.x;
+            Vector3 forward = forwardIsZ ? Vector3.forward : Vector3.right;
+            Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
+            float halfWidth = forwardIsZ ? bounds.extents.x : bounds.extents.z;
+            float halfLength = forwardIsZ ? bounds.extents.z : bounds.extents.x;
+            float radius = Mathf.Clamp(bounds.size.y * 0.21f, 0.27f, 0.40f);
+            float wheelWidth = Mathf.Clamp(halfWidth * 0.24f, 0.18f, 0.28f);
+            float sideOffset = Mathf.Max(radius + 0.08f, halfWidth * 0.82f);
+            float axleOffset = Mathf.Max(radius * 1.45f, halfLength * 0.61f);
+            float wheelY = bounds.min.y + radius;
+            Quaternion axleRotation = Quaternion.FromToRotation(Vector3.up, side);
+
+            Material rubber = RuntimeMaterialFactory.Create(
+                "PW_VehicleRubber_" + assetKey, new Color(0.035f, 0.042f, 0.052f));
+            Material alloy = RuntimeMaterialFactory.Create(
+                "PW_VehicleWheelAlloy_" + assetKey, new Color(0.62f, 0.68f, 0.74f));
+
+            for (int axle = -1; axle <= 1; axle += 2)
+            {
+                for (int lateral = -1; lateral <= 1; lateral += 2)
+                {
+                    Vector3 centre = bounds.center + side * (sideOffset * lateral) +
+                        forward * (axleOffset * axle);
+                    centre.y = wheelY;
+
+                    GameObject tyre = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    tyre.name = "PW_BlackRubberTyre_" + assetKey + "_" + axle + "_" + lateral;
+                    tyre.transform.position = centre;
+                    tyre.transform.rotation = axleRotation;
+                    tyre.transform.localScale = new Vector3(radius * 2f, wheelWidth * 0.5f, radius * 2f);
+                    tyre.transform.SetParent(sceneRoot.transform, true);
+                    Collider tyreCollider = tyre.GetComponent<Collider>();
+                    if (tyreCollider != null) Destroy(tyreCollider);
+                    Renderer tyreRenderer = tyre.GetComponent<Renderer>();
+                    if (tyreRenderer != null)
+                    {
+                        tyreRenderer.sharedMaterial = rubber;
+                        tyreRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        tyreRenderer.receiveShadows = false;
+                    }
+
+                    for (int face = -1; face <= 1; face += 2)
+                    {
+                        GameObject hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        hub.name = "PW_AlloyWheelHub_" + assetKey + "_" + axle + "_" + lateral + "_" + face;
+                        hub.transform.position = centre + side * (lateral * face * wheelWidth * 0.34f);
+                        hub.transform.rotation = axleRotation;
+                        hub.transform.localScale = new Vector3(radius * 1.02f, wheelWidth * 0.10f, radius * 1.02f);
+                        hub.transform.SetParent(sceneRoot.transform, true);
+                        Collider hubCollider = hub.GetComponent<Collider>();
+                        if (hubCollider != null) Destroy(hubCollider);
+                        Renderer hubRenderer = hub.GetComponent<Renderer>();
+                        if (hubRenderer != null)
+                        {
+                            hubRenderer.sharedMaterial = alloy;
+                            hubRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                            hubRenderer.receiveShadows = false;
+                        }
+                    }
+                }
+            }
+
+            Debug.Log("PERSIA_VEHICLES: added four black rubber tyres and alloy hubs to " + assetKey);
         }
 
         private void LiftImportedVehicleAboveGround(GameObject sceneRoot, float groundY, string assetKey)
