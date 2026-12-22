@@ -177,6 +177,13 @@ jobs:
           assert 'GetMovementModeRect(scale)' in mobile_input and 'SPRINT ACTIVE' in mobile_input and 'FAST RUN' in mobile_input and 'TAP TO WALK' in mobile_input and 'TAP TO RUN' in mobile_input and 'movementModePointerId = -1;' in mobile_input, 'Android HUD must expose a dedicated, visible sprint toggle with safe touch ownership.'
           projectile_factory = Path('UnityProject/Assets/Scripts/Core/AndroidSafeRuntimeFactory.cs').read_text(encoding='utf-8')
           assert 'Visible3DProjectileTracer' in projectile_factory and 'PrimitiveType.Capsule' in projectile_factory and 'trail.time = 0.14f;' in projectile_factory and 'trail.startWidth = Mathf.Max(0.065f' in projectile_factory, 'Android bullets must use a visible 3D tracer with a readable trail, not a flat sprite.'
+          soldier_preview = Path('UnityProject/Assets/Scripts/Art/RiggedSoldierPreviewModel.cs').read_text(encoding='utf-8')
+          soldier_assets = Path('UnityProject/Assets/StreamingAssets/PersianCharacters')
+          required_soldiers = ['InfantrySoldier.glb', 'WinterSoldier.glb', 'DesertSoldier.glb', 'JungleScout.glb', 'Paratrooper.glb', 'FieldOfficer.glb']
+          assert all((soldier_assets / name).is_file() for name in required_soldiers), 'All six selectable rigged soldier GLBs must be bundled in StreamingAssets.'
+          assert 'UnityWebRequest.Get(url)' in soldier_preview and 'AnimationMethod.Legacy' in soldier_preview and 'FindClip("idle")' in soldier_preview, 'Android soldier preview loader must read bundled GLBs and play their authored idle clips.'
+          assert 'RiggedSoldierPreviewModel' in model_preview and 'soldierFiles' in model_preview and 'FieldOfficer.glb' in model_preview, 'All six operator carousel entries must use distinct imported rigged soldier models.'
+          assert (soldier_assets / 'CREDITS.txt').is_file(), 'CC BY 4.0 soldier model attribution must ship with the game.'
           model_preview = Path('UnityProject/Assets/Scripts/Art/ModelPreview.cs').read_text(encoding='utf-8')
           assert 'complete head-to-boots operator render' in model_preview and 'bounds.size.y * 0.56f' in model_preview and 'Mathf.Clamp(entry.radius * 1.08f, 1.10f, 2.25f)' in model_preview, 'Hero selection previews must frame the full operator from head to boots.'
           flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
