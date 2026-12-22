@@ -2,7 +2,9 @@ using System;
 using System.Collections;
 using System.Text;
 using System.Threading.Tasks;
+using System.IO;
 using UnityEngine;
+using UnityEngine.Networking;
 using GLTFast;
 
 namespace PersiaWar.Unity2D5D
@@ -28,44 +30,69 @@ namespace PersiaWar.Unity2D5D
         private float oneShotUntil;
         private GameObject modelSceneRoot;
         private Coroutine loadRoutine;
+        private string externalFileName;
 
         public void BeginLoad(Transform parent)
         {
+            BeginLoad(parent, null);
+        }
+
+        public void BeginLoad(Transform parent, string soldierFileName)
+        {
             if (loadRoutine != null || IsReady || Failed || parent == null)
                 return;
+            externalFileName = soldierFileName;
             loadRoutine = StartCoroutine(LoadModel(parent));
         }
 
         private IEnumerator LoadModel(Transform parent)
         {
-            TextAsset[] chunks = Resources.LoadAll<TextAsset>(ChunkResourcesPath);
-            if (chunks == null || chunks.Length == 0)
+            byte[] glbBytes = null;
+            if (!string.IsNullOrEmpty(externalFileName))
             {
-                Fail("No bundled tactical soldier model chunks were found.");
-                yield break;
-            }
-
-            Array.Sort(chunks, (a, b) => string.CompareOrdinal(a.name, b.name));
-            var encoded = new StringBuilder();
-            for (int i = 0; i < chunks.Length; i++)
-            {
-                if (chunks[i] == null || string.IsNullOrEmpty(chunks[i].text))
+                string url = Path.Combine(Application.streamingAssetsPath, "PersianCharacters/" + externalFileName);
+                using (UnityWebRequest request = UnityWebRequest.Get(url))
                 {
-                    Fail("A tactical soldier model chunk is empty.");
+                    request.timeout = 45;
+                    yield return request.SendWebRequest();
+                    if (request.result != UnityWebRequest.Result.Success ||
+                        request.downloadHandler == null || request.downloadHandler.data == null ||
+                        request.downloadHandler.data.Length < 20)
+                    {
+                        Fail("Could not read bundled soldier " + externalFileName + ": " + request.error);
+                        yield break;
+                    }
+                    glbBytes = request.downloadHandler.data;
+                }
+            }
+            else
+            {
+                TextAsset[] chunks = Resources.LoadAll<TextAsset>(ChunkResourcesPath);
+                if (chunks == null || chunks.Length == 0)
+                {
+                    Fail("No bundled tactical soldier model chunks were found.");
                     yield break;
                 }
-                encoded.Append(chunks[i].text.Trim());
-            }
-
-            byte[] glbBytes;
-            try
-            {
-                glbBytes = Convert.FromBase64String(encoded.ToString());
-            }
-            catch (FormatException exception)
-            {
-                Fail("The bundled tactical soldier data is invalid: " + exception.Message);
-                yield break;
+                Array.Sort(chunks, (a, b) => string.CompareOrdinal(a.name, b.name));
+                var encoded = new StringBuilder();
+                for (int i = 0; i < chunks.Length; i++)
+                {
+                    if (chunks[i] == null || string.IsNullOrEmpty(chunks[i].text))
+                    {
+                        Fail("A tactical soldier model chunk is empty.");
+                        yield break;
+                    }
+                    encoded.Append(chunks[i].text.Trim());
+                }
+                try
+                {
+                    glbBytes = Convert.FromBase64String(encoded.ToString());
+                }
+                catch (FormatException exception)
+                {
+                    Fail("The bundled tactical soldier data is invalid: " + exception.Message);
+                    yield break;
+                }
             }
 
             gltfImport = new GltfImport();
@@ -125,6 +152,7 @@ namespace PersiaWar.Unity2D5D
             Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
             Transform identityAnchor = null;
             Transform spineFallback = null;
+            Transform rightArmFallback = null;
             // glTF exporters may preserve the Mixamo namespace or strip it. Compare
             // the final bone-name segment so the actual animated hand is found either way.
             for (int i = 0; i < bones.Length; i++)
@@ -136,8 +164,12 @@ namespace PersiaWar.Unity2D5D
                 if (namespaceSeparator >= 0 && namespaceSeparator < leafName.Length - 1)
                     leafName = leafName.Substring(namespaceSeparator + 1);
 
-                if (string.Equals(leafName, "RightHand", StringComparison.OrdinalIgnoreCase))
+                string normalizedBone = leafName.ToLowerInvariant()
+                    .Replace("_", "").Replace(".", "").Replace("-", "").Replace(" ", "");
+                if (normalizedBone == "righthand" || normalizedBone == "handr" || normalizedBone == "handright")
                     WeaponMount = bones[i];
+                else if (normalizedBone == "rightarm" || normalizedBone == "upperarmr" || normalizedBone == "armr")
+                    rightArmFallback = bones[i];
                 else if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
                     identityAnchor = bones[i];
                 else if (spineFallback == null &&
@@ -145,6 +177,16 @@ namespace PersiaWar.Unity2D5D
                      string.Equals(leafName, "Spine", StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(leafName, "Chest", StringComparison.OrdinalIgnoreCase)))
                     spineFallback = bones[i];
+            }
+            if (WeaponMount == null && !string.IsNullOrEmpty(externalFileName))
+            {
+                Transform socketParent = rightArmFallback != null ? rightArmFallback : modelSceneRoot.transform;
+                GameObject socket = new GameObject("RightHand_WeaponMountFallback");
+                socket.transform.SetParent(socketParent, false);
+                socket.transform.localPosition = rightArmFallback != null
+                    ? new Vector3(0f, -0.22f, 0.02f)
+                    : new Vector3(0.28f, 1.02f, 0.18f);
+                WeaponMount = socket.transform;
             }
             if (WeaponMount == null)
             {
@@ -156,7 +198,8 @@ namespace PersiaWar.Unity2D5D
 
             var renderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
             ApplyAndroidCharacterMaterials(renderers);
-            ApplyPersianHeroAccessories(identityAnchor);
+            if (string.IsNullOrEmpty(externalFileName))
+                ApplyPersianHeroAccessories(identityAnchor);
             for (int i = 0; i < renderers.Length; i++)
             {
                 renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -494,11 +537,28 @@ private static Texture2D CreateDetailTexture(string materialName)
 
         private void PlayLoop(string clipName)
         {
-            if (legacyAnimation == null || legacyAnimation[clipName] == null || currentClip == clipName)
-                return;
-            legacyAnimation[clipName].wrapMode = WrapMode.Loop;
-            legacyAnimation.CrossFade(clipName, 0.12f, PlayMode.StopSameLayer);
-            currentClip = clipName;
+            if (legacyAnimation == null) return;
+            string resolved = clipName;
+            if (legacyAnimation[resolved] == null)
+            {
+                string token = clipName.IndexOf("idle", StringComparison.OrdinalIgnoreCase) >= 0 ? "idle"
+                    : clipName.IndexOf("walk", StringComparison.OrdinalIgnoreCase) >= 0 ? "walk" : "run";
+                resolved = null;
+                foreach (AnimationState state in legacyAnimation)
+                {
+                    if (state != null && state.clip != null &&
+                        state.name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        resolved = state.name;
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(resolved)) return;
+            }
+            if (currentClip == resolved) return;
+            legacyAnimation[resolved].wrapMode = WrapMode.Loop;
+            legacyAnimation.CrossFade(resolved, 0.12f, PlayMode.StopSameLayer);
+            currentClip = resolved;
         }
 
         private void PlayOneShot(string clipName, float blendTime)
