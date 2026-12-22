@@ -2894,7 +2894,7 @@ namespace PersiaWar.Unity2D5D
 
             if (gameBootstrap.TryRescueVillageGirl(player.transform.position))
             {
-                PlayerRankProgression.AddExperience(100);
+                PlayerRankProgression.AddExperienceOnce("PW.StageOneRescueRankReward", 100);
                 girlRescueNoticeUntil = Time.unscaledTime + 4.5f;
             }
         }
