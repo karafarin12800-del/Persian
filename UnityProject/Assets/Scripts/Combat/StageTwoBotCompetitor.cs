@@ -21,6 +21,7 @@ namespace PersiaWar.Unity2D5D
 
         private const float PreferredRange = 12f;
         private const float MaximumRange = 25f;
+        private static readonly RaycastHit[] SightHitBuffer = new RaycastHit[24];
 
         public string CompetitorId => "AI-" + number.ToString("00");
 
@@ -154,14 +155,28 @@ namespace PersiaWar.Unity2D5D
             float length = delta.magnitude;
             if (length <= 0.01f) return true;
 
-            if (!Physics.Raycast(origin, delta / length, out RaycastHit hit, length,
-                ~0, QueryTriggerInteraction.Ignore))
-                return false;
+            int hitCount = Physics.RaycastNonAlloc(origin, delta / length,
+                SightHitBuffer, length, ~0, QueryTriggerInteraction.Ignore);
+            float closestDistance = float.MaxValue;
+            Collider closestCollider = null;
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit hit = SightHitBuffer[i];
+                Collider collider = hit.collider;
+                if (collider == null || collider.transform == transform ||
+                    collider.transform.IsChildOf(transform))
+                    continue;
+                if (hit.distance >= closestDistance)
+                    continue;
 
-            // A single first-hit query avoids allocating and sorting a RaycastHit[]
-            // for every competitor's aim/attack tick.
-            return hit.collider != null &&
-                hit.collider.GetComponentInParent<EnemyChase>() == target;
+                closestDistance = hit.distance;
+                closestCollider = collider;
+            }
+
+            // The first external solid hit must belong to the intended alien. The
+            // reusable NonAlloc buffer avoids per-bot RaycastAll arrays and sorting.
+            return closestCollider != null &&
+                closestCollider.GetComponentInParent<EnemyChase>() == target;
         }
 
         private void FireAt(EnemyChase target)
