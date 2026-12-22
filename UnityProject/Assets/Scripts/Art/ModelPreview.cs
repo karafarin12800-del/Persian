@@ -13,7 +13,7 @@ namespace PersiaWar.Unity2D5D
     /// </summary>
     public sealed class ModelPreview : MonoBehaviour
     {
-        private const int PreviewLayer = 31;
+        private const int PreviewLayer = 0;
         private const float RenderInterval = 0.05f;
         private const float VisibleWindow = 0.25f;
         private const float ReleaseAfter = 2.5f;
@@ -47,7 +47,7 @@ namespace PersiaWar.Unity2D5D
             public float angle;
             public bool boundsReady;
             public RiggedSoldierPreviewModel importedModel;
-            public CharacterRig fallbackModel;
+            public GameObject fallbackModel;
             public bool importedModelShown;
         }
 
@@ -146,6 +146,7 @@ namespace PersiaWar.Unity2D5D
             previewCamera.clearFlags = CameraClearFlags.SolidColor;
             previewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
             previewCamera.cullingMask = 1 << PreviewLayer;
+            previewCamera.forceIntoRenderTexture = true;
             previewCamera.orthographic = true;
             previewCamera.nearClipPlane = 0.1f;
             previewCamera.farClipPlane = 40f;
@@ -222,27 +223,141 @@ namespace PersiaWar.Unity2D5D
             entry.importedModel = entry.pivot.AddComponent<RiggedSoldierPreviewModel>();
             entry.importedModel.BeginLoad(entry.pivot.transform, soldierFiles[Mathf.Clamp(index, 0, soldierFiles.Length - 1)]);
 
-            // Never leave the operator viewport empty while Android reads the GLB
-            // from APK StreamingAssets. Show a coloured 3D fallback immediately;
-            // replace it with the rigged imported soldier only after import succeeds.
-            CharacterStyle fallbackStyle = index == 0 ? CharacterStyle.HeroArdeshir
-                : index == 1 ? CharacterStyle.HeroAnahita
-                : index == 2 ? CharacterStyle.Soldier
-                : index == 3 ? CharacterStyle.RoyalScout
-                : index == 4 ? CharacterStyle.SilkWarrior : CharacterStyle.DesertKnight;
-            entry.fallbackModel = CharacterModelFactory.Create(
-                fallbackStyle, entry.pivot.transform, Vector3.zero, 1f, false, true);
+            // Always create a self-contained coloured 3D operator from Unity
+            // primitives first. This does not depend on GLTFast, StreamingAssets,
+            // CharacterModelFactory shaders or imported animation clips, so a menu
+            // can never degrade to an empty black viewport on Android.
+            entry.fallbackModel = CreateGuaranteedPreviewOperator(entry.pivot.transform, index);
             if (entry.fallbackModel != null)
             {
-                entry.fallbackModel.weaponEquipped = true;
-                entry.fallbackModel.twoHandedWeapon = true;
-                entry.fallbackModel.aiming = true;
-                SetLayerRecursive(entry.pivot, PreviewLayer);
+                SetLayerRecursive(entry.fallbackModel, PreviewLayer);
                 SetHeroBounds(entry);
             }
             entry.lastRequest = Time.unscaledTime;
             heroEntries.Add(entry);
             return entry;
+        }
+
+        private static Material PreviewMaterial(string name, Color color)
+        {
+            Material material = RuntimeMaterialFactory.Create(name, color);
+            if (material != null) return material;
+            Shader shader = Shader.Find("Unlit/Color");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            return shader != null ? new Material(shader) { color = color, name = name } : null;
+        }
+
+        private static GameObject AddPreviewPart(Transform parent, string name, PrimitiveType primitive,
+            Vector3 position, Vector3 scale, Quaternion rotation, Material material)
+        {
+            GameObject part = GameObject.CreatePrimitive(primitive);
+            part.name = name;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = position;
+            part.transform.localRotation = rotation;
+            part.transform.localScale = scale;
+            Collider collider = part.GetComponent<Collider>();
+            if (collider != null) UnityEngine.Object.Destroy(collider);
+            Renderer renderer = part.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            }
+            part.layer = PreviewLayer;
+            return part;
+        }
+
+        private static GameObject CreateGuaranteedPreviewOperator(Transform parent, int index)
+        {
+            if (parent == null) return null;
+            Color[] fabrics =
+            {
+                new Color(0.075f, 0.16f, 0.12f), new Color(0.10f, 0.16f, 0.25f),
+                new Color(0.48f, 0.34f, 0.18f), new Color(0.12f, 0.25f, 0.16f),
+                new Color(0.22f, 0.12f, 0.16f), new Color(0.30f, 0.27f, 0.20f)
+            };
+            Color fabric = fabrics[Mathf.Clamp(index, 0, fabrics.Length - 1)];
+            Material cloth = PreviewMaterial("PW_OperatorPreview_Cloth_" + index, fabric);
+            Material armor = PreviewMaterial("PW_OperatorPreview_Armor_" + index,
+                Color.Lerp(fabric, new Color(0.045f, 0.065f, 0.075f), 0.45f));
+            Material skin = PreviewMaterial("PW_OperatorPreview_Skin", new Color(0.66f, 0.43f, 0.31f));
+            Material metal = PreviewMaterial("PW_OperatorPreview_Metal", new Color(0.42f, 0.48f, 0.52f));
+            Material boots = PreviewMaterial("PW_OperatorPreview_Boots", new Color(0.055f, 0.045f, 0.035f));
+            Material visor = PreviewMaterial("PW_OperatorPreview_Visor", new Color(0.025f, 0.075f, 0.095f));
+
+            GameObject root = new GameObject("PW_Visible3DOperatorFallback_" + index);
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
+            AddPreviewPart(root.transform, "Torso", PrimitiveType.Cube,
+                new Vector3(0f, 0.99f, 0f), new Vector3(0.52f, 0.62f, 0.30f), Quaternion.identity, cloth);
+            AddPreviewPart(root.transform, "BallisticVest", PrimitiveType.Cube,
+                new Vector3(0f, 1.02f, 0.165f), new Vector3(0.43f, 0.48f, 0.09f), Quaternion.identity, armor);
+            AddPreviewPart(root.transform, "ChestPlate", PrimitiveType.Cube,
+                new Vector3(0f, 1.13f, 0.222f), new Vector3(0.27f, 0.25f, 0.025f), Quaternion.identity, metal);
+            AddPreviewPart(root.transform, "Neck", PrimitiveType.Cylinder,
+                new Vector3(0f, 1.34f, 0f), new Vector3(0.13f, 0.10f, 0.13f), Quaternion.identity, skin);
+            AddPreviewPart(root.transform, "Head", PrimitiveType.Sphere,
+                new Vector3(0f, 1.51f, 0f), new Vector3(0.255f, 0.30f, 0.24f), Quaternion.identity, skin);
+            AddPreviewPart(root.transform, "Helmet", PrimitiveType.Sphere,
+                new Vector3(0f, 1.64f, 0f), new Vector3(0.31f, 0.22f, 0.29f), Quaternion.identity, armor);
+            AddPreviewPart(root.transform, "Visor", PrimitiveType.Cube,
+                new Vector3(0f, 1.55f, 0.218f), new Vector3(0.30f, 0.07f, 0.025f), Quaternion.identity, visor);
+
+            AddPreviewPart(root.transform, "LeftShoulder", PrimitiveType.Sphere,
+                new Vector3(-0.34f, 1.20f, 0f), new Vector3(0.22f, 0.19f, 0.22f), Quaternion.identity, armor);
+            AddPreviewPart(root.transform, "RightShoulder", PrimitiveType.Sphere,
+                new Vector3(0.34f, 1.20f, 0f), new Vector3(0.22f, 0.19f, 0.22f), Quaternion.identity, armor);
+            AddPreviewPart(root.transform, "LeftArm", PrimitiveType.Capsule,
+                new Vector3(-0.39f, 0.97f, 0.02f), new Vector3(0.13f, 0.32f, 0.13f),
+                Quaternion.Euler(0f, 0f, -13f), cloth);
+            AddPreviewPart(root.transform, "RightArm", PrimitiveType.Capsule,
+                new Vector3(0.39f, 0.97f, 0.02f), new Vector3(0.13f, 0.32f, 0.13f),
+                Quaternion.Euler(0f, 0f, 13f), cloth);
+            AddPreviewPart(root.transform, "LeftForearm", PrimitiveType.Capsule,
+                new Vector3(-0.45f, 0.72f, 0.10f), new Vector3(0.115f, 0.25f, 0.12f),
+                Quaternion.Euler(0f, 0f, -7f), armor);
+            AddPreviewPart(root.transform, "RightForearm", PrimitiveType.Capsule,
+                new Vector3(0.45f, 0.72f, 0.10f), new Vector3(0.115f, 0.25f, 0.12f),
+                Quaternion.Euler(0f, 0f, 7f), armor);
+            AddPreviewPart(root.transform, "LeftHand", PrimitiveType.Sphere,
+                new Vector3(-0.45f, 0.56f, 0.12f), new Vector3(0.13f, 0.13f, 0.13f), Quaternion.identity, skin);
+            AddPreviewPart(root.transform, "RightHand", PrimitiveType.Sphere,
+                new Vector3(0.45f, 0.56f, 0.12f), new Vector3(0.13f, 0.13f, 0.13f), Quaternion.identity, skin);
+
+            AddPreviewPart(root.transform, "Belt", PrimitiveType.Cube,
+                new Vector3(0f, 0.72f, 0.015f), new Vector3(0.50f, 0.10f, 0.34f), Quaternion.identity, boots);
+            AddPreviewPart(root.transform, "LeftPouch", PrimitiveType.Cube,
+                new Vector3(-0.19f, 0.83f, 0.20f), new Vector3(0.12f, 0.16f, 0.09f), Quaternion.identity, armor);
+            AddPreviewPart(root.transform, "RightPouch", PrimitiveType.Cube,
+                new Vector3(0.19f, 0.83f, 0.20f), new Vector3(0.12f, 0.16f, 0.09f), Quaternion.identity, armor);
+
+            AddPreviewPart(root.transform, "LeftLeg", PrimitiveType.Capsule,
+                new Vector3(-0.15f, 0.34f, 0f), new Vector3(0.16f, 0.34f, 0.17f), Quaternion.identity, cloth);
+            AddPreviewPart(root.transform, "RightLeg", PrimitiveType.Capsule,
+                new Vector3(0.15f, 0.34f, 0f), new Vector3(0.16f, 0.34f, 0.17f), Quaternion.identity, cloth);
+            AddPreviewPart(root.transform, "LeftBoot", PrimitiveType.Cube,
+                new Vector3(-0.15f, 0.07f, 0.075f), new Vector3(0.24f, 0.13f, 0.36f), Quaternion.identity, boots);
+            AddPreviewPart(root.transform, "RightBoot", PrimitiveType.Cube,
+                new Vector3(0.15f, 0.07f, 0.075f), new Vector3(0.24f, 0.13f, 0.36f), Quaternion.identity, boots);
+
+            // A readable rifle silhouette on the operator preview ties the weapon
+            // selection pose together and distinguishes the six operator cards.
+            AddPreviewPart(root.transform, "PreviewRifleReceiver", PrimitiveType.Cube,
+                new Vector3(0.24f, 0.91f, 0.28f), new Vector3(0.075f, 0.075f, 0.42f),
+                Quaternion.Euler(0f, 0f, -8f), metal);
+            AddPreviewPart(root.transform, "PreviewRifleBarrel", PrimitiveType.Cylinder,
+                new Vector3(0.24f, 0.91f, 0.53f), new Vector3(0.025f, 0.19f, 0.025f),
+                Quaternion.Euler(90f, 0f, 0f), metal);
+
+            SetLayerRecursive(root, PreviewLayer);
+            return root;
         }
 
         private static void SetLayerRecursive(GameObject root, int layer)
@@ -360,8 +475,8 @@ namespace PersiaWar.Unity2D5D
             {
                 if (entry.fallbackModel != null)
                 {
-                    entry.fallbackModel.gameObject.SetActive(false);
-                    Destroy(entry.fallbackModel.gameObject);
+                    entry.fallbackModel.SetActive(false);
+                    Destroy(entry.fallbackModel);
                     entry.fallbackModel = null;
                 }
                 entry.importedModelShown = true;
@@ -370,7 +485,7 @@ namespace PersiaWar.Unity2D5D
             }
             else if (!importedReady && entry.fallbackModel != null)
             {
-                entry.fallbackModel.gameObject.SetActive(true);
+                entry.fallbackModel.SetActive(true);
             }
 
             if (!entry.boundsReady)
