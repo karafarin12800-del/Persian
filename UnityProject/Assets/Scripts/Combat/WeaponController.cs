@@ -748,6 +748,22 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        public void RebindCharacterWeaponMount()
+        {
+            weaponMount = null;
+            characterRig = null;
+            BindCharacterWeaponMount();
+            if (weaponMount != null)
+            {
+                RefreshWeaponVisual();
+                StartupCheckpoint.Set("PlayerWeaponAttachedToHand");
+            }
+            else
+            {
+                StartupCheckpoint.Set("PlayerWeaponHandSocketNotReady");
+            }
+        }
+
         private void BindCharacterWeaponMount()
         {
             if (weaponMount != null)
