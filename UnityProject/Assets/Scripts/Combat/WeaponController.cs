@@ -361,6 +361,36 @@ namespace PersiaWar.Unity2D5D
             UpdateRangeIndicator();
         }
 
+        private void UpdateMountedWeaponPose()
+        {
+            bool pistol = weaponKind == WeaponKind.LightPistol;
+            bool heavy = weaponKind == WeaponKind.HeavyMachineGun;
+            if (weaponMount != null)
+            {
+                // Recompute from the current player heading every frame. The mount
+                // may finish loading or the player may turn after WeaponController.Awake;
+                // caching the initial hand-space direction leaves the first rifle vertical
+                // until the next pickup/swap happens to call RefreshWeaponVisual again.
+                Vector3 worldForward = player != null ? player.transform.forward : transform.forward;
+                Vector3 worldUp = player != null ? player.transform.up : transform.up;
+                Vector3 localForward = weaponMount.InverseTransformDirection(worldForward);
+                Vector3 localUp = weaponMount.InverseTransformDirection(worldUp);
+                Quaternion handAligned = localForward.sqrMagnitude > 0.0001f
+                    ? Quaternion.LookRotation(localForward.normalized,
+                        localUp.sqrMagnitude > 0.0001f ? localUp.normalized : Vector3.up)
+                    : Quaternion.identity;
+                mountedGunGripRotation = handAligned * (pistol
+                    ? Quaternion.Euler(0f, 0f, 3f)
+                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity));
+            }
+            else
+            {
+                mountedGunGripRotation = pistol
+                    ? Quaternion.Euler(0f, 0f, 3f)
+                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity);
+            }
+        }
+
         private void RefreshWeaponVisual()
         {
             if (gunRoot == null) return;
@@ -408,26 +438,7 @@ namespace PersiaWar.Unity2D5D
                     : (heavy
                         ? new Vector3(0.40f, 1.04f, 0.48f)
                         : new Vector3(0.34f, 1.02f, 0.42f)));
-            if (weaponMount != null)
-            {
-                // Imported Mixamo hand bones do not share the same local forward axis
-                // as the procedural CharacterRig socket. Aim the rifle's +Z barrel
-                // along the owning character's forward direction in hand-local space.
-                Vector3 localForward = weaponMount.InverseTransformDirection(transform.forward);
-                Vector3 localUp = weaponMount.InverseTransformDirection(transform.up);
-                Quaternion handAligned = localForward.sqrMagnitude > 0.0001f
-                    ? Quaternion.LookRotation(localForward.normalized, localUp.sqrMagnitude > 0.0001f ? localUp.normalized : Vector3.up)
-                    : Quaternion.identity;
-                mountedGunGripRotation = handAligned * (pistol
-                    ? Quaternion.Euler(0f, 0f, 3f)
-                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity));
-            }
-            else
-            {
-                mountedGunGripRotation = pistol
-                    ? Quaternion.Euler(0f, 0f, 3f)
-                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity);
-            }
+            UpdateMountedWeaponPose();
             gunRoot.localPosition = gunRestLocalPosition;
             gunRoot.localRotation = weaponMount != null ? mountedGunGripRotation : Quaternion.identity;
 
@@ -689,6 +700,9 @@ namespace PersiaWar.Unity2D5D
                 if (weaponMount != null)
                     RefreshWeaponVisual();
             }
+
+            if (weaponMount != null)
+                UpdateMountedWeaponPose();
 
             if (gunRoot != null)
             {
