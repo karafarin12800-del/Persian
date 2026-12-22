@@ -18,9 +18,35 @@ namespace PersiaWar.Unity2D5D
         public bool IsReady { get; private set; }
         public bool Failed { get; private set; }
 
+        private const int PreviewLayer = 31;
         private GltfImport importer;
         private Animation legacyAnimation;
         private Coroutine loadRoutine;
+
+        private static void SetLayerRecursive(GameObject root, int layer)
+        {
+            if (root == null) return;
+            root.layer = layer;
+            for (int i = 0; i < root.transform.childCount; i++)
+                SetLayerRecursive(root.transform.GetChild(i).gameObject, layer);
+        }
+
+        private static void NormalizeModelHeight(GameObject root, float targetHeight)
+        {
+            if (root == null) return;
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds bounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null || !renderers[i].enabled) continue;
+                if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
+                else bounds.Encapsulate(renderers[i].bounds);
+            }
+            if (!hasBounds || bounds.size.y < 0.01f) return;
+            float factor = Mathf.Clamp(targetHeight / bounds.size.y, 0.20f, 8f);
+            root.transform.localScale *= factor;
+        }
 
         public void BeginLoad(Transform parent, string fileName)
         {
@@ -77,6 +103,11 @@ namespace PersiaWar.Unity2D5D
                     Fail(fileName + ": " + reason);
                     yield break;
                 }
+
+                // The free models use different authoring units. Normalize every
+                // operator to a consistent ~1.72m height before the carousel frames it.
+                NormalizeModelHeight(sceneRoot, 1.72f);
+                SetLayerRecursive(sceneRoot, PreviewLayer);
             }
 
             legacyAnimation = GetComponentInChildren<Animation>(true);
