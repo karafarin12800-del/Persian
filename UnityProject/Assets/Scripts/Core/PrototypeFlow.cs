@@ -2369,56 +2369,91 @@ namespace PersiaWar.Unity2D5D
             Rect panel = GetWeaponArmoryPanelRect();
             float scale = GetUiScale();
             storeCoins = PlayerPrefs.GetInt("PW.StoreCoins", 500);
-            Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.004f, 0.012f, 0.025f, 0.84f));
-            Fill(new Rect(panel.x + 4f * scale, panel.y + 6f * scale, panel.width, panel.height),
-                new Color(0f, 0f, 0f, 0.38f));
+            int selectedIndex = Mathf.Clamp(GetArmoryIndex((WeaponController.WeaponKind)selectedStoreWeaponKind), 0, ArmoryWeapons.Length - 1);
+            bool owned = IsArmoryWeaponOwned(selectedIndex);
+            bool equipped = selectedStoreWeaponKind == (int)ArmoryWeapons[selectedIndex];
+            Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.004f, 0.012f, 0.025f, 0.88f));
+            Fill(new Rect(panel.x + 5f * scale, panel.y + 7f * scale, panel.width, panel.height), new Color(0f, 0f, 0f, 0.38f));
             Fill(panel, new Color(0.025f, 0.055f, 0.085f, 0.98f));
             Fill(new Rect(panel.x, panel.y, panel.width, 5f * scale), new Color(0.20f, 0.86f, 0.94f, 1f));
             GUI.Label(new Rect(panel.x + 16f * scale, panel.y + 8f * scale,
                 panel.width - 32f * scale, 42f * scale), "WEAPON ARMORY", menuHeaderStyle);
             GUI.Label(new Rect(panel.x + 18f * scale, panel.y + 48f * scale,
-                panel.width - 36f * scale, 26f * scale), "6 MODELS  •  2 FREE  •  4 COIN UNLOCKS", menuSmallStyle);
+                panel.width - 36f * scale, 26f * scale), "SELECT • INSPECT • EQUIP", menuSmallStyle);
             GUI.Label(new Rect(panel.xMax - 180f * scale, panel.y + 10f * scale,
                 164f * scale, 30f * scale), "COINS  " + storeCoins, menuBodyStyle);
 
-            for (int i = 0; i < ArmoryWeapons.Length; i++)
+            bool landscape = Screen.width >= Screen.height;
+            float bodyTop = panel.y + 84f * scale;
+            float bodyBottom = panel.yMax - 76f * scale;
+            float bodyHeight = bodyBottom - bodyTop;
+            float previewWidth = landscape ? panel.width * 0.53f : panel.width * 0.88f;
+            float previewHeight = landscape ? bodyHeight * 0.92f : bodyHeight * 0.48f;
+            float previewX = landscape ? panel.x + 18f * scale : panel.x + (panel.width - previewWidth) * 0.5f;
+            float previewY = landscape ? bodyTop + (bodyHeight - previewHeight) * 0.5f : bodyTop + 2f * scale;
+            Rect previewPanel = new Rect(previewX, previewY, previewWidth, previewHeight);
+            Fill(previewPanel, new Color(0.045f, 0.11f, 0.15f, 0.94f));
+            Fill(new Rect(previewPanel.x, previewPanel.y, previewPanel.width, 4f * scale),
+                new Color(0.23f, 0.89f, 0.92f, 1f));
+            Rect modelRect = new Rect(previewPanel.x + 18f * scale, previewPanel.y + 14f * scale,
+                previewPanel.width - 36f * scale, previewPanel.height - 28f * scale);
+            ModelPreview.Draw(modelRect, ArmoryModels[selectedIndex]);
+
+            float arrowSize = Mathf.Clamp(58f * scale, 46f, 76f);
+            Rect prev = new Rect(previewPanel.x - arrowSize * 0.48f, previewPanel.center.y - arrowSize * 0.5f,
+                arrowSize, arrowSize);
+            Rect next = new Rect(previewPanel.xMax - arrowSize * 0.52f, previewPanel.center.y - arrowSize * 0.5f,
+                arrowSize, arrowSize);
+            if (DrawCarouselArrow(prev, "‹"))
+                selectedStoreWeaponKind = (int)ArmoryWeapons[(selectedIndex - 1 + ArmoryWeapons.Length) % ArmoryWeapons.Length];
+            if (DrawCarouselArrow(next, "›"))
+                selectedStoreWeaponKind = (int)ArmoryWeapons[(selectedIndex + 1) % ArmoryWeapons.Length];
+
+            float infoWidth = landscape ? panel.width * 0.34f : panel.width * 0.90f;
+            float infoHeight = landscape ? bodyHeight * 0.88f : bodyHeight * 0.40f;
+            float infoX = landscape ? panel.xMax - infoWidth - 18f * scale : panel.x + (panel.width - infoWidth) * 0.5f;
+            float infoY = landscape ? bodyTop + (bodyHeight - infoHeight) * 0.5f : previewPanel.yMax + 8f * scale;
+            Rect info = new Rect(infoX, infoY, infoWidth, infoHeight);
+            Fill(info, new Color(0.035f, 0.075f, 0.11f, 0.96f));
+            Fill(new Rect(info.x, info.y, info.width, 3f * scale), new Color(0.82f, 0.61f, 0.25f, 1f));
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 8f * scale, info.width - 24f * scale, 32f * scale),
+                ArmoryNames[selectedIndex], menuHeaderStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 42f * scale, info.width - 24f * scale, 22f * scale),
+                ArmoryRoles[selectedIndex] + "  •  " + (owned ? (equipped ? "EQUIPPED" : "OWNED") : "LOCKED"),
+                menuSmallStyle);
+
+            string[] statLabels = { "DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE" };
+            int[][] weaponStats =
             {
-                Rect card = GetWeaponArmoryCardRect(i);
-                bool owned = IsArmoryWeaponOwned(i);
-                bool equipped = selectedStoreWeaponKind == (int)ArmoryWeapons[i];
-                Fill(card, new Color(0.035f, 0.075f, 0.11f, 0.94f));
-                Fill(new Rect(card.x, card.y, card.width, 3f * scale),
-                    equipped ? new Color(0.22f, 0.91f, 0.92f, 1f)
-                        : new Color(0.36f, 0.52f, 0.63f, 0.70f));
-                Fill(new Rect(card.x + 5f * scale, card.y + 5f * scale,
-                    card.width - 10f * scale, card.height * 0.47f),
-                    new Color(0.055f, 0.12f, 0.16f, 0.78f));
-                if (equipped)
-                    Fill(new Rect(card.x + 5f * scale, card.y + 5f * scale,
-                        card.width - 10f * scale, 3f * scale), new Color(0.24f, 0.91f, 0.90f, 1f));
-                Rect preview = new Rect(card.x + card.width * 0.10f, card.y + 7f * scale,
-                    card.width * 0.80f, card.height * 0.46f);
-                ModelPreview.Draw(preview, ArmoryModels[i]);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.50f,
-                    card.width - 10f * scale, 20f * scale), ArmoryNames[i], menuSmallStyle);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.60f,
-                    card.width - 10f * scale, 16f * scale), ArmoryRoles[i], menuSmallStyle);
-                string status = equipped ? "EQUIPPED"
-                    : owned ? "OWNED"
-                    : (ArmoryPrices[i] + " COINS");
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.69f,
-                    card.width - 10f * scale, 18f * scale), status, menuBodyStyle);
-                string action = equipped ? "EQUIPPED" : (owned ? "EQUIP" : "UNLOCK");
-                if (DrawFantasyButton(GetWeaponArmoryActionRect(i), action, equipped))
-                    PurchaseOrEquipArmoryWeapon(i);
+                new[] { 38, 42, 12, 48 }, new[] { 76, 78, 60, 82 },
+                new[] { 92, 54, 92, 86 }, new[] { 96, 18, 0, 12 },
+                new[] { 88, 72, 66, 94 }, new[] { 100, 12, 0, 8 }
+            };
+            float[] statY = { 78f, 118f, 158f, 198f };
+            for (int i = 0; i < statLabels.Length; i++)
+            {
+                float y = info.y + statY[i] * scale;
+                if (y + 20f * scale > info.yMax - 44f * scale) break;
+                GUI.Label(new Rect(info.x + 12f * scale, y, info.width * 0.36f, 20f * scale), statLabels[i], menuSmallStyle);
+                Rect track = new Rect(info.x + info.width * 0.40f, y + 6f * scale, info.width * 0.42f, 8f * scale);
+                Fill(track, new Color(0.10f, 0.17f, 0.21f, 1f));
+                Fill(new Rect(track.x, track.y, track.width * weaponStats[selectedIndex][i] / 100f, track.height),
+                    new Color(0.22f, 0.82f, 0.88f, 1f));
             }
+            string price = owned ? (equipped ? "CURRENTLY EQUIPPED" : "AVAILABLE TO EQUIP") : ("UNLOCK FOR " + ArmoryPrices[selectedIndex] + " COINS");
+            GUI.Label(new Rect(info.x + 12f * scale, info.yMax - 32f * scale, info.width - 24f * scale, 24f * scale),
+                price, menuSmallStyle);
+
+            float actionWidth = landscape ? info.width : Mathf.Min(panel.width - 44f * scale, 420f * scale);
+            Rect actionRect = new Rect(landscape ? info.center.x - actionWidth * 0.5f : panel.center.x - actionWidth * 0.5f,
+                panel.yMax - 66f * scale, actionWidth, 42f * scale);
+            string action = equipped ? "EQUIPPED" : (owned ? "EQUIP WEAPON" : "UNLOCK WEAPON");
+            if (DrawFantasyButton(actionRect, action, equipped))
+                PurchaseOrEquipArmoryWeapon(selectedIndex);
 
             if (!string.IsNullOrEmpty(lobbyNotice) && Time.unscaledTime < lobbyNoticeUntil)
-            {
-                Rect notice = new Rect(panel.x + 12f * scale, panel.yMax - 58f * scale,
-                    panel.width - 24f * scale, 28f * scale);
-                GUI.Label(notice, lobbyNotice, menuSmallStyle);
-            }
+                GUI.Label(new Rect(panel.x + 12f * scale, panel.yMax - 24f * scale, panel.width - 24f * scale, 20f * scale),
+                    lobbyNotice, menuSmallStyle);
             if (DrawFantasyButton(GetLobbyBackRect(), "BACK TO COMMAND", false))
             {
                 ModelPreview.ReleaseAll();
@@ -2776,6 +2811,27 @@ namespace PersiaWar.Unity2D5D
                     continue;
 
                 Vector2 gui = new Vector2(touch.position.x, Screen.height - touch.position.y);
+                Rect safe = GetSafeGuiRect();
+                float carouselSize = Mathf.Clamp(58f * GetUiScale(), 46f, 76f);
+                float contentTop = GetHeroSelectCardsTop() - 8f * GetUiScale();
+                float contentBottom = safe.yMax - 68f * GetUiScale();
+                float previewWidth = Screen.width >= Screen.height ? safe.width * 0.46f : safe.width * 0.86f;
+                float previewX = Screen.width >= Screen.height ? safe.x + safe.width * 0.20f : safe.x + (safe.width - previewWidth) * 0.5f;
+                float previewHeight = Screen.width >= Screen.height ? (contentBottom - contentTop) * 0.94f : (contentBottom - contentTop) * 0.58f;
+                float previewY = Screen.width >= Screen.height ? contentTop + ((contentBottom - contentTop) - previewHeight) * 0.5f : contentTop + 4f * GetUiScale();
+                Rect previewPanel = new Rect(previewX, previewY, previewWidth, previewHeight);
+                Rect prevHero = new Rect(previewPanel.x - carouselSize * 0.52f, previewPanel.center.y - carouselSize * 0.5f, carouselSize, carouselSize);
+                Rect nextHero = new Rect(previewPanel.xMax - carouselSize * 0.48f, previewPanel.center.y - carouselSize * 0.5f, carouselSize, carouselSize);
+                if (prevHero.Contains(gui))
+                {
+                    selectedHero = (selectedHero - 1 + HeroNames.Length) % HeroNames.Length;
+                    return;
+                }
+                if (nextHero.Contains(gui))
+                {
+                    selectedHero = (selectedHero + 1) % HeroNames.Length;
+                    return;
+                }
                 if (stageNumber >= 2 && stageTwoShopOpen)
                 {
                     Rect shopBack = new Rect(Screen.width * 0.5f - 160f, Screen.height - 104f, 320f, 62f);
@@ -2843,73 +2899,255 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        private bool DrawCarouselArrow(Rect rect, string glyph)
+        {
+            float scale = GetUiScale();
+            Fill(new Rect(rect.x + 3f * scale, rect.y + 4f * scale, rect.width, rect.height),
+                new Color(0f, 0f, 0f, 0.32f));
+            Fill(rect, new Color(0.045f, 0.15f, 0.19f, 0.96f));
+            Fill(new Rect(rect.x, rect.y, rect.width, 3f * scale),
+                new Color(0.22f, 0.86f, 0.92f, 1f));
+            return GUI.Button(rect, glyph, menuHeaderStyle);
+        }
+
         private void DrawHeroSelect()
         {
             bool landscape = Screen.width >= Screen.height;
             float scale = GetUiScale();
+            Rect safe = GetSafeGuiRect();
             Rect header = GetHeaderRect();
-            float titleTop = header.yMax + 8f * scale;
-            float titleHeight = 40f * scale;
-            float hintTop = titleTop + titleHeight + 2f * scale;
-            float hintHeight = 26f * scale;
-
-            GUI.Label(new Rect(18f * scale, titleTop, Screen.width - 36f * scale, titleHeight),
-                stageNumber >= 2 ? "STAGE " + stageNumber + "  •  CHOOSE YOUR HERO" : "CHOOSE YOUR HERO",
+            float top = header.yMax + 8f * scale;
+            GUI.Label(new Rect(safe.x + 8f * scale, top, safe.width - 16f * scale, 42f * scale),
+                stageNumber >= 2 ? "STAGE " + stageNumber + "  •  SELECT YOUR OPERATOR" : "SELECT YOUR OPERATOR",
                 menuHeaderStyle);
 
-            string heroHint = stageNumber >= 2
-                ? (IsAnahitaUnlocked()
-                    ? "FIVE HEROES AVAILABLE  •  DESERT KNIGHT REMAINS LOCKED"
-                    : "FOUR HEROES AVAILABLE  •  RESCUE ANAHITA  •  DESERT KNIGHT LOCKED")
-                : "ARDESHIR + THREE FIELD OPERATIVES AVAILABLE  •  RESCUE ANAHITA";
-            GUI.Label(new Rect(20f * scale, hintTop, Screen.width - 40f * scale, hintHeight),
-                heroHint, menuSmallStyle);
+            int count = HeroNames.Length;
+            selectedHero = Mathf.Clamp(selectedHero, 0, count - 1);
+            bool unlocked = IsHeroUnlocked(selectedHero);
+            float footerHeight = (landscape ? 54f : 66f) * scale;
+            float footerY = safe.yMax - footerHeight - 8f * scale;
+            float contentTop = top + 48f * scale;
+            float contentBottom = footerY - 12f * scale;
+            float contentHeight = Mathf.Max(150f * scale, contentBottom - contentTop);
 
-            for (int i = 0; i < HeroNames.Length; i++)
+            // Premium full-body operator stage: the character owns the visual focus.
+            float previewWidth = landscape ? safe.width * 0.46f : safe.width * 0.86f;
+            float previewHeight = landscape ? contentHeight * 0.94f : contentHeight * 0.58f;
+            float previewX = landscape ? safe.x + safe.width * 0.20f : safe.x + (safe.width - previewWidth) * 0.5f;
+            float previewY = landscape ? contentTop + (contentHeight - previewHeight) * 0.5f : contentTop + 4f * scale;
+            Rect previewPanel = new Rect(previewX, previewY, previewWidth, previewHeight);
+            Fill(new Rect(previewPanel.x + 5f * scale, previewPanel.y + 7f * scale,
+                previewPanel.width, previewPanel.height), new Color(0f, 0f, 0f, 0.35f));
+            Fill(previewPanel, new Color(0.025f, 0.075f, 0.11f, 0.94f));
+            Fill(new Rect(previewPanel.x, previewPanel.y, previewPanel.width, 4f * scale),
+                new Color(0.22f, 0.88f, 0.93f, 1f));
+            Fill(new Rect(previewPanel.x, previewPanel.yMax - 3f * scale, previewPanel.width, 3f * scale),
+                new Color(0.82f, 0.61f, 0.25f, 0.9f));
+
+            float arrowSize = Mathf.Clamp(58f * scale, 46f, 76f);
+            Rect prev = new Rect(previewPanel.x - arrowSize * 0.52f,
+                previewPanel.center.y - arrowSize * 0.5f, arrowSize, arrowSize);
+            Rect next = new Rect(previewPanel.xMax - arrowSize * 0.48f,
+                previewPanel.center.y - arrowSize * 0.5f, arrowSize, arrowSize);
+            if (DrawCarouselArrow(prev, "‹") && count > 0)
+                selectedHero = (selectedHero - 1 + count) % count;
+            if (DrawCarouselArrow(next, "›") && count > 0)
+                selectedHero = (selectedHero + 1) % count;
+
+            Rect figure = new Rect(previewPanel.x + 18f * scale, previewPanel.y + 12f * scale,
+                previewPanel.width - 36f * scale, previewPanel.height - 24f * scale);
+            DrawHeroPortrait(figure, selectedHero);
+
+            // Operator intel panel.
+            float infoWidth = landscape ? safe.width * 0.27f : safe.width * 0.92f;
+            float infoHeight = landscape ? contentHeight * 0.82f : contentHeight * 0.30f;
+            float infoX = landscape ? safe.xMax - infoWidth - 12f * scale : safe.x + (safe.width - infoWidth) * 0.5f;
+            float infoY = landscape ? contentTop + (contentHeight - infoHeight) * 0.5f : previewPanel.yMax + 7f * scale;
+            Rect info = new Rect(infoX, infoY, infoWidth, infoHeight);
+            Fill(info, new Color(0.025f, 0.06f, 0.09f, 0.96f));
+            Fill(new Rect(info.x, info.y, info.width, 3f * scale), new Color(0.82f, 0.61f, 0.25f, 1f));
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 8f * scale,
+                info.width - 24f * scale, 24f * scale), "OPERATOR DOSSIER", menuSmallStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 34f * scale,
+                info.width - 24f * scale, 34f * scale), HeroNames[selectedHero], menuHeaderStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 69f * scale,
+                info.width - 24f * scale, 22f * scale),
+                unlocked ? (selectedHero == 0 ? "ROYAL COMMAND  •  ACTIVE" : "FIELD OPERATIVE  •  AVAILABLE") : "RESTRICTED OPERATIVE",
+                menuSmallStyle);
+
+            string[] statNames = { "POWER", "SPEED", "ARMOR", "TACTICS" };
+            int[][] statValues =
             {
-                Rect card = GetHeroCardRect(i);
-                bool unlocked = IsHeroUnlocked(i);
-                DrawHeroCard(card, i, i == selectedHero, unlocked);
-                if (GUI.Button(card, GUIContent.none, GUIStyle.none) && unlocked)
-                    selectedHero = i;
+                new[] { 92, 72, 88, 90 }, new[] { 66, 88, 58, 86 },
+                new[] { 82, 70, 84, 74 }, new[] { 68, 96, 62, 91 },
+                new[] { 78, 84, 70, 88 }, new[] { 94, 64, 96, 68 }
+            };
+            float statTop = info.y + 102f * scale;
+            float statGap = Mathf.Max(18f * scale, (info.height - 150f * scale) / 4f);
+            for (int i = 0; i < 4; i++)
+            {
+                float y = statTop + i * statGap;
+                GUI.Label(new Rect(info.x + 12f * scale, y, info.width * 0.34f, 20f * scale),
+                    statNames[i], menuSmallStyle);
+                Rect track = new Rect(info.x + info.width * 0.38f, y + 6f * scale,
+                    info.width * 0.50f, 8f * scale);
+                Fill(track, new Color(0.10f, 0.17f, 0.21f, 1f));
+                Fill(new Rect(track.x, track.y, track.width * statValues[selectedHero][i] / 100f, track.height),
+                    i == 0 ? new Color(0.91f, 0.61f, 0.23f, 1f) : new Color(0.20f, 0.82f, 0.88f, 1f));
+                GUI.Label(new Rect(track.xMax + 4f * scale, y, 28f * scale, 20f * scale),
+                    statValues[selectedHero][i].ToString(), menuSmallStyle);
             }
 
+            string unlockState = unlocked ? "STATUS  •  READY FOR DEPLOYMENT"
+                : (selectedHero == 1 ? "UNLOCK  •  RESCUE IN STAGE 1" : "STATUS  •  LOCKED");
+            GUI.Label(new Rect(info.x + 12f * scale, info.yMax - 28f * scale,
+                info.width - 24f * scale, 22f * scale), unlockState, menuSmallStyle);
+
+            GUI.Label(new Rect(safe.x + 8f * scale, footerY - 24f * scale, safe.width - 16f * scale, 20f * scale),
+                (selectedHero + 1) + " / " + count + "   •   TAP ARROWS TO BROWSE OPERATORS",
+                menuSmallStyle);
             string continueLabel = stageNumber >= 2
-                ? (stageNumber == 3
-                    ? "CONTINUE TO TRANSPORT"
-                    : stageNumber == 4
-                        ? "CONTINUE TO WEAPON SELECT"
-                        : (selectedHero == stageTwoOriginalHero
-                            ? "KEEP CURRENT HERO  •  CONTINUE"
-                            : "USE SELECTED HERO  •  CONTINUE"))
+                ? (stageNumber == 3 ? "CONTINUE TO TRANSPORT"
+                    : stageNumber == 4 ? "CONTINUE TO WEAPON SELECT"
+                    : (selectedHero == stageTwoOriginalHero ? "KEEP CURRENT HERO  •  CONTINUE" : "USE SELECTED HERO  •  CONTINUE"))
                 : "SELECT SPAWN POINT";
-
-            Rect safe = GetSafeGuiRect();
-            float footerHeight = (landscape ? 48f : 62f) * scale;
-            float footerBottom = 10f * scale;
-            float footerY = safe.yMax - footerHeight - footerBottom;
-
             if (stageNumber >= 2)
             {
-                float gapButtons = 12f * scale;
-                float shopWidth = Mathf.Clamp(safe.width * 0.17f, 145f * scale, 225f * scale);
-                float continueWidth = Mathf.Min(420f * scale,
-                    safe.width - 48f * scale - shopWidth - gapButtons);
-                float groupWidth = continueWidth + gapButtons + shopWidth;
-                float left = safe.x + (safe.width - groupWidth) * 0.5f;
-                Rect continueRect = new Rect(left, footerY, continueWidth, footerHeight);
-                Rect shopRect = new Rect(continueRect.xMax + gapButtons, footerY, shopWidth, footerHeight);
-                if (DrawFantasyButton(continueRect, continueLabel, true))
+                float gap = 10f * scale;
+                float shopWidth = Mathf.Clamp(safe.width * 0.18f, 138f * scale, 220f * scale);
+                float continueWidth = Mathf.Max(150f * scale, safe.width - shopWidth - gap - 36f * scale);
+                float total = continueWidth + gap + shopWidth;
+                float x = safe.x + (safe.width - total) * 0.5f;
+                if (DrawFantasyButton(new Rect(x, footerY, continueWidth, footerHeight), continueLabel, true))
                     ContinueFromHeroSelection();
-                if (DrawFantasyButton(shopRect, "HERO SHOP  ✦", false))
+                if (DrawFantasyButton(new Rect(x + continueWidth + gap, footerY, shopWidth, footerHeight), "HERO SHOP", false))
                     stageTwoShopOpen = true;
             }
             else
             {
-                float buttonWidth = Mathf.Min(360f * scale, safe.width - 48f * scale);
-                Rect continueRect = new Rect(safe.x + (safe.width - buttonWidth) * 0.5f,
-                    footerY, buttonWidth, footerHeight);
-                if (DrawFantasyButton(continueRect, continueLabel, true))
+                float buttonWidth = Mathf.Min(380f * scale, safe.width - 36f * scale);
+                if (DrawFantasyButton(new Rect(safe.center.x - buttonWidth * 0.5f, footerY, buttonWidth, footerHeight),
+                    continueLabel, true))
+                    EnterDropMap();
+            }
+        }
+        {
+            bool landscape = Screen.width >= Screen.height;
+            float scale = GetUiScale();
+            Rect safe = GetSafeGuiRect();
+            Rect header = GetHeaderRect();
+            float top = header.yMax + 8f * scale;
+            GUI.Label(new Rect(safe.x + 8f * scale, top, safe.width - 16f * scale, 42f * scale),
+                stageNumber >= 2 ? "STAGE " + stageNumber + "  •  SELECT YOUR OPERATOR" : "SELECT YOUR OPERATOR",
+                menuHeaderStyle);
+
+            int count = HeroNames.Length;
+            selectedHero = Mathf.Clamp(selectedHero, 0, count - 1);
+            bool unlocked = IsHeroUnlocked(selectedHero);
+            float footerHeight = (landscape ? 54f : 66f) * scale;
+            float footerY = safe.yMax - footerHeight - 8f * scale;
+            float contentTop = top + 48f * scale;
+            float contentBottom = footerY - 12f * scale;
+            float contentHeight = Mathf.Max(150f * scale, contentBottom - contentTop);
+
+            // Premium full-body operator stage: the character owns the visual focus.
+            float previewWidth = landscape ? safe.width * 0.46f : safe.width * 0.86f;
+            float previewHeight = landscape ? contentHeight * 0.94f : contentHeight * 0.58f;
+            float previewX = landscape ? safe.x + safe.width * 0.20f : safe.x + (safe.width - previewWidth) * 0.5f;
+            float previewY = landscape ? contentTop + (contentHeight - previewHeight) * 0.5f : contentTop + 4f * scale;
+            Rect previewPanel = new Rect(previewX, previewY, previewWidth, previewHeight);
+            Fill(new Rect(previewPanel.x + 5f * scale, previewPanel.y + 7f * scale,
+                previewPanel.width, previewPanel.height), new Color(0f, 0f, 0f, 0.35f));
+            Fill(previewPanel, new Color(0.025f, 0.075f, 0.11f, 0.94f));
+            Fill(new Rect(previewPanel.x, previewPanel.y, previewPanel.width, 4f * scale),
+                new Color(0.22f, 0.88f, 0.93f, 1f));
+            Fill(new Rect(previewPanel.x, previewPanel.yMax - 3f * scale, previewPanel.width, 3f * scale),
+                new Color(0.82f, 0.61f, 0.25f, 0.9f));
+
+            float arrowSize = Mathf.Clamp(58f * scale, 46f, 76f);
+            Rect prev = new Rect(previewPanel.x - arrowSize * 0.52f,
+                previewPanel.center.y - arrowSize * 0.5f, arrowSize, arrowSize);
+            Rect next = new Rect(previewPanel.xMax - arrowSize * 0.48f,
+                previewPanel.center.y - arrowSize * 0.5f, arrowSize, arrowSize);
+            if (DrawCarouselArrow(prev, "‹") && count > 0)
+                selectedHero = (selectedHero - 1 + count) % count;
+            if (DrawCarouselArrow(next, "›") && count > 0)
+                selectedHero = (selectedHero + 1) % count;
+
+            Rect figure = new Rect(previewPanel.x + 18f * scale, previewPanel.y + 12f * scale,
+                previewPanel.width - 36f * scale, previewPanel.height - 24f * scale);
+            DrawHeroPortrait(figure, selectedHero);
+
+            // Operator intel panel.
+            float infoWidth = landscape ? safe.width * 0.27f : safe.width * 0.92f;
+            float infoHeight = landscape ? contentHeight * 0.82f : contentHeight * 0.30f;
+            float infoX = landscape ? safe.xMax - infoWidth - 12f * scale : safe.x + (safe.width - infoWidth) * 0.5f;
+            float infoY = landscape ? contentTop + (contentHeight - infoHeight) * 0.5f : previewPanel.yMax + 7f * scale;
+            Rect info = new Rect(infoX, infoY, infoWidth, infoHeight);
+            Fill(info, new Color(0.025f, 0.06f, 0.09f, 0.96f));
+            Fill(new Rect(info.x, info.y, info.width, 3f * scale), new Color(0.82f, 0.61f, 0.25f, 1f));
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 8f * scale,
+                info.width - 24f * scale, 24f * scale), "OPERATOR DOSSIER", menuSmallStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 34f * scale,
+                info.width - 24f * scale, 34f * scale), HeroNames[selectedHero], menuHeaderStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 69f * scale,
+                info.width - 24f * scale, 22f * scale),
+                unlocked ? (selectedHero == 0 ? "ROYAL COMMAND  •  ACTIVE" : "FIELD OPERATIVE  •  AVAILABLE") : "RESTRICTED OPERATIVE",
+                menuSmallStyle);
+
+            string[] statNames = { "POWER", "SPEED", "ARMOR", "TACTICS" };
+            int[][] statValues =
+            {
+                new[] { 92, 72, 88, 90 }, new[] { 66, 88, 58, 86 },
+                new[] { 82, 70, 84, 74 }, new[] { 68, 96, 62, 91 },
+                new[] { 78, 84, 70, 88 }, new[] { 94, 64, 96, 68 }
+            };
+            float statTop = info.y + 102f * scale;
+            float statGap = Mathf.Max(18f * scale, (info.height - 150f * scale) / 4f);
+            for (int i = 0; i < 4; i++)
+            {
+                float y = statTop + i * statGap;
+                GUI.Label(new Rect(info.x + 12f * scale, y, info.width * 0.34f, 20f * scale),
+                    statNames[i], menuSmallStyle);
+                Rect track = new Rect(info.x + info.width * 0.38f, y + 6f * scale,
+                    info.width * 0.50f, 8f * scale);
+                Fill(track, new Color(0.10f, 0.17f, 0.21f, 1f));
+                Fill(new Rect(track.x, track.y, track.width * statValues[selectedHero][i] / 100f, track.height),
+                    i == 0 ? new Color(0.91f, 0.61f, 0.23f, 1f) : new Color(0.20f, 0.82f, 0.88f, 1f));
+                GUI.Label(new Rect(track.xMax + 4f * scale, y, 28f * scale, 20f * scale),
+                    statValues[selectedHero][i].ToString(), menuSmallStyle);
+            }
+
+            string unlockState = unlocked ? "STATUS  •  READY FOR DEPLOYMENT"
+                : (selectedHero == 1 ? "UNLOCK  •  RESCUE IN STAGE 1" : "STATUS  •  LOCKED");
+            GUI.Label(new Rect(info.x + 12f * scale, info.yMax - 28f * scale,
+                info.width - 24f * scale, 22f * scale), unlockState, menuSmallStyle);
+
+            GUI.Label(new Rect(safe.x + 8f * scale, footerY - 24f * scale, safe.width - 16f * scale, 20f * scale),
+                (selectedHero + 1) + " / " + count + "   •   TAP ARROWS TO BROWSE OPERATORS",
+                menuSmallStyle);
+            string continueLabel = stageNumber >= 2
+                ? (stageNumber == 3 ? "CONTINUE TO TRANSPORT"
+                    : stageNumber == 4 ? "CONTINUE TO WEAPON SELECT"
+                    : (selectedHero == stageTwoOriginalHero ? "KEEP CURRENT HERO  •  CONTINUE" : "USE SELECTED HERO  •  CONTINUE"))
+                : "SELECT SPAWN POINT";
+            if (stageNumber >= 2)
+            {
+                float gap = 10f * scale;
+                float shopWidth = Mathf.Clamp(safe.width * 0.18f, 138f * scale, 220f * scale);
+                float continueWidth = Mathf.Max(150f * scale, safe.width - shopWidth - gap - 36f * scale);
+                float total = continueWidth + gap + shopWidth;
+                float x = safe.x + (safe.width - total) * 0.5f;
+                if (DrawFantasyButton(new Rect(x, footerY, continueWidth, footerHeight), continueLabel, true))
+                    ContinueFromHeroSelection();
+                if (DrawFantasyButton(new Rect(x + continueWidth + gap, footerY, shopWidth, footerHeight), "HERO SHOP", false))
+                    stageTwoShopOpen = true;
+            }
+            else
+            {
+                float buttonWidth = Mathf.Min(380f * scale, safe.width - 36f * scale);
+                if (DrawFantasyButton(new Rect(safe.center.x - buttonWidth * 0.5f, footerY, buttonWidth, footerHeight),
+                    continueLabel, true))
                     EnterDropMap();
             }
         }
