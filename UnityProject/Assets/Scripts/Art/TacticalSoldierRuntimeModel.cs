@@ -198,7 +198,8 @@ namespace PersiaWar.Unity2D5D
 
             var renderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
             ApplyAndroidCharacterMaterials(renderers);
-            if (string.IsNullOrEmpty(externalFileName))
+            if (string.IsNullOrEmpty(externalFileName) ||
+                string.Equals(externalFileName, "InfantrySoldier.glb", StringComparison.OrdinalIgnoreCase))
                 ApplyPersianHeroAccessories(identityAnchor);
             for (int i = 0; i < renderers.Length; i++)
             {
