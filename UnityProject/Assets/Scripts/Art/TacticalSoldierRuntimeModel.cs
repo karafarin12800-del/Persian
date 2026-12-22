@@ -382,6 +382,8 @@ namespace PersiaWar.Unity2D5D
                         if (source != null)
                             target.mainTextureScale = source.mainTextureScale;
                     }
+                    if (texture != null && target.HasProperty("_BaseMap"))
+                        target.SetTexture("_BaseMap", texture);
                     if (target.HasProperty("_Color"))
                         target.SetColor("_Color", tint);
                     if (target.HasProperty("_BaseColor"))
