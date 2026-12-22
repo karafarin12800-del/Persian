@@ -1088,6 +1088,9 @@ namespace PersiaWar.Unity2D5D
                 GUI.Label(new Rect(card.x + 14f, card.y + 43f, card.width - 28f, 36f), displayName, menuBodyStyle);
                 GUI.Label(new Rect(card.x + 14f, card.y + 82f, card.width - 28f, 30f),
                     "STAGE " + Mathf.Clamp(stageNumber, 1, 4) + "     •     " + coins + " COINS", menuSmallStyle);
+                GUI.Label(new Rect(card.x + 14f, card.y + 112f, card.width - 28f, 28f),
+                    "RANK  " + PlayerRankProgression.RankName + "   •   " +
+                    PlayerRankProgression.Experience + " XP", menuSmallStyle);
             }
             else
             {
@@ -2083,6 +2086,28 @@ namespace PersiaWar.Unity2D5D
             GUI.Label(new Rect(panel.x + 32f * scale, panel.y + 208f * scale,
                 panel.width - 64f * scale, 28f * scale), "OUTFIT  •  " + outfitName, menuSmallStyle);
 
+            Rect rankCard = new Rect(panel.x + 26f * scale, panel.y + 246f * scale,
+                panel.width - 52f * scale, 104f * scale);
+            Fill(rankCard, new Color(0.045f, 0.105f, 0.145f, 0.98f));
+            Fill(new Rect(rankCard.x, rankCard.y, 4f * scale, rankCard.height),
+                new Color(0.96f, 0.70f, 0.22f, 1f));
+            GUI.Label(new Rect(rankCard.x + 16f * scale, rankCard.y + 8f * scale,
+                rankCard.width - 32f * scale, 26f * scale),
+                "PLAYER RANK  •  " + PlayerRankProgression.RankName, menuHeaderStyle);
+            GUI.Label(new Rect(rankCard.x + 16f * scale, rankCard.y + 38f * scale,
+                rankCard.width - 32f * scale, 22f * scale),
+                PlayerRankProgression.Experience + " XP   •   " +
+                PlayerRankProgression.TotalKills + " KILLS   •   " +
+                PlayerRankProgression.MatchesWon + "/" + PlayerRankProgression.MatchesPlayed + " WINS", menuSmallStyle);
+            Rect rankBar = new Rect(rankCard.x + 16f * scale, rankCard.y + 70f * scale,
+                rankCard.width - 32f * scale, 9f * scale);
+            Fill(rankBar, new Color(0.12f, 0.18f, 0.22f, 1f));
+            Fill(new Rect(rankBar.x, rankBar.y, rankBar.width * PlayerRankProgression.RankProgress, rankBar.height),
+                new Color(0.96f, 0.70f, 0.22f, 1f));
+            GUI.Label(new Rect(rankCard.x + 16f * scale, rankCard.y + 82f * scale,
+                rankCard.width - 32f * scale, 18f * scale),
+                PlayerRankProgression.ExperienceRemaining + " XP TO " + PlayerRankProgression.NextRankName, menuSmallStyle);
+
             if (DrawFantasyButton(GetLobbyBackRect(),
                 registrationPending ? "SAVE PROFILE & CONTINUE" : "SAVE & BACK"))
                 SaveProfileAndContinue();
@@ -2869,8 +2894,8 @@ namespace PersiaWar.Unity2D5D
 
             if (gameBootstrap.TryRescueVillageGirl(player.transform.position))
             {
+                PlayerRankProgression.AddExperience(100);
                 girlRescueNoticeUntil = Time.unscaledTime + 4.5f;
-
             }
         }
 
