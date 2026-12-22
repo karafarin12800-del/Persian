@@ -258,10 +258,31 @@ namespace PersiaWar.Unity2D5D
             }
 
 #if UNITY_ANDROID
-            yield return null;
+            if (stageTwoRequested)
+            {
+                ReportStage("Stage 5: building village houses in small batches...", "StageTwoVillageBuildStarted");
+                yield return StartCoroutine(BuildAndroidVillagePresentationRoutine());
+                if (WorldBuildFailed) yield break;
+
+                yield return null;
+                ReportStage("Stage 6: adding the village library and landmarks...", "StageTwoLibraryPropsStarted");
+                if (!RunWorldBuildStep(BuildAndroidLibraryProps, "StageTwoLibraryPropsReady")) yield break;
+
+                yield return null;
+                ReportStage("Stage 7: placing parked vehicles...", "StageTwoVehiclesStarted");
+                if (!RunWorldBuildStep(BuildAndroidVillageVehicles, "StageTwoVehiclesReady")) yield break;
+
+                yield return null;
+                ReportStage("Stage 8: placing street furniture...", "StageTwoStreetFurnitureStarted");
+                if (!RunWorldBuildStep(BuildAndroidVillageStreetFurniture, "StageTwoStreetFurnitureReady")) yield break;
+
+                StartupCheckpoint.Set("StageTwoVillageVehiclesReady");
+                yield return null;
+            }
+
             IsWorldReady = true;
             IsWorldPreparing = false;
-            ReportStage("Stage 5: Android-safe battlefield ready.", "WorldBuildReady");
+            ReportStage("Stage 9: Android-safe battlefield ready.", "WorldBuildReady");
             yield break;
 #else
             yield return null;
@@ -455,12 +476,9 @@ namespace PersiaWar.Unity2D5D
             else
                 BuildAndroidRoadGrid();
             BuildAndroidCityPresentation();
-            if (stageTwoRequested)
-            {
-                BuildAndroidVillageVehicles();
-                BuildAndroidVillageStreetFurniture();
-                StartupCheckpoint.Set("StageTwoVillageVehiclesReady");
-            }
+            // Stage 2's dense village assembly is intentionally deferred to the
+            // coroutine below. Building all 27 courtyards, props and vehicles in one
+            // Android frame caused long freezes on mid-range phones.
             if (!stageTwoRequested)
             {
                 StageOneImportedWorldAssets.Build(worldRoot, this);
@@ -1475,8 +1493,8 @@ namespace PersiaWar.Unity2D5D
         {
             if (stageTwoRequested)
             {
-                BuildAndroidVillagePresentation();
-                BuildAndroidLibraryProps();
+                // Stage 2 village content is constructed incrementally by
+                // BuildAndroidVillagePresentationRoutine after the base terrain is ready.
                 return;
             }
 
@@ -3248,7 +3266,7 @@ namespace PersiaWar.Unity2D5D
                 MakeStageTwoLitMaterial("VillageDirtPath", new Color(0.43f, 0.34f, 0.23f)));
         }
 
-        private void BuildAndroidVillagePresentation()
+        private IEnumerator BuildAndroidVillagePresentationRoutine()
         {
             androidBoxBatches.Clear();
             androidBuildingCenters.Clear();
@@ -3282,6 +3300,10 @@ namespace PersiaWar.Unity2D5D
             int windcatchers = 0;
             for (int i = 0; i < plots.Length; i++)
             {
+                System.Exception plotError = null;
+                try
+                {
+                StartupCheckpoint.Set("StageTwoVillagePlot_" + (i + 1) + "_Started");
                 Vector2 p = plots[i];
                 if (stageTwoLayoutVariant == 1) p.x = -p.x;
                 else if (stageTwoLayoutVariant == 2) { float ox = p.x; p.x = p.y; p.y = -ox; }
@@ -3447,6 +3469,21 @@ namespace PersiaWar.Unity2D5D
                 // occlusion/fade logic can fade the actual obstructing house.
                 FlushAndroidBoxBatches();
                 androidCurrentBuildingRoot = null;
+                }
+                catch (System.Exception ex)
+                {
+                    plotError = ex;
+                }
+
+                if (plotError != null)
+                {
+                    MarkWorldBuildFailed(plotError);
+                    yield break;
+                }
+
+                // Give Unity a render frame between courtyard plots so Android never
+                // has to instantiate the complete village in a single frame.
+                yield return null;
             }
 
             // Sparse garden trees and irregular green patches: the village is primarily
@@ -3469,6 +3506,7 @@ namespace PersiaWar.Unity2D5D
                     QueueAndroidBox("VillageFieldGreenPatch",
                         new Vector3(treePosition.x + 2.8f, 0.07f, treePosition.z + 1.9f),
                         new Vector3(5.0f, 0.12f, 3.6f), gardenMaterial);
+                yield return null;
             }
             FlushAndroidBoxBatches();
             Debug.Log("PERSIA_STAGE2: varied Iranian courtyard village built; houses=" + plots.Length +
