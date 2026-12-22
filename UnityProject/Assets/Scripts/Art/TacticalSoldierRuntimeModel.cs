@@ -130,6 +130,10 @@ namespace PersiaWar.Unity2D5D
                 yield break;
             }
 
+            // Different free soldier GLBs were authored at different scales. Keep the
+            // actual player model at a consistent human height as well as the menu preview.
+            NormalizeImportedModelHeight(modelSceneRoot, 1.72f);
+
             legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
             if (legacyAnimation == null || legacyAnimation.GetClip("idle") == null)
             {
@@ -214,6 +218,23 @@ namespace PersiaWar.Unity2D5D
             if (ownerVisual != null)
                 ownerVisual.NotifyImportedCharacterReady();
             StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
+        }
+
+        private static void NormalizeImportedModelHeight(GameObject root, float targetHeight)
+        {
+            if (root == null) return;
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds bounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null || !renderers[i].enabled) continue;
+                if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
+                else bounds.Encapsulate(renderers[i].bounds);
+            }
+            if (!hasBounds || bounds.size.y < 0.01f) return;
+            float factor = Mathf.Clamp(targetHeight / bounds.size.y, 0.20f, 8f);
+            modelSceneRoot.transform.localScale *= factor;
         }
 
         private void Update()
