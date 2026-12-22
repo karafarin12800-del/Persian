@@ -1,0 +1,112 @@
+name: Import free rigged soldier models for Persian War
+
+on:
+  push:
+    branches:
+      - fix/pw4-rich-stage1-colour-grade-20261221
+    paths:
+      - '.github/workflows/import-persian-war-free-rigged-soldiers.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  import-soldiers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download and validate 12 rigged animated soldier GLBs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, struct, urllib.request
+
+          base = "https://vinish-models.pages.dev/soldiers/"
+          names = [
+              "infantry-soldier", "winter-soldier", "desert-soldier",
+              "combat-medic", "tank-crewman", "military-pilot",
+              "radio-operator", "field-officer", "paratrooper",
+              "jungle-scout", "navy-sailor", "combat-engineer"
+          ]
+          target = pathlib.Path("UnityProject/Assets/StreamingAssets/PersianCharacters")
+          target.mkdir(parents=True, exist_ok=True)
+
+          def validate(data, name):
+              if len(data) < 20:
+                  raise RuntimeError(f"{name}: too small")
+              magic, version, declared = struct.unpack_from("<4sII", data, 0)
+              if magic != b"glTF" or version != 2 or declared != len(data):
+                  raise RuntimeError(f"{name}: invalid GLB header/length")
+              json_len, json_type = struct.unpack_from("<II", data, 12)
+              if json_type != 0x4E4F534A or 20 + json_len > len(data):
+                  raise RuntimeError(f"{name}: invalid JSON chunk")
+              doc = json.loads(data[20:20+json_len].decode("utf-8").rstrip(" \\0"))
+              if doc.get("asset", {}).get("version") != "2.0":
+                  raise RuntimeError(f"{name}: not glTF 2.0")
+              if not doc.get("skins") or not doc.get("animations"):
+                  raise RuntimeError(f"{name}: missing rig or animations")
+              animation_names = {a.get("name", "").lower() for a in doc["animations"]}
+              if not any("idle" in n for n in animation_names):
+                  raise RuntimeError(f"{name}: missing idle animation")
+              if not any("walk" in n for n in animation_names):
+                  raise RuntimeError(f"{name}: missing walk animation")
+              if not any("run" in n for n in animation_names):
+                  raise RuntimeError(f"{name}: missing run animation")
+              if not doc.get("meshes"):
+                  raise RuntimeError(f"{name}: missing mesh")
+              return doc, sorted(animation_names)
+
+          for name in names:
+              url = base + name + ".glb"
+              req = urllib.request.Request(url, headers={"User-Agent": "PersianWar-Free-Soldier-Importer/1.0"})
+              with urllib.request.urlopen(req, timeout=90) as response:
+                  data = response.read()
+              if not 100_000 <= len(data) <= 4_000_000:
+                  raise RuntimeError(f"{name}: unexpected size {len(data)}")
+              doc, clips = validate(data, name)
+              out = target / (name.title().replace("-", "") + ".glb")
+              out.write_bytes(data)
+              digest = hashlib.sha256(data).hexdigest()
+              print(f"VALID {out.name}: bytes={len(data)} skins={len(doc['skins'])} clips={clips} sha256={digest}")
+
+          credit = (
+              "Persian War uses 12 rigged and animated soldier models by vinish.dev.\n"
+              "Source: https://vinish.dev/free-3d-models/soldiers\n"
+              "License: Creative Commons Attribution 4.0 International (CC BY 4.0).\n"
+              "Commercial use and modification permitted; attribution required.\n"
+              "Models: Infantry, Winter, Desert, Combat Medic, Tank Crewman, Military Pilot, "
+              "Radio Operator, Field Officer, Paratrooper, Jungle Scout, Navy Sailor, Combat Engineer.\n"
+              "Some models may be recoloured or equipped with game props in Persian War.\n"
+          )
+          (target / "CREDITS.txt").write_text(credit, encoding="utf-8")
+          PY
+
+      - name: Commit imported models and attribution
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add UnityProject/Assets/StreamingAssets/PersianCharacters
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git commit -m "Import 12 free rigged animated soldier characters"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "Soldier models already match the imported set."
+          fi
+
+      - name: Upload imported soldier models for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: persian-war-free-rigged-soldiers
+          path: UnityProject/Assets/StreamingAssets/PersianCharacters/*
+          if-no-files-found: error
