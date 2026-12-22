@@ -3018,7 +3018,8 @@ namespace PersiaWar.Unity2D5D
                 float continueWidth = Mathf.Max(150f * scale, safe.width - shopWidth - gap - 36f * scale);
                 float total = continueWidth + gap + shopWidth;
                 float x = safe.x + (safe.width - total) * 0.5f;
-                if (DrawFantasyButton(new Rect(x, footerY, continueWidth, footerHeight), continueLabel, true))
+                if (DrawFantasyButton(new Rect(x, footerY, continueWidth, footerHeight),
+                    unlocked ? continueLabel : "OPERATIVE LOCKED  •  COMPLETE REQUIRED OBJECTIVE", unlocked) && unlocked)
                     ContinueFromHeroSelection();
                 if (DrawFantasyButton(new Rect(x + continueWidth + gap, footerY, shopWidth, footerHeight), "HERO SHOP", false))
                     stageTwoShopOpen = true;
@@ -3027,7 +3028,7 @@ namespace PersiaWar.Unity2D5D
             {
                 float buttonWidth = Mathf.Min(380f * scale, safe.width - 36f * scale);
                 if (DrawFantasyButton(new Rect(safe.center.x - buttonWidth * 0.5f, footerY, buttonWidth, footerHeight),
-                    continueLabel, true))
+                    unlocked ? continueLabel : "OPERATIVE LOCKED  •  COMPLETE REQUIRED OBJECTIVE", unlocked) && unlocked)
                     EnterDropMap();
             }
         }
