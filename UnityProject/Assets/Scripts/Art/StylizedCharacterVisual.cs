@@ -314,12 +314,12 @@ namespace PersiaWar.Unity2D5D
         {
             string[] files =
             {
-                "InfantrySoldier.glb",
-                "WinterSoldier.glb",
-                "DesertSoldier.glb",
-                "JungleScout.glb",
-                "Paratrooper.glb",
-                "FieldOfficer.glb"
+                "InfantrySoldier.glb",   // KING ARDESHIR
+                "CombatMedic.glb",       // ANAHITA
+                "TankCrewman.glb",       // PARS GUARD
+                "JungleScout.glb",       // ROYAL SCOUT
+                "NavySailor.glb",        // SILK WARRIOR
+                "DesertSoldier.glb"      // DESERT KNIGHT
             };
             return files[Mathf.Clamp(heroIndex, 0, files.Length - 1)];
         }
