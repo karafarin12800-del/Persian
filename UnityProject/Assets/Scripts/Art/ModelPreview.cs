@@ -47,6 +47,8 @@ namespace PersiaWar.Unity2D5D
             public float angle;
             public bool boundsReady;
             public RiggedSoldierPreviewModel importedModel;
+            public CharacterRig fallbackModel;
+            public bool importedModelShown;
         }
 
         private static ModelPreview instance;
@@ -219,7 +221,25 @@ namespace PersiaWar.Unity2D5D
             };
             entry.importedModel = entry.pivot.AddComponent<RiggedSoldierPreviewModel>();
             entry.importedModel.BeginLoad(entry.pivot.transform, soldierFiles[Mathf.Clamp(index, 0, soldierFiles.Length - 1)]);
-            SetLayerRecursive(entry.pivot, PreviewLayer);
+
+            // Never leave the operator viewport empty while Android reads the GLB
+            // from APK StreamingAssets. Show a coloured 3D fallback immediately;
+            // replace it with the rigged imported soldier only after import succeeds.
+            CharacterStyle fallbackStyle = index == 0 ? CharacterStyle.HeroArdeshir
+                : index == 1 ? CharacterStyle.HeroAnahita
+                : index == 2 ? CharacterStyle.Soldier
+                : index == 3 ? CharacterStyle.RoyalScout
+                : index == 4 ? CharacterStyle.SilkWarrior : CharacterStyle.DesertKnight;
+            entry.fallbackModel = CharacterModelFactory.Create(
+                fallbackStyle, entry.pivot.transform, Vector3.zero, 1f, false, true);
+            if (entry.fallbackModel != null)
+            {
+                entry.fallbackModel.weaponEquipped = true;
+                entry.fallbackModel.twoHandedWeapon = true;
+                entry.fallbackModel.aiming = true;
+                SetLayerRecursive(entry.pivot, PreviewLayer);
+                SetHeroBounds(entry);
+            }
             entry.lastRequest = Time.unscaledTime;
             heroEntries.Add(entry);
             return entry;
@@ -278,7 +298,7 @@ namespace PersiaWar.Unity2D5D
             bool hasBounds = false;
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] == null) continue;
+                if (renderers[i] == null || !renderers[i].gameObject.activeInHierarchy) continue;
                 if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
                 else bounds.Encapsulate(renderers[i].bounds);
             }
@@ -328,8 +348,31 @@ namespace PersiaWar.Unity2D5D
 
         private void RenderHeroEntry(HeroEntry entry)
         {
-            if (entry.importedModel != null && !entry.importedModel.IsReady)
-                return;
+            bool importedReady = entry.importedModel != null &&
+                entry.importedModel.IsReady && !entry.importedModel.Failed;
+            if (entry.importedModel != null && entry.importedModel.Failed)
+            {
+                Debug.LogWarning("PERSIA HERO PREVIEW: imported operator failed; using the visible 3D fallback.");
+                entry.importedModel = null;
+            }
+
+            if (importedReady && !entry.importedModelShown)
+            {
+                if (entry.fallbackModel != null)
+                {
+                    entry.fallbackModel.gameObject.SetActive(false);
+                    Destroy(entry.fallbackModel.gameObject);
+                    entry.fallbackModel = null;
+                }
+                entry.importedModelShown = true;
+                entry.boundsReady = false;
+                SetLayerRecursive(entry.pivot, PreviewLayer);
+            }
+            else if (!importedReady && entry.fallbackModel != null)
+            {
+                entry.fallbackModel.gameObject.SetActive(true);
+            }
+
             if (!entry.boundsReady)
             {
                 SetHeroBounds(entry);
