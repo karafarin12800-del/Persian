@@ -18,7 +18,7 @@ namespace PersiaWar.Unity2D5D
         public bool IsReady { get; private set; }
         public bool Failed { get; private set; }
 
-        private const int PreviewLayer = 31;
+        private const int PreviewLayer = 0;
         private GltfImport importer;
         private Animation legacyAnimation;
         private Coroutine loadRoutine;
@@ -125,6 +125,11 @@ namespace PersiaWar.Unity2D5D
             }
 
             Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+            {
+                Fail(fileName + ": imported scene contains no visible renderers; keep the 3D fallback active.");
+                yield break;
+            }
             for (int i = 0; i < renderers.Length; i++)
             {
                 if (renderers[i] == null) continue;
