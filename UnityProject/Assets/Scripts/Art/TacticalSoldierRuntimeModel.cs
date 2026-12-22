@@ -135,23 +135,44 @@ namespace PersiaWar.Unity2D5D
             NormalizeImportedModelHeight(modelSceneRoot, 1.72f);
 
             legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
-            if (legacyAnimation == null || legacyAnimation.GetClip("idle") == null)
+            if (legacyAnimation != null)
             {
-                Fail("The imported tactical soldier did not expose its expected legacy animation clips.");
-                yield break;
-            }
+                // glTF exporters preserve clip names with different casing and
+                // sometimes add Mixamo prefixes (for example "Mixamo.com|Idle").
+                // Never reject a valid skinned 3D soldier just because GetClip("idle")
+                // is case-sensitive. Create stable game aliases from the authored clips.
+                legacyAnimation.playAutomatically = false;
+                legacyAnimation.cullingType = AnimationCullingType.AlwaysAnimate;
+                AddAnimationAlias("idle", "idle", "stand", "breathing");
+                AddAnimationAlias("walk", "walk", "walking", "move");
+                AddAnimationAlias("run", "run", "running", "sprint");
+                AddAnimationAlias("aim_idle", "aim_idle", "aim idle", "idle", "stand");
+                AddAnimationAlias("aim_walk", "aim_walk", "aim walk", "walk", "walking", "run");
+                AddAnimationAlias("aim_run", "aim_run", "aim run", "run", "running", "sprint");
+                AddAnimationAlias("shoot", "shoot", "fire", "rifle");
+                AddAnimationAlias("reload", "reload", "reloading");
+                AddAnimationAlias("melee", "melee", "attack", "slash");
+                AddAnimationAlias("death", "death", "die", "fall");
 
-            legacyAnimation.playAutomatically = false;
-            legacyAnimation.cullingType = AnimationCullingType.AlwaysAnimate;
-            SetWrapMode("idle", WrapMode.Loop);
-            SetWrapMode("run", WrapMode.Loop);
-            SetWrapMode("aim_idle", WrapMode.Loop);
-            SetWrapMode("aim_run", WrapMode.Loop);
-            SetWrapMode("aim_walk", WrapMode.Loop);
-            SetWrapMode("shoot", WrapMode.Once);
-            SetWrapMode("reload", WrapMode.Once);
-            SetWrapMode("melee", WrapMode.Once);
-            SetWrapMode("death", WrapMode.Once);
+                SetWrapMode("idle", WrapMode.Loop);
+                SetWrapMode("walk", WrapMode.Loop);
+                SetWrapMode("run", WrapMode.Loop);
+                SetWrapMode("aim_idle", WrapMode.Loop);
+                SetWrapMode("aim_run", WrapMode.Loop);
+                SetWrapMode("aim_walk", WrapMode.Loop);
+                SetWrapMode("shoot", WrapMode.Once);
+                SetWrapMode("reload", WrapMode.Once);
+                SetWrapMode("melee", WrapMode.Once);
+                SetWrapMode("death", WrapMode.Once);
+            }
+            else
+            {
+                // Keep the imported skinned mesh visible even if a particular free
+                // GLB carries no Legacy Animation component. Animation is optional;
+                // throwing the whole model away here caused the character to fall
+                // back to the old low-detail procedural silhouette.
+                Debug.LogWarning("PersiaWar: imported soldier has no Legacy Animation component; retaining its 3D mesh.");
+            }
 
             Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
             Transform identityAnchor = null;
@@ -555,6 +576,45 @@ private static Texture2D CreateDetailTexture(string materialName)
             texture.SetPixels32(pixels);
             texture.Apply(true, true);
             return texture;
+        }
+
+        private void AddAnimationAlias(string alias, params string[] tokens)
+        {
+            if (legacyAnimation == null || legacyAnimation.GetClip(alias) != null)
+                return;
+
+            AnimationClip match = null;
+            foreach (AnimationState state in legacyAnimation)
+            {
+                if (state == null || state.clip == null) continue;
+                string clipName = state.name ?? state.clip.name ?? string.Empty;
+                for (int i = 0; i < tokens.Length; i++)
+                {
+                    if (clipName.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        match = state.clip;
+                        break;
+                    }
+                }
+                if (match != null) break;
+            }
+
+            // If exporters give the only looping idle/action clip a generic name,
+            // use the first authored clip as a safe static/idle fallback.
+            if (match == null && (alias == "idle" || alias == "aim_idle"))
+            {
+                foreach (AnimationState state in legacyAnimation)
+                {
+                    if (state != null && state.clip != null)
+                    {
+                        match = state.clip;
+                        break;
+                    }
+                }
+            }
+
+            if (match != null && legacyAnimation.GetClip(alias) == null)
+                legacyAnimation.AddClip(match, alias);
         }
 
         private void PlayLoop(string clipName)
