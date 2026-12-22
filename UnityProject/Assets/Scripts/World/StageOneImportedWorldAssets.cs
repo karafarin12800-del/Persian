@@ -485,6 +485,78 @@ namespace PersiaWar.Unity2D5D
             AddImportedHouseDetail(sceneRoot, "PW_House_DoorHandle",
                 doorCenter + right * (doorWidth * 0.29f) + forward * (frameDepth * 1.20f),
                 new Vector3(0.045f, 0.20f, 0.045f), goldMat);
+
+            // The previous pass decorated only the front elevation. Complete the
+            // architecture on the rear and both side elevations as well, so the
+            // building remains detailed when the player or camera walks around it.
+            AddImportedHouseDetail(sceneRoot, "PW_House_Back_TurquoiseBand",
+                bounds.center + forward * (halfDepth + frameDepth * 0.45f) + up * (height * 0.77f),
+                new Vector3(width * 0.94f, Mathf.Clamp(height * 0.045f, 0.16f, 0.30f), frameDepth),
+                tileMat);
+            AddImportedHouseDetail(sceneRoot, "PW_House_Back_GoldCornice",
+                bounds.center + forward * (halfDepth + frameDepth * 0.55f) + up * (height * 0.82f),
+                new Vector3(width * 0.98f, Mathf.Clamp(height * 0.025f, 0.08f, 0.16f), frameDepth),
+                goldMat);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 sideNormal = right * side;
+                Vector3 sideCenter = bounds.center + sideNormal * (halfWidth + frameDepth * 0.55f);
+                Quaternion sideRotation = Quaternion.LookRotation(sideNormal, up);
+                float sideLength = Mathf.Max(2f, halfDepth * 2f);
+                AddImportedHouseDetailRotated(sceneRoot, "PW_House_Side_TurquoiseBand_" + side,
+                    sideCenter + up * (height * 0.77f),
+                    new Vector3(sideLength * 0.94f, Mathf.Clamp(height * 0.045f, 0.16f, 0.30f), frameDepth),
+                    tileMat, sideRotation);
+                AddImportedHouseDetailRotated(sceneRoot, "PW_House_Side_GoldCornice_" + side,
+                    sideCenter + up * (height * 0.82f),
+                    new Vector3(sideLength * 0.98f, Mathf.Clamp(height * 0.025f, 0.08f, 0.16f), frameDepth),
+                    goldMat, sideRotation);
+
+                for (int window = -1; window <= 1; window += 2)
+                {
+                    Vector3 windowCenter = sideCenter + forward * (halfDepth * 0.43f * window) +
+                        up * (bounds.min.y - bounds.center.y + windowY);
+                    AddImportedHouseDetailRotated(sceneRoot, "PW_House_Side_WindowFrame_" + side + "_" + window,
+                        windowCenter, new Vector3(windowWidth, windowHeight, frameDepth * 1.5f),
+                        tileMat, sideRotation);
+                    AddImportedHouseDetailRotated(sceneRoot, "PW_House_Side_WindowGlass_" + side + "_" + window,
+                        windowCenter + sideNormal * (frameDepth * 0.55f),
+                        new Vector3(windowWidth * 0.78f, windowHeight * 0.76f, frameDepth * 0.48f),
+                        glassMat, sideRotation);
+                    AddImportedHouseDetailRotated(sceneRoot, "PW_House_Side_WindowMullion_" + side + "_" + window,
+                        windowCenter + sideNormal * (frameDepth * 0.88f),
+                        new Vector3(0.055f, windowHeight * 0.76f, frameDepth * 0.18f),
+                        goldMat, sideRotation);
+                }
+            }
+        }
+
+        private static void AddImportedHouseDetailRotated(GameObject root, string name,
+            Vector3 worldPosition, Vector3 localSize, Material material, Quaternion worldRotation)
+        {
+            if (root == null || material == null) return;
+            GameObject detail = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            detail.name = name;
+            detail.transform.SetParent(root.transform, true);
+            detail.transform.position = worldPosition;
+            detail.transform.rotation = worldRotation;
+            Vector3 lossy = root.transform.lossyScale;
+            detail.transform.localScale = new Vector3(
+                localSize.x / Mathf.Max(0.001f, Mathf.Abs(lossy.x)),
+                localSize.y / Mathf.Max(0.001f, Mathf.Abs(lossy.y)),
+                localSize.z / Mathf.Max(0.001f, Mathf.Abs(lossy.z)));
+            Collider collider = detail.GetComponent<Collider>();
+            if (collider != null) UnityEngine.Object.Destroy(collider);
+            Renderer renderer = detail.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            }
         }
 
         private static void FitSceneToHeight(GameObject sceneRoot, float targetHeight)
