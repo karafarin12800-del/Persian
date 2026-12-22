@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -14,6 +15,7 @@ namespace PersiaWar.Unity2D5D
 
         private readonly Dictionary<string, int> kills = new Dictionary<string, int>();
         private readonly List<GameObject> bots = new List<GameObject>();
+        private Coroutine arenaBuildRoutine;
         private EnemyChase[] cachedEnemies = System.Array.Empty<EnemyChase>();
         private float nextEnemyRefreshTime;
         private Transform localPlayer;
@@ -35,6 +37,13 @@ namespace PersiaWar.Unity2D5D
 
         public void BeginArena(Transform player, int botCount)
         {
+            if (arenaBuildRoutine != null)
+                StopCoroutine(arenaBuildRoutine);
+            arenaBuildRoutine = StartCoroutine(BeginArenaRoutine(player, botCount));
+        }
+
+        private IEnumerator BeginArenaRoutine(Transform player, int botCount)
+        {
             ClearBots();
             kills.Clear();
             cachedEnemies = System.Array.Empty<EnemyChase>();
@@ -55,10 +64,10 @@ namespace PersiaWar.Unity2D5D
                 bot.transform.position = position;
                 bot.transform.localScale = Vector3.one;
 
-                // Use the same six selectable hero designs as the local player instead
-                // of unrelated capsule/helmet placeholders. Each offline competitor
-                // selects one hero silhouette and applies its matching player palette.
-                int heroChoice = Random.Range(0, 6);
+                // AI competitors use the procedural hero variants. The playable
+                // imported Ardeshir GLB is memory-heavy and is reserved for the user.
+                // One competitor per frame keeps Android mesh/material creation bounded.
+                int heroChoice = Random.Range(1, 6);
                 StylizedCharacterVisual visual = StylizedCharacterVisual.Attach(bot.transform, true, 1);
                 if (visual != null)
                     visual.ConfigurePlayerHero(heroChoice);
@@ -67,8 +76,11 @@ namespace PersiaWar.Unity2D5D
                 brain.Configure(this, i + 1);
                 bots.Add(bot);
                 kills[brain.CompetitorId] = 0;
+
+                yield return null;
             }
 
+            arenaBuildRoutine = null;
             StartupCheckpoint.Set("StageTwoArenaBotsReady");
         }
 
@@ -247,6 +259,11 @@ namespace PersiaWar.Unity2D5D
 
         public void ResetForStageChange()
         {
+            if (arenaBuildRoutine != null)
+            {
+                StopCoroutine(arenaBuildRoutine);
+                arenaBuildRoutine = null;
+            }
             ClearBots();
             kills.Clear();
             finished = false;
