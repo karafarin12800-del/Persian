@@ -2339,8 +2339,11 @@ namespace PersiaWar.Unity2D5D
             // tyres and alloy hubs so the finish is visible even for those GLBs.
             if (!hasRubberSurface)
                 AddProceduralVehicleRubberWheels(sceneRoot, assetKey);
-            if (!hasGlassSurface)
-                AddProceduralVehicleGlass(sceneRoot, assetKey);
+            // The imported GLBs do not consistently expose every pane as a separate
+            // named material. Add a deterministic dark glazing set to every vehicle,
+            // even when one source glass slot was detected, so side windows and the
+            // windscreen are visibly present on all five body styles.
+            AddProceduralVehicleGlass(sceneRoot, assetKey);
 
             Debug.Log("PERSIA_VEHICLES: applied coloured body, black rubber and dark glass finish " + assetKey +
                 " | materials=" + materialCount + " | namedRubber=" + hasRubberSurface +
