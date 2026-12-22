@@ -1099,7 +1099,8 @@ namespace PersiaWar.Unity2D5D
                 GUI.Label(new Rect(card.x + 18f, card.y + 132f, card.width - 36f, 32f), "ID  " + playerId, menuSmallStyle);
                 GUI.Label(new Rect(card.x + 18f, card.y + 184f, card.width - 36f, 38f), "COINS  " + coins, menuBodyStyle);
                 GUI.Label(new Rect(card.x + 18f, card.y + card.height - 68f, card.width - 36f, 48f),
-                    "CAMPAIGN PROFILE", menuSmallStyle);
+                    "RANK  " + PlayerRankProgression.RankName + "  •  " +
+                    PlayerRankProgression.Experience + " XP", menuSmallStyle);
                 GUI.Label(new Rect(Screen.width * 0.40f, Screen.height * 0.055f, Screen.width * 0.54f, 46f),
                     "FIELD COMMAND  •  PERSIAN WAR", menuBodyStyle);
             }
