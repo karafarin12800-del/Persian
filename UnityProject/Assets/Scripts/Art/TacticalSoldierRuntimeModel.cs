@@ -124,14 +124,27 @@ namespace PersiaWar.Unity2D5D
 
             Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
             Transform identityAnchor = null;
-            // The bundled WeaponSocket is authored with a 100x child scale and a
-            // large offset. Bind the runtime weapon to the actual right-hand bone.
+            Transform spineFallback = null;
+            // glTF exporters may preserve the Mixamo namespace or strip it. Compare
+            // the final bone-name segment so the actual animated hand is found either way.
             for (int i = 0; i < bones.Length; i++)
             {
-                if (bones[i].name == "mixamorig:RightHand")
+                if (bones[i] == null)
+                    continue;
+                string leafName = bones[i].name;
+                int namespaceSeparator = leafName.LastIndexOf(':');
+                if (namespaceSeparator >= 0 && namespaceSeparator < leafName.Length - 1)
+                    leafName = leafName.Substring(namespaceSeparator + 1);
+
+                if (string.Equals(leafName, "RightHand", StringComparison.OrdinalIgnoreCase))
                     WeaponMount = bones[i];
-                else if (bones[i].name == "mixamorig:Spine2")
+                else if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
                     identityAnchor = bones[i];
+                else if (spineFallback == null &&
+                    (string.Equals(leafName, "Spine1", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(leafName, "Spine", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(leafName, "Chest", StringComparison.OrdinalIgnoreCase)))
+                    spineFallback = bones[i];
             }
             if (WeaponMount == null)
             {
@@ -139,10 +152,7 @@ namespace PersiaWar.Unity2D5D
                 yield break;
             }
             if (identityAnchor == null)
-            {
-                for (int i = 0; i < bones.Length; i++)
-                    if (bones[i].name == "mixamorig:Spine1") { identityAnchor = bones[i]; break; }
-            }
+                identityAnchor = spineFallback;
 
             var renderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
             ApplyAndroidCharacterMaterials(renderers);
@@ -156,6 +166,9 @@ namespace PersiaWar.Unity2D5D
             IsReady = true;
             loadRoutine = null;
             PlayLoop("idle");
+            StylizedCharacterVisual ownerVisual = GetComponentInParent<StylizedCharacterVisual>();
+            if (ownerVisual != null)
+                ownerVisual.NotifyImportedCharacterReady();
             StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
         }
 
@@ -288,20 +301,16 @@ namespace PersiaWar.Unity2D5D
             if (renderers == null || renderers.Length == 0)
                 return;
 
-            // Rebind glTFast PBR materials to the project's included mobile shader.
-            // This prevents stripped/unsupported glTF shaders from rendering magenta.
-            // Force-include the project-owned shader in Android builds; Shader.Find
-            // alone can return null after player-build shader stripping.
+            // Prefer the bundled material shader, but keep a known-compatible flat
+            // fallback. The fallback is still coloured (not the engine's white default).
             Shader mobileShader = Resources.Load<Shader>("PersiaWarMobileLit");
             if (mobileShader == null || !mobileShader.isSupported)
-                mobileShader = Shader.Find("PersiaWar/MobileLit");
+                mobileShader = Resources.Load<Shader>("PersiaWarAndroidFlat");
             if (mobileShader == null || !mobileShader.isSupported)
-                mobileShader = Shader.Find("Standard");
+                mobileShader = RuntimeMaterialFactory.GetShader();
             if (mobileShader == null || !mobileShader.isSupported)
-                mobileShader = Shader.Find("Legacy Shaders/Diffuse");
-            if (mobileShader == null)
             {
-                Debug.LogWarning("PersiaWar: no compatible mobile character shader was found.");
+                Debug.LogWarning("PersiaWar: no compatible Android soldier shader was found.");
                 return;
             }
 
@@ -309,87 +318,97 @@ namespace PersiaWar.Unity2D5D
             for (int r = 0; r < renderers.Length; r++)
             {
                 Renderer renderer = renderers[r];
-                if (renderer == null) continue;
-                Material[] sourceMaterials = renderer.sharedMaterials;
-                if (sourceMaterials == null || sourceMaterials.Length == 0) continue;
-                var converted = new Material[sourceMaterials.Length];
+                if (renderer == null)
+                    continue;
 
+                Material[] sourceMaterials = renderer.sharedMaterials;
+                if (sourceMaterials == null || sourceMaterials.Length == 0)
+                    continue;
+
+                Material[] converted = new Material[sourceMaterials.Length];
                 for (int m = 0; m < sourceMaterials.Length; m++)
                 {
                     Material source = sourceMaterials[m];
-                    Material target = new Material(mobileShader);
-                    target.name = source != null ? source.name + "_PWMobile" : "PWMobileCharacter";
+                    int paletteIndex = globalMaterialIndex++;
+                    string sourceName = source != null && !string.IsNullOrEmpty(source.name)
+                        ? source.name : renderer.name;
+                    Material target = new Material(mobileShader)
+                    {
+                        name = sourceName + "_PWMobile",
+                        enableInstancing = true
+                    };
+
+                    Texture texture = null;
+                    Color importedColor = Color.white;
+                    float metallic = 0f;
+                    float smoothness = 0.30f;
                     if (source != null)
                     {
-                        Texture texture = source.mainTexture;
+                        texture = source.mainTexture;
                         if (texture == null && source.HasProperty("_BaseColorTexture"))
                             texture = source.GetTexture("_BaseColorTexture");
-                        if (texture == null && source.HasProperty("_BaseMap"))
-                            texture = source.GetTexture("_BaseMap");
                         if (texture == null && source.HasProperty("_BaseColorMap"))
                             texture = source.GetTexture("_BaseColorMap");
+                        if (texture == null && source.HasProperty("_BaseMap"))
+                            texture = source.GetTexture("_BaseMap");
                         if (texture == null && source.HasProperty("_MainTex"))
                             texture = source.GetTexture("_MainTex");
-                        if (texture != null && target.HasProperty("_MainTex"))
-                            target.SetTexture("_MainTex", texture);
-                        if (texture != null && target.HasProperty("_BaseMap"))
-                            target.SetTexture("_BaseMap", texture);
 
-                        // glTFast exposes glTF PBR baseColorFactor as _BaseColor
-                        // on its imported material. Reading only _Color left every
-                        // converted material white, which is why the soldier appeared
-                        // untextured/washed out in the Android build.
-                        // Prefer glTF's authored PBR factor over a shader's default
-                        // _Color value. Some import configurations expose both, with
-                        // _Color left white even when the source armor is dark olive/metal.
-                        Color tint = Color.white;
                         if (source.HasProperty("_BaseColorFactor"))
-                            tint = source.GetColor("_BaseColorFactor");
+                            importedColor = source.GetColor("_BaseColorFactor");
                         else if (source.HasProperty("_BaseColor"))
-                            tint = source.GetColor("_BaseColor");
+                            importedColor = source.GetColor("_BaseColor");
                         else if (source.HasProperty("_Color"))
-                            tint = source.GetColor("_Color");
-                        int paletteIndex = globalMaterialIndex++;
-                        tint = ApplyPersianSoldierPalette(source.name, tint, paletteIndex);
-                        if (target.HasProperty("_Color"))
-                            target.SetColor("_Color", tint);
-                        if (target.HasProperty("_BaseColor"))
-                            target.SetColor("_BaseColor", tint);
-                        if (target.HasProperty("_BaseColorFactor"))
-                            target.SetColor("_BaseColorFactor", tint);
+                            importedColor = source.GetColor("_Color");
 
-                        float metallic = source.HasProperty("_Metallic")
+                        metallic = source.HasProperty("_Metallic")
                             ? Mathf.Clamp01(source.GetFloat("_Metallic")) : 0f;
-                        float smoothness = 0.28f;
                         if (source.HasProperty("_Glossiness"))
                             smoothness = Mathf.Clamp01(source.GetFloat("_Glossiness"));
                         else if (source.HasProperty("_Roughness"))
                             smoothness = 1f - Mathf.Clamp01(source.GetFloat("_Roughness"));
-                        if (target.HasProperty("_Metallic"))
-                            target.SetFloat("_Metallic", metallic);
-                        if (target.HasProperty("_Glossiness"))
-                            target.SetFloat("_Glossiness", smoothness);
-
-                        if (texture == null)
-                            texture = CreateDetailTexture(source.name);
-                        if (texture != null && target.HasProperty("_MainTex"))
-                            target.SetTexture("_MainTex", texture);
                     }
+
+                    // Assign a real colour even when glTFast supplied a null/default
+                    // material slot. A null slot previously skipped every tint write
+                    // and displayed the affected skinned meshes as pure white.
+                    Color tint = ApplyPersianSoldierPalette(sourceName, importedColor, paletteIndex);
+                    if (texture == null)
+                        texture = CreateDetailTexture(sourceName);
+
+                    if (texture != null && target.HasProperty("_MainTex"))
+                    {
+                        target.SetTexture("_MainTex", texture);
+                        if (source != null)
+                            target.mainTextureScale = source.mainTextureScale;
+                    }
+                    if (target.HasProperty("_Color"))
+                        target.SetColor("_Color", tint);
+                    if (target.HasProperty("_BaseColor"))
+                        target.SetColor("_BaseColor", tint);
+                    if (target.HasProperty("_BaseColorFactor"))
+                        target.SetColor("_BaseColorFactor", tint);
+                    if (target.HasProperty("_Metallic"))
+                        target.SetFloat("_Metallic", metallic);
+                    if (target.HasProperty("_Glossiness"))
+                        target.SetFloat("_Glossiness", smoothness);
+
                     converted[m] = target;
                 }
+
                 renderer.sharedMaterials = converted;
 
-                // glTFast may leave a per-renderer MaterialPropertyBlock on imported
-                // skinned meshes. Reapply the mapped colour/surface to each slot so
-                // an inherited white block cannot wash out the whole player.
+                // Clear imported property blocks before writing our palette. This
+                // prevents a glTFast per-submesh white _BaseColor/_Color override
+                // from masking the converted material on Android.
                 MaterialPropertyBlock paletteBlock = new MaterialPropertyBlock();
                 for (int m = 0; m < converted.Length; m++)
                 {
                     Material mapped = converted[m];
                     if (mapped == null)
                         continue;
+
                     paletteBlock.Clear();
-                    renderer.GetPropertyBlock(paletteBlock, m);
                     if (mapped.HasProperty("_Color"))
                         paletteBlock.SetColor("_Color", mapped.GetColor("_Color"));
                     if (mapped.HasProperty("_BaseColor"))
@@ -405,57 +424,44 @@ namespace PersiaWar.Unity2D5D
             }
 
             StartupCheckpoint.Set("AndroidTacticalSoldierPaletteApplied");
+            Debug.Log("PERSIA_PLAYER: Android tactical soldier materials converted and coloured.");
         }
 
-        private static Color ApplyPersianSoldierPalette(string materialName, Color imported, int materialIndex)
+private static Color ApplyPersianSoldierPalette(string materialName, Color imported, int materialIndex)
         {
-            // Use an intentionally readable Persian field palette. The previous
-            // subdued navy/black values collapsed into a near-white/grey silhouette
-            // on the low-end Android preview and battlefield ambient profile.
-            string name = materialName ?? string.Empty;
-            Color palette;
-            if (name.IndexOf("Clothes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 0)
-                palette = new Color(0.12f, 0.34f, 0.56f, imported.a);          // deep royal blue cloth
-            else if (name.IndexOf("Iron", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 1)
-                palette = new Color(0.68f, 0.77f, 0.84f, imported.a);          // bright blue-grey steel
-            else if (name.IndexOf("Fabric", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 2)
-                palette = new Color(0.66f, 0.19f, 0.25f, imported.a);          // Persian crimson leather
-            else if (name.IndexOf("Metal", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 3)
-                palette = new Color(0.96f, 0.72f, 0.25f, imported.a);          // warm gold fittings
-            else if (name.IndexOf("Elements", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 4)
-                palette = new Color(0.13f, 0.18f, 0.25f, imported.a);          // readable graphite
-            else if (name.IndexOf("Armor", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 5)
-                palette = new Color(0.23f, 0.43f, 0.67f, imported.a);          // visible blue armour plates
-            else if (name.IndexOf("Flesh", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 6)
-                palette = new Color(0.82f, 0.59f, 0.43f, imported.a);          // warm skin
-            else if (name.IndexOf("Shoes", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 7)
-                palette = new Color(0.20f, 0.23f, 0.28f, imported.a);
-            else if (name.IndexOf("Boots", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 8)
-                palette = new Color(0.12f, 0.15f, 0.20f, imported.a);
-            else if (name.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 9)
-                palette = new Color(0.13f, 0.62f, 0.70f, imported.a);
-            else if (name.IndexOf("Skin", StringComparison.OrdinalIgnoreCase) >= 0 || materialIndex == 10)
-                palette = new Color(0.88f, 0.67f, 0.49f, imported.a);
-            else
-            {
-                // Some exported soldier meshes use generic names such as Material.001
-                // and therefore bypass the semantic branches above. Never let those
-                // slots fall back to the imported white default: alternate a restrained
-                // steel-blue and graphite treatment while keeping the authored texture.
-                int fallbackSlot = Mathf.Abs(materialIndex) % 3;
-                palette = fallbackSlot == 0
-                    ? new Color(0.16f, 0.34f, 0.52f, imported.a)
-                    : fallbackSlot == 1
-                        ? new Color(0.68f, 0.75f, 0.80f, imported.a)
-                        : new Color(0.12f, 0.17f, 0.23f, imported.a);
-            }
+            string name = (materialName ?? string.Empty).ToLowerInvariant();
 
-            // Do not multiply by the source's intentionally near-black factors; the
-            // mesh/material names supply the intended visible colour family.
-            return palette;
+            // Semantic material names take priority over slot order. This keeps skin,
+            // boots and metal recognisable even if the exporter changes submesh order.
+            if (name.Contains("skin") || name.Contains("flesh") || name.Contains("face"))
+                return new Color(0.88f, 0.66f, 0.49f, imported.a);
+            if (name.Contains("boot") || name.Contains("shoe") || name.Contains("rubber"))
+                return new Color(0.055f, 0.065f, 0.075f, imported.a);
+            if (name.Contains("glass") || name.Contains("visor"))
+                return new Color(0.10f, 0.55f, 0.66f, imported.a);
+            if (name.Contains("gold") || name.Contains("metal") || name.Contains("iron") || name.Contains("steel"))
+                return new Color(0.72f, 0.77f, 0.82f, imported.a);
+            if (name.Contains("fabric") || name.Contains("cloth") || name.Contains("cape"))
+                return new Color(0.62f, 0.075f, 0.13f, imported.a);
+            if (name.Contains("armor") || name.Contains("armour") || name.Contains("vest"))
+                return new Color(0.10f, 0.30f, 0.58f, imported.a);
+
+            // Exporters sometimes rename every slot to Material.00x. Use a deliberate
+            // repeating field palette instead of trusting an often-white source factor.
+            switch (Mathf.Abs(materialIndex) % 8)
+            {
+                case 0: return new Color(0.10f, 0.30f, 0.58f, imported.a); // royal blue
+                case 1: return new Color(0.68f, 0.75f, 0.81f, imported.a); // steel
+                case 2: return new Color(0.65f, 0.09f, 0.16f, imported.a); // crimson
+                case 3: return new Color(0.94f, 0.70f, 0.23f, imported.a); // gold
+                case 4: return new Color(0.12f, 0.17f, 0.24f, imported.a); // graphite
+                case 5: return new Color(0.22f, 0.43f, 0.68f, imported.a); // armour blue
+                case 6: return new Color(0.88f, 0.66f, 0.49f, imported.a); // skin
+                default: return new Color(0.055f, 0.065f, 0.075f, imported.a); // boots
+            }
         }
 
-        private static Texture2D CreateDetailTexture(string materialName)
+private static Texture2D CreateDetailTexture(string materialName)
         {
             // Small shared grayscale detail maps preserve the glTF material's
             // authored base colour while adding visible fabric/metal surface breakup.
