@@ -286,14 +286,14 @@ namespace PersiaWar.Unity2D5D
                 if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
                 else bounds.Encapsulate(renderers[i].bounds);
             }
-            // Character-select cards are bust portraits, never full-body renders.
-            // Aim above the geometric centre and size the camera to head + shoulders
-            // so legs and the lower body are cropped consistently for all six heroes.
-            Vector3 upperBodyCenter = hasBounds
-                ? new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * 0.70f, bounds.center.z)
-                : Vector3.up * 1.25f;
-            entry.localCenter = upperBodyCenter - entry.pivot.transform.position;
-            entry.radius = hasBounds ? Mathf.Clamp(bounds.size.y * 0.34f, 0.62f, 0.88f) : 0.76f;
+            // Character carousel uses a complete head-to-boots operator render.
+            // Keep the camera centred on the full imported bounds and size it from
+            // the complete height so every selectable hero fits without cropping.
+            Vector3 fullBodyCenter = hasBounds
+                ? bounds.center
+                : Vector3.up * 0.95f;
+            entry.localCenter = fullBodyCenter - entry.pivot.transform.position;
+            entry.radius = hasBounds ? Mathf.Clamp(bounds.size.y * 0.56f, 1.05f, 2.10f) : 1.20f;
             entry.boundsReady = true;
         }
 
@@ -313,7 +313,7 @@ namespace PersiaWar.Unity2D5D
             Transform cameraTransform = previewCamera.transform;
             cameraTransform.position = target + direction * 5.2f;
             cameraTransform.LookAt(target);
-            previewCamera.orthographicSize = Mathf.Clamp(entry.radius * 0.88f, 0.58f, 0.78f);
+            previewCamera.orthographicSize = Mathf.Clamp(entry.radius * 1.08f, 1.10f, 2.25f);
             previewCamera.targetTexture = entry.texture;
 
             // Preview renders can run while the battlefield has a night/dark ambient
