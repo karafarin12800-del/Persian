@@ -49,6 +49,7 @@ namespace PersiaWar.Unity2D5D
             public RiggedSoldierPreviewModel importedModel;
             public GameObject fallbackModel;
             public bool importedModelShown;
+            public bool hasRendered;
         }
 
         private static ModelPreview instance;
@@ -85,6 +86,15 @@ namespace PersiaWar.Unity2D5D
             HeroEntry entry = preview.FindOrCreateHero(Mathf.Clamp(heroIndex, 0, 5), 256);
             if (entry == null) return;
             entry.lastRequest = Time.unscaledTime;
+            // IMGUI may request the portrait before LateUpdate has had a chance to
+            // render the newly-created RenderTexture. Render the guaranteed coloured
+            // 3D fallback immediately on the first paint so the hero card is never
+            // an empty rectangle while asynchronous GLB loading is in progress.
+            if (entry.texture != null && !entry.hasRendered && preview.previewCamera != null)
+            {
+                preview.RenderHeroEntry(entry);
+                entry.hasRendered = true;
+            }
             if (entry.texture != null)
                 GUI.DrawTexture(rect, entry.texture, ScaleMode.ScaleToFit, true);
         }
@@ -402,6 +412,7 @@ namespace PersiaWar.Unity2D5D
                 entry.angle += Mathf.Min(now - entry.lastRender, 0.2f) * 12f;
                 entry.lastRender = now;
                 RenderHeroEntry(entry);
+                entry.hasRendered = true;
             }
         }
 
