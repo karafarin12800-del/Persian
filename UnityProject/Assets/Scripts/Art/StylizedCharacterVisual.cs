@@ -396,17 +396,61 @@ namespace PersiaWar.Unity2D5D
         private void EnsureDetailedMobilePlayerCharacter(int heroIndex)
         {
             heroIndex = Mathf.Clamp(heroIndex, 0, 5);
-            if (mobileHeroIndex == heroIndex && mobileModelRoot != null &&
-                importedTacticalSoldier != null && !importedTacticalSoldier.Failed)
+            if (heroIndex == 0)
+            {
+                if (proceduralHeroFallbackAttempted && mobileCharacterRig != null)
+                    return;
+                EnsureImportedTacticalSoldier();
+                return;
+            }
+
+            // Keep the already-proven coloured in-game 3D rigs for operators 2-6.
+            // Imported GLBs remain available to the menu carousel; they must not
+            // replace the live gameplay rig until a separately verified runtime path
+            // is ready. This avoids hiding the playable character during async loading.
+            if (mobileCharacterRig != null && mobileHeroIndex == heroIndex)
             {
                 if (sprite != null) sprite.enabled = false;
                 if (shadowSprite != null) shadowSprite.enabled = false;
                 return;
             }
 
-            EnsureImportedTacticalSoldier(heroIndex);
+            if (mobileModelRoot != null)
+            {
+                mobileModelRoot.gameObject.SetActive(false);
+                Destroy(mobileModelRoot.gameObject);
+            }
+            mobileModelRoot = null;
+            mobileCharacterRig = null;
+            importedTacticalSoldier = null;
+            proceduralHeroFallbackAttempted = false;
+            mobileHeroIndex = -1;
+            mobileLeftArmPivot = mobileRightArmPivot = null;
+            mobileLeftLegPivot = mobileRightLegPivot = null;
+
+            CharacterStyle style = heroIndex == 0 ? CharacterStyle.HeroArdeshir
+                : heroIndex == 1 ? CharacterStyle.HeroAnahita
+                : heroIndex == 2 ? CharacterStyle.Soldier
+                : heroIndex == 3 ? CharacterStyle.RoyalScout
+                : heroIndex == 4 ? CharacterStyle.SilkWarrior
+                : CharacterStyle.DesertKnight;
+
+            mobileCharacterRig = CharacterModelFactory.Create(style, artRoot, Vector3.zero, 1f);
+            if (mobileCharacterRig == null)
+            {
+                Debug.LogError("PersiaWar: failed to create detailed hero model " + style);
+                if (sprite != null) sprite.enabled = true;
+                if (shadowSprite != null) shadowSprite.enabled = true;
+                return;
+            }
+
+            mobileModelRoot = mobileCharacterRig.transform;
+            mobileHeroIndex = heroIndex;
+            mobileCharacterRig.moveSpeed01 = 0f;
+            mobileCharacterRig.aiming = false;
             if (sprite != null) sprite.enabled = false;
             if (shadowSprite != null) shadowSprite.enabled = false;
+            StartupCheckpoint.Set("AndroidDetailedHeroReady_" + style);
         }
 
         private void EnsureMobile3DCharacter()
