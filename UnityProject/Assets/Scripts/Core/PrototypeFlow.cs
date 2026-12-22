@@ -929,7 +929,7 @@ namespace PersiaWar.Unity2D5D
             bool portrait = Screen.height > Screen.width;
             float width = portrait
                 ? Mathf.Min(Screen.width * 0.88f, 560f * scale)
-                : Mathf.Min(Screen.width * 0.42f, 520f * scale);
+                : Mathf.Min(Screen.width * 0.37f, 520f * scale);
             float gap = Mathf.Min(10f * scale, portrait ? 12f : 8f);
             float reservedTop = portrait ? Screen.height * 0.34f : 76f * scale;
             float reservedBottom = portrait ? 48f * scale : 42f * scale;
@@ -1105,6 +1105,8 @@ namespace PersiaWar.Unity2D5D
                     "FIELD COMMAND  •  PERSIAN WAR", menuBodyStyle);
             }
 
+            if (!portrait) DrawCommandHeroPanel(card);
+
             string[] labels =
             {
                 "PLAY  /  CONTINUE CAMPAIGN",
@@ -1133,6 +1135,67 @@ namespace PersiaWar.Unity2D5D
 
             GUI.Label(new Rect(12f, Screen.height - 34f, Screen.width - 24f, 24f),
                 "PERSIA WAR  •  CAMPAIGN COMMAND", menuSmallStyle);
+        }
+
+        private void DrawCommandHeroPanel(Rect playerCard)
+        {
+            float scale = GetUiScale();
+            Rect firstButton = GetLobbyButtonRect(0);
+            float left = playerCard.xMax + 14f * scale;
+            float right = firstButton.xMin - 14f * scale;
+            float width = Mathf.Max(150f * scale, right - left);
+            Rect panel = new Rect(left, Screen.height * 0.19f, width, Screen.height * 0.60f);
+
+            Fill(new Rect(panel.x + 5f * scale, panel.y + 7f * scale, panel.width, panel.height),
+                new Color(0f, 0f, 0f, 0.28f));
+            Fill(panel, new Color(0.025f, 0.075f, 0.105f, 0.94f));
+            Fill(new Rect(panel.x, panel.y, panel.width, 4f * scale),
+                new Color(0.18f, 0.84f, 0.91f, 0.96f));
+            Fill(new Rect(panel.x, panel.y + 4f * scale, 2f * scale, panel.height - 4f * scale),
+                new Color(0.78f, 0.58f, 0.24f, 0.78f));
+
+            GUI.Label(new Rect(panel.x + 10f * scale, panel.y + 9f * scale,
+                panel.width - 20f * scale, 26f * scale), "ACTIVE OPERATOR", menuSmallStyle);
+
+            float portraitHeight = panel.height * 0.43f;
+            Rect portrait = new Rect(panel.x + 8f * scale, panel.y + 32f * scale,
+                panel.width - 16f * scale, portraitHeight);
+            Fill(portrait, new Color(0.055f, 0.13f, 0.17f, 0.88f));
+            ModelPreview.DrawHero(portrait, selectedHero);
+            GUI.Label(new Rect(panel.x + 10f * scale, portrait.yMax + 2f * scale,
+                panel.width - 20f * scale, 30f * scale), HeroNames[Mathf.Clamp(selectedHero, 0, HeroNames.Length - 1)],
+                menuBodyStyle);
+
+            float rankY = portrait.yMax + 34f * scale;
+            GUI.Label(new Rect(panel.x + 10f * scale, rankY, panel.width - 20f * scale,
+                24f * scale), "RANK  " + PlayerRankProgression.RankName, menuSmallStyle);
+
+            Rect xpTrack = new Rect(panel.x + 10f * scale, rankY + 25f * scale,
+                panel.width - 20f * scale, 8f * scale);
+            Fill(xpTrack, new Color(0.10f, 0.16f, 0.20f, 1f));
+            Fill(new Rect(xpTrack.x, xpTrack.y, xpTrack.width * PlayerRankProgression.RankProgress,
+                xpTrack.height), new Color(0.22f, 0.84f, 0.88f, 1f));
+            GUI.Label(new Rect(panel.x + 10f * scale, xpTrack.yMax + 5f * scale,
+                panel.width - 20f * scale, 22f * scale),
+                PlayerRankProgression.Experience + " XP  /  " +
+                (PlayerRankProgression.RankIndex >= 7 ? "MAX RANK" : PlayerRankProgression.NextRankThreshold + " XP"),
+                menuSmallStyle);
+
+            float stageY = panel.yMax - 62f * scale;
+            Fill(new Rect(panel.x + 10f * scale, stageY - 7f * scale,
+                panel.width - 20f * scale, 1f * scale), new Color(0.26f, 0.48f, 0.56f, 0.55f));
+            GUI.Label(new Rect(panel.x + 10f * scale, stageY, panel.width - 20f * scale,
+                22f * scale), "CAMPAIGN PROGRESS", menuSmallStyle);
+            float pipGap = 7f * scale;
+            float pipWidth = (panel.width - 20f * scale - pipGap * 3f) / 4f;
+            for (int stage = 1; stage <= 4; stage++)
+            {
+                Rect pip = new Rect(panel.x + 10f * scale + (stage - 1) * (pipWidth + pipGap),
+                    stageY + 25f * scale, pipWidth, 7f * scale);
+                Fill(pip, stage <= Mathf.Clamp(stageNumber, 1, 4)
+                    ? new Color(0.82f, 0.61f, 0.25f, 1f)
+                    : new Color(0.16f, 0.25f, 0.30f, 1f));
+            }
         }
 
         private void ActivateLobbyButton(int index)
@@ -2327,17 +2390,23 @@ namespace PersiaWar.Unity2D5D
                 Fill(new Rect(card.x, card.y, card.width, 3f * scale),
                     equipped ? new Color(0.22f, 0.91f, 0.92f, 1f)
                         : new Color(0.36f, 0.52f, 0.63f, 0.70f));
-                Rect preview = new Rect(card.x + card.width * 0.18f, card.y + 5f * scale,
-                    card.width * 0.64f, card.height * 0.31f);
+                Fill(new Rect(card.x + 5f * scale, card.y + 5f * scale,
+                    card.width - 10f * scale, card.height * 0.47f),
+                    new Color(0.055f, 0.12f, 0.16f, 0.78f));
+                if (equipped)
+                    Fill(new Rect(card.x + 5f * scale, card.y + 5f * scale,
+                        card.width - 10f * scale, 3f * scale), new Color(0.24f, 0.91f, 0.90f, 1f));
+                Rect preview = new Rect(card.x + card.width * 0.10f, card.y + 7f * scale,
+                    card.width * 0.80f, card.height * 0.46f);
                 ModelPreview.Draw(preview, ArmoryModels[i]);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.38f,
-                    card.width - 10f * scale, 18f * scale), ArmoryNames[i], menuSmallStyle);
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.51f,
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.50f,
+                    card.width - 10f * scale, 20f * scale), ArmoryNames[i], menuSmallStyle);
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.60f,
                     card.width - 10f * scale, 16f * scale), ArmoryRoles[i], menuSmallStyle);
                 string status = equipped ? "EQUIPPED"
                     : owned ? "OWNED"
                     : (ArmoryPrices[i] + " COINS");
-                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.62f,
+                GUI.Label(new Rect(card.x + 5f * scale, card.y + card.height * 0.69f,
                     card.width - 10f * scale, 18f * scale), status, menuBodyStyle);
                 string action = equipped ? "EQUIPPED" : (owned ? "EQUIP" : "UNLOCK");
                 if (DrawFantasyButton(GetWeaponArmoryActionRect(i), action, equipped))
