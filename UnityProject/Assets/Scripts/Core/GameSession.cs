@@ -148,6 +148,16 @@ public static class PlayerRankProgression
         PlayerPrefs.Save();
     }
 
+    public static void AddExperienceOnce(string rewardKey, int amount)
+    {
+        if (string.IsNullOrEmpty(rewardKey) || amount <= 0 ||
+            PlayerPrefs.GetInt(rewardKey, 0) != 0)
+            return;
+        PlayerPrefs.SetInt(rewardKey, 1);
+        PlayerPrefs.SetInt("PW.RankXP", Mathf.Max(0, Experience + amount));
+        PlayerPrefs.Save();
+    }
+
     public static void RecordMatch(bool won, int score, int kills)
     {
         PlayerPrefs.SetInt("PW.MatchesPlayed", MatchesPlayed + 1);
