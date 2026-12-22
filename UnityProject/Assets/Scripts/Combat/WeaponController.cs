@@ -769,6 +769,21 @@ namespace PersiaWar.Unity2D5D
             if (weaponMount != null)
                 return;
 
+            // Prefer the real imported operator's animated hand over any stale
+            // procedural CharacterRig left by the initial player prefab. This keeps
+            // the first weapon equipped at spawn on the same socket used after pickup.
+            StylizedCharacterVisual importedVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
+            if (importedVisual != null && importedVisual.UsesImportedCharacterModel &&
+                importedVisual.WeaponMount != null)
+            {
+                characterRig = null;
+                weaponMount = importedVisual.WeaponMount;
+                AttachWeaponRootsToMount();
+                RefreshWeaponVisual();
+                StartupCheckpoint.Set("InitialWeaponPoseBoundToImportedHand");
+                return;
+            }
+
             CharacterRig rig = GetComponentInChildren<CharacterRig>(true);
             if (rig != null && rig.weaponMount != null)
             {
@@ -776,22 +791,12 @@ namespace PersiaWar.Unity2D5D
                 weaponMount = rig.weaponMount;
                 rig.weaponEquipped = true;
                 rig.aiming = aimRaised;
-                AttachWeaponRootsToMount();
                 rig.twoHandedWeapon = weaponKind != WeaponKind.LightPistol &&
                     weaponKind != WeaponKind.Axe && weaponKind != WeaponKind.AlienSword;
-                return;
+                AttachWeaponRootsToMount();
+                RefreshWeaponVisual();
+                StartupCheckpoint.Set("InitialWeaponPoseBoundToProceduralHand");
             }
-
-            // Imported glTF hero exposes its weapon socket on the authored right hand.
-            // This method is retried by Update while the model finishes loading.
-            StylizedCharacterVisual importedVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
-            if (importedVisual == null || !importedVisual.UsesImportedCharacterModel ||
-                importedVisual.WeaponMount == null)
-                return;
-
-            characterRig = null;
-            weaponMount = importedVisual.WeaponMount;
-            AttachWeaponRootsToMount();
         }
 
         private void AttachWeaponRootsToMount()
