@@ -99,7 +99,7 @@ namespace PersiaWar.Unity2D5D
             {
                 Vector3 candidate = new Vector3(
                     Random.Range(-82f, 82f), 0f, Random.Range(-82f, 82f));
-                if (IsBotSpawnClear(candidate, 14f, 10f, 8f))
+                if (IsBotSpawnClear(candidate, 14f, 10f, 8f, enemies))
                     return candidate;
             }
 
