@@ -179,8 +179,9 @@ jobs:
           assert 'Visible3DProjectileTracer' in projectile_factory and 'PrimitiveType.Capsule' in projectile_factory and 'trail.time = 0.14f;' in projectile_factory and 'trail.startWidth = Mathf.Max(0.065f' in projectile_factory, 'Android bullets must use a visible 3D tracer with a readable trail, not a flat sprite.'
           model_preview = Path('UnityProject/Assets/Scripts/Art/ModelPreview.cs').read_text(encoding='utf-8')
           assert 'complete head-to-boots operator render' in model_preview and 'bounds.size.y * 0.56f' in model_preview and 'Mathf.Clamp(entry.radius * 1.08f, 1.10f, 2.25f)' in model_preview, 'Hero selection previews must frame the full operator from head to boots.'
+          flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           assert 'DrawCarouselArrow(prev, "‹")' in flow and 'DrawCarouselArrow(next, "›")' in flow and 'OPERATOR DOSSIER' in flow and 'SELECT • INSPECT • EQUIP' in flow, 'Character and weapon selectors must use large left/right carousel previews with operator and weapon dossiers.'
-          assert 'PW_PreviewKeyLight' in model_preview and 'PW_PreviewFillLight' in model_preview and 'keyLight.cullingMask = 1 << PreviewLayer' in model_preview, 'Hero bust renders must use isolated key/fill lighting so portraits are not dark silhouettes.'
+          assert 'PW_PreviewKeyLight' in model_preview and 'PW_PreviewFillLight' in model_preview and 'keyLight.cullingMask = 1 << PreviewLayer' in model_preview, 'Character previews must use isolated key/fill lighting so full-body operators are not dark silhouettes.'
           assert 'RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;' in model_preview and 'previousAmbientLight' in model_preview and 'finally' in model_preview, 'Hero portrait render must temporarily lift dark scene ambient and restore live lighting.'
           hero_select = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           assert 'GetHeroSelectCardsTop()' in hero_select and 'Rect header = GetHeaderRect();' in hero_select and 'return hintTop + hintHeight + 8f * scale;' in hero_select and 'safe.yMax - footerHeight - footerBottom' in hero_select, 'Hero selection layout must sit below the shared header and inside the safe-area footer.'
@@ -249,10 +250,8 @@ jobs:
           assert 'RenderSettings.ambientIntensity = warmVillage ? 1.22f : 0.98f;' in lighting and 'fill.intensity = warmVillage ? 0.68f : 0.36f;' in lighting and 'rim.intensity = warmVillage ? 0.42f : 0.25f;' in lighting and 'sun.intensity = warmVillage ? 1.28f : 1.18f;' in lighting, 'Stage 1 must use balanced colour-grade lighting while Stage 2 retains its brighter three-point profile.'
           assert 'RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;' in stage_four and 'savedReflectionIntensity' in stage_four, 'Stage 4 ambient lighting must be explicitly set and restored.'
           hero_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
-          assert 'private void DrawHeroPortrait(Rect rect, int index)' in hero_flow and 'private Rect GetHeroCardRect(int index)' in hero_flow, 'Hero selection must display updated face portraits with responsive shared card layout.'
-          assert 'GetHeroCardRect(hero)' in hero_flow and 'DrawHeroPortrait(figure, index);' in hero_flow, 'Hero portraits and touch hitboxes must use identical card geometry.'
-          assert 'index / columns' in hero_flow and 'index % columns' in hero_flow, 'Portrait-phone hero selection must use a three-column layout.'
-          assert 'Screen.height > Screen.width * 1.18f' in hero_flow, 'Hero selection must switch to a portrait grid based on aspect ratio, not pixel width.'
+          assert 'private void DrawHeroPortrait(Rect rect, int index)' in hero_flow and 'DrawCarouselArrow(prev, "‹")' in hero_flow and 'DrawCarouselArrow(next, "›")' in hero_flow, 'Hero selection must use a full-body operator carousel with left/right navigation.'
+          assert 'OPERATOR DOSSIER' in hero_flow and 'POWER' in hero_flow and 'TACTICS' in hero_flow, 'Hero carousel must show the selected operator details and stats.'
           assert 'private static readonly Color[] HeroPortraitOutfit' in hero_flow and 'private static readonly Color[] HeroPortraitHeadwear' in hero_flow, 'Portrait palettes must be cached and not allocated on every GUI repaint.'
           assert 'RenderSettings.sun = savedSun;' in stage3_builder and 'RenderSettings.sun = savedSun;' in stage_four, 'Temporary Stage 3/4 key lights must restore the previous world sun on exit.'
 
