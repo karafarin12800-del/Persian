@@ -3609,12 +3609,14 @@ namespace PersiaWar.Unity2D5D
             // This project has no online-session backend yet. Be explicit: the first
             // slot is the local player and remaining slots are local AI competitors.
             // A real human online count requires a server/networking service.
-            yield return new WaitForSecondsRealtime(7f);
+            // Show the roster animation, but do not hold the player in a
+            // sixteen-second artificial lobby before the offline match can begin.
+            yield return new WaitForSecondsRealtime(1.5f);
             while (stageTwoLobbyPlayers < 10)
             {
                 stageTwoLobbyPlayers++;
                 StartupCheckpoint.Set("StageTwoLobbyRoster_" + stageTwoLobbyPlayers);
-                yield return new WaitForSecondsRealtime(1f);
+                yield return new WaitForSecondsRealtime(0.25f);
             }
 
             stageTwoLobbyReady = true;
