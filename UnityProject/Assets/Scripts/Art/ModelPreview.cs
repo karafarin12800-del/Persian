@@ -213,12 +213,12 @@ namespace PersiaWar.Unity2D5D
             // with five unrelated procedural silhouettes.
             string[] soldierFiles =
             {
-                "InfantrySoldier.glb",
-                "WinterSoldier.glb",
-                "DesertSoldier.glb",
-                "JungleScout.glb",
-                "Paratrooper.glb",
-                "FieldOfficer.glb"
+                "InfantrySoldier.glb",   // KING ARDESHIR
+                "CombatMedic.glb",       // ANAHITA
+                "TankCrewman.glb",       // PARS GUARD
+                "JungleScout.glb",       // ROYAL SCOUT
+                "NavySailor.glb",        // SILK WARRIOR
+                "DesertSoldier.glb"      // DESERT KNIGHT
             };
             entry.importedModel = entry.pivot.AddComponent<RiggedSoldierPreviewModel>();
             entry.importedModel.BeginLoad(entry.pivot.transform, soldierFiles[Mathf.Clamp(index, 0, soldierFiles.Length - 1)]);
