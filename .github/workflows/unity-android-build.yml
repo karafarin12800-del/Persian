@@ -209,7 +209,7 @@ jobs:
           assert 'Shader "PersiaWar/CharacterLit"' in character_shader and '#pragma surface surf Standard fullforwardshadows addshadow' in character_shader, 'Hero shader must use lit forward-add rendering and shadow reception.'
           assert 'float3 worldPos;' in character_shader and 'UnityWorldSpaceViewDir(IN.worldPos)' in character_shader, 'Character rim lighting must use a valid world-space view vector.'
           assert 'Resources.Load<Shader>("PersiaWarCharacterLit")' in character_factory and 'renderer.receiveShadows = receiveCharacterShadows;' in character_factory, 'Playable hero meshes must use the dedicated lit material and support explicit shadow receiving.'
-          assert 'CharacterModelFactory.Create(style, artRoot, Vector3.zero, 1f)' in visual, 'Android player does not instantiate the full procedural hero mesh.'
+          assert 'HeroModelFile(heroIndex)' in visual and 'BeginLoad(mobileModelRoot, HeroModelFile(heroIndex))' in visual and 'ReplaceFailedImportedHeroWithProcedural' in visual, 'Android player must instantiate imported rigged hero models with a safe procedural fallback.'
           assert 'CharacterStyle.RoyalScout' in character_factory and 'CharacterStyle.SilkWarrior' in character_factory and 'CharacterStyle.DesertKnight' in character_factory, 'All six selected heroes must have distinct procedural model styles.'
           lighting = Path('UnityProject/Assets/Scripts/Core/EnvironmentLightingProfile.cs').read_text(encoding='utf-8')
           assert 'PersiaWarEnvironmentFill' in lighting and 'PersiaWarEnvironmentRim' in lighting and 'LightRenderMode.ForcePixel' in lighting, 'World lighting must include the additional fill and rim lights.'
