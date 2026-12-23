@@ -19,6 +19,7 @@ namespace PersiaWar.Unity2D5D
         public bool Failed { get; private set; }
 
         private const int PreviewLayer = 0;
+        private const float PreviewTaskTimeoutSeconds = 30f;
         private GltfImport importer;
         private Animation legacyAnimation;
         private Coroutine loadRoutine;
@@ -80,7 +81,13 @@ namespace PersiaWar.Unity2D5D
                     AnisotropicFilterLevel = 4
                 };
                 Task<bool> loadTask = importer.Load(request.downloadHandler.data, null, settings);
-                while (!loadTask.IsCompleted) yield return null;
+                float loadStartedAt = Time.realtimeSinceStartup;
+                while (!loadTask.IsCompleted && Time.realtimeSinceStartup - loadStartedAt < PreviewTaskTimeoutSeconds) yield return null;
+                if (!loadTask.IsCompleted)
+                {
+                    Fail("GLB import timed out after " + PreviewTaskTimeoutSeconds + " seconds.");
+                    yield break;
+                }
                 if (loadTask.IsFaulted || loadTask.IsCanceled || !loadTask.Result)
                 {
                     string reason = loadTask.Exception != null
@@ -97,7 +104,13 @@ namespace PersiaWar.Unity2D5D
                 sceneRoot.transform.localScale = Vector3.one;
 
                 Task<bool> instantiateTask = importer.InstantiateMainSceneAsync(sceneRoot.transform);
-                while (!instantiateTask.IsCompleted) yield return null;
+                float instantiateStartedAt = Time.realtimeSinceStartup;
+                while (!instantiateTask.IsCompleted && Time.realtimeSinceStartup - instantiateStartedAt < PreviewTaskTimeoutSeconds) yield return null;
+                if (!instantiateTask.IsCompleted)
+                {
+                    Fail("GLB scene instantiation timed out after " + PreviewTaskTimeoutSeconds + " seconds.");
+                    yield break;
+                }
                 if (instantiateTask.IsFaulted || instantiateTask.IsCanceled || !instantiateTask.Result)
                 {
                     string reason = instantiateTask.Exception != null

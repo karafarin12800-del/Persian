@@ -16,6 +16,7 @@ namespace PersiaWar.Unity2D5D
     public sealed class TacticalSoldierRuntimeModel : MonoBehaviour
     {
         private const string ChunkResourcesPath = "PersianCharacters/SoldierChunks";
+        private const float ImportTaskTimeoutSeconds = 30f;
         public bool IsReady { get; private set; }
         public bool Failed { get; private set; }
         public Transform WeaponMount { get; private set; }
@@ -103,8 +104,14 @@ namespace PersiaWar.Unity2D5D
                 AnisotropicFilterLevel = 4
             };
             Task<bool> loadTask = gltfImport.Load(glbBytes, null, settings);
-            while (!loadTask.IsCompleted)
+            float importStartedAt = Time.realtimeSinceStartup;
+            while (!loadTask.IsCompleted && Time.realtimeSinceStartup - importStartedAt < ImportTaskTimeoutSeconds)
                 yield return null;
+            if (!loadTask.IsCompleted)
+            {
+                Fail("GLB import timed out after " + ImportTaskTimeoutSeconds + " seconds.");
+                yield break;
+            }
 
             if (loadTask.IsFaulted || loadTask.IsCanceled || !loadTask.Result)
             {
@@ -120,8 +127,14 @@ namespace PersiaWar.Unity2D5D
             modelSceneRoot.transform.localScale = Vector3.one;
 
             Task<bool> instantiateTask = gltfImport.InstantiateMainSceneAsync(modelSceneRoot.transform);
-            while (!instantiateTask.IsCompleted)
+            float instantiateStartedAt = Time.realtimeSinceStartup;
+            while (!instantiateTask.IsCompleted && Time.realtimeSinceStartup - instantiateStartedAt < ImportTaskTimeoutSeconds)
                 yield return null;
+            if (!instantiateTask.IsCompleted)
+            {
+                Fail("GLB scene instantiation timed out after " + ImportTaskTimeoutSeconds + " seconds.");
+                yield break;
+            }
 
             if (instantiateTask.IsFaulted || instantiateTask.IsCanceled || !instantiateTask.Result)
             {
@@ -132,6 +145,23 @@ namespace PersiaWar.Unity2D5D
 
             // Different free soldier GLBs were authored at different scales. Keep the
             // actual player model at a consistent human height as well as the menu preview.
+            yield return null;
+            Renderer[] visibilityRenderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasVisibleImportedMesh = false;
+            for (int i = 0; i < visibilityRenderers.Length; i++)
+            {
+                Renderer candidate = visibilityRenderers[i];
+                if (candidate != null && candidate.enabled && candidate.gameObject.activeInHierarchy && candidate.bounds.size.sqrMagnitude > 0.0001f)
+                {
+                    hasVisibleImportedMesh = true;
+                    break;
+                }
+            }
+            if (!hasVisibleImportedMesh)
+            {
+                Fail("Imported GLB has no active visible renderer bounds.");
+                yield break;
+            }
             NormalizeImportedModelHeight(modelSceneRoot, 1.72f);
 
             legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
@@ -458,7 +488,7 @@ namespace PersiaWar.Unity2D5D
                     // Assign a real colour even when glTFast supplied a null/default
                     // material slot. A null slot previously skipped every tint write
                     // and displayed the affected skinned meshes as pure white.
-                    Color tint = ApplyPersianSoldierPalette(sourceName, importedColor, paletteIndex);
+                    Color tint = ApplyPersianSoldierPalette(sourceName, importedColor, paletteIndex, ResolveHeroPaletteIndex());
                     if (texture == null)
                         texture = CreateDetailTexture(sourceName);
 
@@ -515,7 +545,44 @@ namespace PersiaWar.Unity2D5D
             Debug.Log("PERSIA_PLAYER: Android tactical soldier materials converted and coloured.");
         }
 
-private static Color ApplyPersianSoldierPalette(string materialName, Color imported, int materialIndex)
+        private int ResolveHeroPaletteIndex()
+        {
+            string file = (externalFileName ?? string.Empty).ToLowerInvariant();
+            if (file.Contains("combatmedic")) return 1;
+            if (file.Contains("tankcrewman")) return 2;
+            if (file.Contains("junglescout")) return 3;
+            if (file.Contains("navysailor")) return 4;
+            if (file.Contains("desertsoldier")) return 5;
+            return 0;
+        }
+
+        private static Color HeroFabricColor(int heroIndex, float alpha)
+        {
+            switch (Mathf.Clamp(heroIndex, 0, 5))
+            {
+                case 1: return new Color(0.82f, 0.84f, 0.91f, alpha);
+                case 2: return new Color(0.24f, 0.28f, 0.32f, alpha);
+                case 3: return new Color(0.13f, 0.31f, 0.18f, alpha);
+                case 4: return new Color(0.10f, 0.22f, 0.40f, alpha);
+                case 5: return new Color(0.62f, 0.45f, 0.25f, alpha);
+                default: return new Color(0.62f, 0.075f, 0.13f, alpha);
+            }
+        }
+
+        private static Color HeroArmorColor(int heroIndex, float alpha)
+        {
+            switch (Mathf.Clamp(heroIndex, 0, 5))
+            {
+                case 1: return new Color(0.16f, 0.36f, 0.62f, alpha);
+                case 2: return new Color(0.34f, 0.38f, 0.42f, alpha);
+                case 3: return new Color(0.20f, 0.39f, 0.23f, alpha);
+                case 4: return new Color(0.16f, 0.31f, 0.48f, alpha);
+                case 5: return new Color(0.59f, 0.43f, 0.25f, alpha);
+                default: return new Color(0.10f, 0.30f, 0.58f, alpha);
+            }
+        }
+
+        private static Color ApplyPersianSoldierPalette(string materialName, Color imported, int materialIndex, int heroIndex)
         {
             string name = (materialName ?? string.Empty).ToLowerInvariant();
 
@@ -530,13 +597,13 @@ private static Color ApplyPersianSoldierPalette(string materialName, Color impor
             if (name.Contains("gold") || name.Contains("metal") || name.Contains("iron") || name.Contains("steel"))
                 return new Color(0.72f, 0.77f, 0.82f, imported.a);
             if (name.Contains("fabric") || name.Contains("cloth") || name.Contains("cape"))
-                return new Color(0.62f, 0.075f, 0.13f, imported.a);
+                return HeroFabricColor(heroIndex, imported.a);
             if (name.Contains("armor") || name.Contains("armour") || name.Contains("vest"))
-                return new Color(0.10f, 0.30f, 0.58f, imported.a);
+                return HeroArmorColor(heroIndex, imported.a);
 
             // Exporters sometimes rename every slot to Material.00x. Use a deliberate
             // repeating field palette instead of trusting an often-white source factor.
-            switch (Mathf.Abs(materialIndex) % 8)
+            switch (Mathf.Abs(materialIndex + heroIndex * 3) % 8)
             {
                 case 0: return new Color(0.10f, 0.30f, 0.58f, imported.a); // royal blue
                 case 1: return new Color(0.68f, 0.75f, 0.81f, imported.a); // steel
