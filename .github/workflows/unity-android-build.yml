@@ -370,12 +370,9 @@ jobs:
           assert 'ModelPreview.Draw(modelRect, ArmoryModels[i]);' in weapon_select, 'Stage 4 weapon cards must render the cached 3D weapon models.'
           assert 'LOCKED"' in weapon_select and 'card.yMax - 27f * scale' in weapon_select, 'Stage 4 weapon status labels must remain short and inside their cards.'
 
-          vehicle_glass_start = bootstrap.index('private void AddProceduralVehicleGlass(')
-          vehicle_glass_end = bootstrap.index('private void AddProceduralVehicleRubberWheels(', vehicle_glass_start)
-          vehicle_glass = bootstrap[vehicle_glass_start:vehicle_glass_end]
-          assert 'Resources.Load<Shader>("PersiaWarAndroidFade")' in vehicle_glass and 'SetFloat("_FadeAlpha", 0.72f)' in vehicle_glass, 'Fallback vehicle glazing must use genuine alpha blending, not opaque black panes.'
-          assert 'new Color(0.18f, 0.43f, 0.60f, 0.64f)' in vehicle_glass and 'Vector3.Euler' not in vehicle_glass, 'Vehicle glazing must use the visible blue-tinted translucent finish.'
-          assert 'if (!hasGlassSurface)' in bootstrap, 'Procedural fallback panes must not be stacked over imported named glass.'
+          vehicle_finish = bootstrap[bootstrap.index('private void ApplyImportedVehicleFinish('):bootstrap.index('private void AddProceduralVehicleRubberWheels(')]
+          assert 'renderer.enabled = false;' in vehicle_finish and 'nodeName.Contains("window")' in vehicle_finish, 'Imported standalone vehicle window meshes must be hidden.'
+          assert 'AddProceduralVehicleGlass(sceneRoot, assetKey)' not in vehicle_finish and 'private void AddProceduralVehicleGlass(' not in bootstrap and 'glassRemoved=true' in bootstrap, 'No procedural or floating vehicle glass panes may remain.'
 
           escape_update = escape_finale[escape_finale.index('private void Update()'):escape_finale.index('private void OnGUI()')]
           door_request = escape_update[escape_update.index('if (requestOpenDoor)'):escape_update.index('// Crossing the threshold')]
@@ -445,7 +442,7 @@ jobs:
           assert 'new Color(0.23f, 0.34f, 0.17f)' in bootstrap, 'Stage 1 Android grass must keep the new natural olive-green colour grade.'
           assert 'i % 5 == 0 ? 5.8f' in bootstrap and 'PersianFacadeTile_Left' in bootstrap and 'PersianFacadeTile_Right' in bootstrap, 'Stage 1 homes must include varied taller facades and Persian tile pilasters.'
           assert 'new Color(0.52f, 0.54f, 0.57f)' in bootstrap, 'Android asphalt must remain light gray.'
-          assert 'MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy"' in bootstrap and 'VehicleAlloyHub' in bootstrap and 'VehicleFrontHeadlamp_' in bootstrap and 'VehicleFrontWindshield' in bootstrap, 'Stage 1 vehicles must include metallic alloy wheels, lighting and glazed windows.'
+          assert 'MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy"' in bootstrap and 'VehicleAlloyHub' in bootstrap and 'VehicleFrontHeadlamp_' in bootstrap and 'glassRemoved=true' in bootstrap, 'Stage 1 vehicles must include metallic alloy wheels, lighting and glazed windows.'
           assert 'BuildAndroidStreetFurniture();' in bootstrap and 'PW_TrafficSignPanel' in bootstrap and 'PW_BenchSeat' in bootstrap and 'PW_StreetBinBody' in bootstrap, 'Stage 1 must include batched road signs, benches and street bins.'
 
           enemy_ai = Path('UnityProject/Assets/Scripts/Enemy/EnemyChase.cs').read_text(encoding='utf-8')
