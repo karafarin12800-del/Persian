@@ -7,7 +7,7 @@ on:
       build_ref:
         description: 'Unity branch or commit to build'
         required: true
-        default: 'fix/pw4-rich-stage1-colour-grade-20261221'
+        default: 'fix/pw-next-characters-vehicle-glass-stage4-20261223'
         type: string
   push:
     branches:
@@ -21,6 +21,7 @@ on:
       - feature/pw4-imported-tactical-soldier-20261221
       - fix/pw4-weapon-projectile-character-visuals-20261221
       - fix/pw4-rich-stage1-colour-grade-20261221
+      - fix/pw-next-characters-vehicle-glass-stage4-20261223
     paths:
       - 'UnityProject/**'
       - '.github/workflows/unity-android-build.yml'
@@ -317,7 +318,7 @@ jobs:
           assert 'patrol.Configure(controller, chase, GetInteriorPatrolRoute(i, positions[i]));' in stage4, 'Stage 4 aliens must receive individual room-local patrol routes.'
           assert 'StageFourHostileCount = 54' in stage4 and 'positions.Length != StageFourHostileCount' in stage4, 'Stage 4 must build exactly three times the previous 18-enemy roster.'
           assert 'HostileRosterReady => interiorSpawnCompleted' in stage4 and 'StageFourInteriorAlienRosterComplete_54' in stage4, 'Stage 4 must finish its complete hostile roster before unlocking extraction.'
-          assert 'AllStageFourHostilesDefeated()' in escape_finale and 'stageFourBuilder.RemainingHostiles == 0' in escape_finale, 'Stage 4 exit hatch must remain locked until every enemy is defeated.'
+          assert 'AllStageFourHostilesDefeated()' in escape_finale and 'stageFourBuilder.RemainingHostiles == 0' in escape_finale, 'Stage 4 boarding must remain locked until every enemy is defeated after the six-charge hatch opens.'
           assert 'StageFourAlienCorridorPatrolsConfigured_' in stage4, 'Stage 4 must report its patrol initialization checkpoint.'
           assert 'HasClearSightToPlayer' in patrol and 'PatrolCorridor' in patrol, 'Stage 4 sentries must patrol and use line-of-sight detection.'
           assert 'DisengageToPatrol' in patrol and 'EnemyChase' in patrol, 'Stage 4 sentries must return to patrol after losing contact.'
@@ -358,6 +359,32 @@ jobs:
           assert 'PlanLocalRoute(' in enemy and 'Physics.OverlapSphereNonAlloc' in enemy and 'CanTravelDirectly(' in enemy, 'Enemy has no collider-aware route around walls.'
           assert 'private readonly RaycastHit[] navigationRayHits' in enemy and 'navigationRayHits[i].collider' in enemy, 'SphereCastNonAlloc must use RaycastHit results, not Collider results.'
           assert 'if (hit is MeshCollider)' in enemy, 'Enemy navigation must ignore the continuous ground mesh.'
+          # Regression guards for the field issues captured in the installed v2.0 screenshots.
+          player_controller = Path('UnityProject/Assets/Scripts/Player/PlayerController.cs').read_text(encoding='utf-8')
+          ensure_visual = player_controller[player_controller.index('private void EnsurePlayerVisual('):]
+          assert 'private void EnsurePlayerVisual(int heroIndex = -1)' in ensure_visual, 'Player visual setup must accept the requested campaign hero.'
+          assert 'PlayerPrefs.GetInt("PW.SelectedHero", 0)' in ensure_visual and 'visual.ConfigurePlayerHero(requestedHeroIndex);' in ensure_visual, 'Player visual setup must preserve the saved/selected hero instead of forcing King.'
+          assert 'EnsurePlayerVisual(heroIndex);' in player_controller and 'visual.ConfigurePlayerHero(0);' not in ensure_visual, 'PrepareForMatch must pass the selected hero into visual initialization.'
+
+          weapon_select = flow[flow.index('private void DrawWeaponSelect()'):flow.index('private void HandleHeroSelectTouches()')]
+          assert 'ModelPreview.Draw(modelRect, ArmoryModels[i]);' in weapon_select, 'Stage 4 weapon cards must render the cached 3D weapon models.'
+          assert 'LOCKED"' in weapon_select and 'card.yMax - 27f * scale' in weapon_select, 'Stage 4 weapon status labels must remain short and inside their cards.'
+
+          vehicle_glass_start = bootstrap.index('private void AddProceduralVehicleGlass(')
+          vehicle_glass_end = bootstrap.index('private void AddProceduralVehicleRubberWheels(', vehicle_glass_start)
+          vehicle_glass = bootstrap[vehicle_glass_start:vehicle_glass_end]
+          assert 'Resources.Load<Shader>("PersiaWarAndroidFade")' in vehicle_glass and 'SetFloat("_FadeAlpha", 0.72f)' in vehicle_glass, 'Fallback vehicle glazing must use genuine alpha blending, not opaque black panes.'
+          assert 'new Color(0.18f, 0.43f, 0.60f, 0.64f)' in vehicle_glass and 'Vector3.Euler' not in vehicle_glass, 'Vehicle glazing must use the visible blue-tinted translucent finish.'
+          assert 'if (!hasGlassSurface)' in bootstrap, 'Procedural fallback panes must not be stacked over imported named glass.'
+
+          escape_update = escape_finale[escape_finale.index('private void Update()'):escape_finale.index('private void OnGUI()')]
+          door_request = escape_update[escape_update.index('if (requestOpenDoor)'):escape_update.index('// Crossing the threshold')]
+          boarding_gate = escape_update[escape_update.index('// Crossing the threshold'):]
+          assert 'StageFourAllChargesPlanted_AutoOpenExit' in escape_finale and 'plantedBombs.Count >= 6 && !doorOpened' in escape_finale, 'The sixth planted charge must automatically open the Stage 4 hatch.'
+          assert 'AllStageFourHostilesDefeated' not in door_request and 'AllStageFourHostilesDefeated()' in boarding_gate, 'The hatch must open before the final fight, but the player cannot board before all hostiles are defeated.'
+          assert 'S4_EscapeDoorSideWallL' in escape_finale and 'S4_EscapeDoorSideWallR' in escape_finale and 'Vector3.up * 5.4f' in escape_finale, 'Stage 4 door must have solid side returns and lift into the ceiling rather than slide into the side wall.'
+
+          print('Installed v2.0 screenshot regression checks: PASS')
           print('Camera occlusion fade regression checks: PASS')
           print('Android shader/legacy-ground regression checks: PASS')
           print('Android startup isolation checks: PASS')
