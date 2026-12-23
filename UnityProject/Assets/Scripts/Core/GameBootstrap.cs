@@ -2368,11 +2368,12 @@ namespace PersiaWar.Unity2D5D
             // tyres and alloy hubs so the finish is visible even for those GLBs.
             if (!hasRubberSurface)
                 AddProceduralVehicleRubberWheels(sceneRoot, assetKey);
-            // The imported GLBs do not consistently expose every pane as a separate
-            // named material. Add a deterministic dark glazing set to every vehicle,
-            // even when one source glass slot was detected, so side windows and the
-            // windscreen are visibly present on all five body styles.
-            AddProceduralVehicleGlass(sceneRoot, assetKey);
+            // The CC0 vehicle GLBs use a single combined body material, so their
+            // window areas are not independently addressable. Add a restrained,
+            // translucent blue glazing layer only for those combined-material cars.
+            // Never stack opaque black panes over an imported window material.
+            if (!hasGlassSurface)
+                AddProceduralVehicleGlass(sceneRoot, assetKey);
 
             Debug.Log("PERSIA_VEHICLES: applied coloured body, black rubber and dark glass finish " + assetKey +
                 " | materials=" + materialCount + " | namedRubber=" + hasRubberSurface +
@@ -2394,34 +2395,48 @@ namespace PersiaWar.Unity2D5D
             }
             if (!hasBounds || bounds.size.y < 0.2f) return;
 
-            Material glass = RuntimeMaterialFactory.Create(
-                "PW_ProceduralDarkAutomotiveGlass",
-                new Color(0.008f, 0.020f, 0.032f, 1f));
-            if (glass == null) return;
-            if (glass.HasProperty("_BaseColor"))
-                glass.SetColor("_BaseColor", new Color(0.008f, 0.020f, 0.032f, 1f));
+            // Use the project-owned transparent Android shader. RuntimeMaterialFactory
+            // intentionally prefers an opaque flat shader for world props, which made
+            // these six window overlays look like black plastic slabs.
+            Shader glassShader = Resources.Load<Shader>("PersiaWarAndroidFade");
+            if (glassShader == null || !glassShader.isSupported)
+                glassShader = Shader.Find("Unlit/Transparent");
+            if (glassShader == null || !glassShader.isSupported)
+            {
+                Debug.LogWarning("PERSIA_VEHICLES: transparent automotive glass shader is unavailable for " + assetKey);
+                return;
+            }
+
+            Color glassTint = new Color(0.18f, 0.43f, 0.60f, 0.64f);
+            Material glass = new Material(glassShader)
+            {
+                name = "PW_TranslucentBlueAutomotiveGlass_" + assetKey,
+                enableInstancing = true,
+                renderQueue = 3000
+            };
+            if (glass.HasProperty("_MainTex"))
+                glass.SetTexture("_MainTex", Texture2D.whiteTexture);
             if (glass.HasProperty("_Color"))
-                glass.SetColor("_Color", new Color(0.008f, 0.020f, 0.032f, 1f));
-            if (glass.HasProperty("_Metallic")) glass.SetFloat("_Metallic", 0.22f);
-            if (glass.HasProperty("_Glossiness")) glass.SetFloat("_Glossiness", 0.92f);
-            if (glass.HasProperty("_Smoothness")) glass.SetFloat("_Smoothness", 0.92f);
+                glass.SetColor("_Color", glassTint);
+            if (glass.HasProperty("_FadeAlpha"))
+                glass.SetFloat("_FadeAlpha", 0.72f);
 
             bool forwardIsZ = bounds.size.z >= bounds.size.x;
             Vector3 forward = forwardIsZ ? Vector3.forward : Vector3.right;
             Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
             float halfWidth = forwardIsZ ? bounds.extents.x : bounds.extents.z;
             float halfLength = forwardIsZ ? bounds.extents.z : bounds.extents.x;
-            float windowY = bounds.min.y + bounds.size.y * 0.73f;
-            float windowHeight = Mathf.Clamp(bounds.size.y * 0.16f, 0.13f, 0.32f);
-            float paneLength = Mathf.Max(0.20f, halfLength * 0.30f);
-            float sideOffset = Mathf.Max(0.08f, halfWidth * 0.94f);
-            float thickness = Mathf.Clamp(bounds.size.y * 0.018f, 0.018f, 0.045f);
+            float windowY = bounds.min.y + bounds.size.y * 0.70f;
+            float windowHeight = Mathf.Clamp(bounds.size.y * 0.21f, 0.20f, 0.38f);
+            float paneLength = Mathf.Max(0.20f, halfLength * 0.24f);
+            float sideOffset = Mathf.Max(0.08f, halfWidth * 0.90f);
+            float thickness = Mathf.Clamp(bounds.size.y * 0.014f, 0.014f, 0.032f);
             Vector3 worldScaleSide = forwardIsZ
                 ? new Vector3(thickness, windowHeight, paneLength)
                 : new Vector3(paneLength, windowHeight, thickness);
             Vector3 worldScaleFront = forwardIsZ
-                ? new Vector3(halfWidth * 1.34f, windowHeight * 1.20f, thickness)
-                : new Vector3(thickness, windowHeight * 1.20f, halfWidth * 1.34f);
+                ? new Vector3(halfWidth * 1.08f, windowHeight * 1.08f, thickness)
+                : new Vector3(thickness, windowHeight * 1.08f, halfWidth * 1.08f);
 
             void AddPane(string paneName, Vector3 worldPosition, Vector3 worldScale, float slant)
             {
@@ -2429,7 +2444,10 @@ namespace PersiaWar.Unity2D5D
                 pane.name = "PW_DarkGlass_" + assetKey + "_" + paneName;
                 pane.transform.SetParent(sceneRoot.transform, false);
                 pane.transform.position = worldPosition;
-                pane.transform.rotation = sceneRoot.transform.rotation * Quaternion.Euler(0f, 0f, slant);
+                Quaternion paneTilt = forwardIsZ
+                    ? Quaternion.Euler(slant, 0f, 0f)
+                    : Quaternion.Euler(0f, 0f, slant);
+                pane.transform.rotation = sceneRoot.transform.rotation * paneTilt;
                 Vector3 lossy = sceneRoot.transform.lossyScale;
                 pane.transform.localScale = new Vector3(
                     worldScale.x / Mathf.Max(0.001f, Mathf.Abs(lossy.x)),
@@ -2463,13 +2481,13 @@ namespace PersiaWar.Unity2D5D
                 }
             }
             AddPane("FrontWindshield",
-                bounds.center + Vector3.up * (windowY - bounds.center.y) + forward * (halfLength * 0.49f),
-                worldScaleFront, forwardIsZ ? -8f : 8f);
+                bounds.center + Vector3.up * (windowY - bounds.center.y) + forward * (halfLength * 0.34f),
+                worldScaleFront, forwardIsZ ? -11f : 11f);
             AddPane("RearWindshield",
-                bounds.center + Vector3.up * (windowY - bounds.center.y) - forward * (halfLength * 0.49f),
-                worldScaleFront, forwardIsZ ? 8f : -8f);
+                bounds.center + Vector3.up * (windowY - bounds.center.y) - forward * (halfLength * 0.34f),
+                worldScaleFront, forwardIsZ ? 11f : -11f);
 
-            Debug.Log("PERSIA_VEHICLES: added six dark glass panes for " + assetKey);
+            Debug.Log("PERSIA_VEHICLES: added six translucent blue automotive glass panes for " + assetKey);
         }
 
         private void AddProceduralVehicleRubberWheels(GameObject sceneRoot, string assetKey)
