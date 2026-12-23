@@ -28,6 +28,7 @@ namespace PersiaWar.Unity2D5D
         private int grenadePointerId = -1;
         private int reloadPointerId = -1;
         private int dashPointerId = -1;
+        private int movementModePointerId = -1;
         private float musicVolume = 0.75f;
         private int volumePointerId = -1;
         private int stageInteractionPointerId = -1;
@@ -48,6 +49,8 @@ namespace PersiaWar.Unity2D5D
         private RenderTexture minimapTexture;
         private Texture2D circleTexture;
         private GUIStyle buttonTextStyle;
+        private GUIStyle movementModeTextStyle;
+        private GUIStyle movementModeHintStyle;
         private GUIStyle smallButtonHintStyle;
         private GUIStyle touchDiagnosticStyle;
         private int touchDiagnosticUpdateFrame;
@@ -262,6 +265,8 @@ namespace PersiaWar.Unity2D5D
                 keyboard.Normalize();
 
             player.SetMoveInput(keyboard);
+            if (Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift))
+                player.SetCombatWalkMode(!player.IsCombatWalkMode);
 
             if (Input.GetKeyDown(KeyCode.R))
                 player.Weapon?.Reload();
@@ -349,8 +354,26 @@ namespace PersiaWar.Unity2D5D
                     continue;
                 }
 
+                if (movementModePointerId == touch.fingerId)
+                {
+                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                        movementModePointerId = -1;
+                    continue;
+                }
+
                 if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
                     continue;
+
+                // A dedicated centre-bottom toggle keeps FAST RUN and COMBAT WALK
+                // independent from the movement stick and preserves multi-touch fire.
+                Rect movementModeRect = GetMovementModeRect(scale);
+                if (movementModeRect.Contains(touchStartGui))
+                {
+                    movementModePointerId = touch.fingerId;
+                    player.SetCombatWalkMode(!player.IsCombatWalkMode);
+                    MarkLateTouchRecovery(touch);
+                    continue;
+                }
 
                 // Retain ownership of the dash contact so a missed Began phase
                 // cannot make the dash action trigger repeatedly on every frame.
@@ -368,7 +391,8 @@ namespace PersiaWar.Unity2D5D
                     touch.fingerId == meleePointerId ||
                     touch.fingerId == grenadePointerId ||
                     touch.fingerId == reloadPointerId ||
-                    touch.fingerId == dashPointerId)
+                    touch.fingerId == dashPointerId ||
+                    touch.fingerId == movementModePointerId)
                     continue;
 
                 // Stage 4 airlock/supply interactions are routed by the same
@@ -1075,6 +1099,7 @@ namespace PersiaWar.Unity2D5D
             grenadePointerId = -1;
             reloadPointerId = -1;
             dashPointerId = -1;
+            movementModePointerId = -1;
             stageInteractionPointerId = -1;
             guiMoveMouseButton = -1;
             guiFireMouseButton = -1;
@@ -1153,6 +1178,24 @@ namespace PersiaWar.Unity2D5D
                 Quaternion.Euler(90f, 0f, 0f);
         }
 
+        private static Rect GetMovementModeRect(float scale)
+        {
+            float width = Mathf.Min(236f * scale, Screen.width - 32f * scale);
+            float height = 58f * scale;
+            // Keep the sprint control visibly separate from the lower-corner combat buttons.
+            float bottomMargin = 88f * scale;
+            return new Rect((Screen.width - width) * 0.5f,
+                Screen.height - height - bottomMargin, width, height);
+        }
+
+        private void FillRect(Rect rect, Color color)
+        {
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
         private void OnGUI()
         {
             if (!Application.isMobilePlatform && !Application.isEditor)
@@ -1175,6 +1218,53 @@ namespace PersiaWar.Unity2D5D
                 out Vector2 meleePos,
                 out Vector2 grenadePos,
                 out Vector2 reloadPos);
+
+            Rect movementModeRect = GetMovementModeRect(scale);
+            bool sprintActive = player != null && !player.IsCombatWalkMode;
+            Color modeColor = sprintActive
+                ? new Color(0.06f, 0.48f, 0.28f, 0.98f)
+                : new Color(0.62f, 0.31f, 0.07f, 0.98f);
+            FillRect(new Rect(movementModeRect.x + 3f * scale,
+                movementModeRect.y + 4f * scale, movementModeRect.width, movementModeRect.height),
+                new Color(0f, 0f, 0f, 0.62f));
+            FillRect(movementModeRect, new Color(0.76f, 0.83f, 0.84f, 0.96f));
+            Rect innerModeRect = new Rect(movementModeRect.x + 3f * scale,
+                movementModeRect.y + 3f * scale,
+                movementModeRect.width - 6f * scale,
+                movementModeRect.height - 6f * scale);
+            FillRect(innerModeRect, modeColor);
+
+            if (movementModeTextStyle == null)
+            {
+                movementModeTextStyle = new GUIStyle(GUI.skin.button)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = false,
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(18f * scale), 13, 22)
+                };
+                movementModeTextStyle.normal.textColor = Color.white;
+                movementModeTextStyle.hover.textColor = Color.white;
+                movementModeTextStyle.active.textColor = Color.white;
+            }
+            if (movementModeHintStyle == null)
+            {
+                movementModeHintStyle = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = false,
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(12f * scale), 10, 16)
+                };
+                movementModeHintStyle.normal.textColor = new Color(1f, 1f, 1f, 0.96f);
+            }
+
+            Rect modeTitleRect = new Rect(innerModeRect.x, innerModeRect.y + 1f * scale,
+                innerModeRect.width, innerModeRect.height * 0.57f);
+            Rect modeHintRect = new Rect(innerModeRect.x, innerModeRect.y + innerModeRect.height * 0.51f,
+                innerModeRect.width, innerModeRect.height * 0.44f);
+            GUI.Label(modeTitleRect, sprintActive ? "SPRINT ACTIVE" : "FAST RUN", movementModeTextStyle);
+            GUI.Label(modeHintRect, sprintActive ? "TAP TO WALK" : "TAP TO RUN", movementModeHintStyle);
 
             // Floating joystick: nothing is fixed on the screen. The control
             // appears at the exact touch origin and remains visible while held.

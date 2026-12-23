@@ -2,7 +2,9 @@ using System;
 using System.Collections;
 using System.Text;
 using System.Threading.Tasks;
+using System.IO;
 using UnityEngine;
+using UnityEngine.Networking;
 using GLTFast;
 
 namespace PersiaWar.Unity2D5D
@@ -14,6 +16,7 @@ namespace PersiaWar.Unity2D5D
     public sealed class TacticalSoldierRuntimeModel : MonoBehaviour
     {
         private const string ChunkResourcesPath = "PersianCharacters/SoldierChunks";
+        private const float ImportTaskTimeoutSeconds = 30f;
         public bool IsReady { get; private set; }
         public bool Failed { get; private set; }
         public Transform WeaponMount { get; private set; }
@@ -23,48 +26,74 @@ namespace PersiaWar.Unity2D5D
         private string currentClip;
         private bool moving;
         private bool aiming;
+        private bool combatWalk;
         private float locomotionSpeed01 = 1f;
         private float oneShotUntil;
         private GameObject modelSceneRoot;
         private Coroutine loadRoutine;
+        private string externalFileName;
 
         public void BeginLoad(Transform parent)
         {
+            BeginLoad(parent, null);
+        }
+
+        public void BeginLoad(Transform parent, string soldierFileName)
+        {
             if (loadRoutine != null || IsReady || Failed || parent == null)
                 return;
+            externalFileName = soldierFileName;
             loadRoutine = StartCoroutine(LoadModel(parent));
         }
 
         private IEnumerator LoadModel(Transform parent)
         {
-            TextAsset[] chunks = Resources.LoadAll<TextAsset>(ChunkResourcesPath);
-            if (chunks == null || chunks.Length == 0)
+            byte[] glbBytes = null;
+            if (!string.IsNullOrEmpty(externalFileName))
             {
-                Fail("No bundled tactical soldier model chunks were found.");
-                yield break;
-            }
-
-            Array.Sort(chunks, (a, b) => string.CompareOrdinal(a.name, b.name));
-            var encoded = new StringBuilder();
-            for (int i = 0; i < chunks.Length; i++)
-            {
-                if (chunks[i] == null || string.IsNullOrEmpty(chunks[i].text))
+                string url = Path.Combine(Application.streamingAssetsPath, "PersianCharacters/" + externalFileName);
+                using (UnityWebRequest request = UnityWebRequest.Get(url))
                 {
-                    Fail("A tactical soldier model chunk is empty.");
+                    request.timeout = 45;
+                    yield return request.SendWebRequest();
+                    if (request.result != UnityWebRequest.Result.Success ||
+                        request.downloadHandler == null || request.downloadHandler.data == null ||
+                        request.downloadHandler.data.Length < 20)
+                    {
+                        Fail("Could not read bundled soldier " + externalFileName + ": " + request.error);
+                        yield break;
+                    }
+                    glbBytes = request.downloadHandler.data;
+                }
+            }
+            else
+            {
+                TextAsset[] chunks = Resources.LoadAll<TextAsset>(ChunkResourcesPath);
+                if (chunks == null || chunks.Length == 0)
+                {
+                    Fail("No bundled tactical soldier model chunks were found.");
                     yield break;
                 }
-                encoded.Append(chunks[i].text.Trim());
-            }
-
-            byte[] glbBytes;
-            try
-            {
-                glbBytes = Convert.FromBase64String(encoded.ToString());
-            }
-            catch (FormatException exception)
-            {
-                Fail("The bundled tactical soldier data is invalid: " + exception.Message);
-                yield break;
+                Array.Sort(chunks, (a, b) => string.CompareOrdinal(a.name, b.name));
+                var encoded = new StringBuilder();
+                for (int i = 0; i < chunks.Length; i++)
+                {
+                    if (chunks[i] == null || string.IsNullOrEmpty(chunks[i].text))
+                    {
+                        Fail("A tactical soldier model chunk is empty.");
+                        yield break;
+                    }
+                    encoded.Append(chunks[i].text.Trim());
+                }
+                try
+                {
+                    glbBytes = Convert.FromBase64String(encoded.ToString());
+                }
+                catch (FormatException exception)
+                {
+                    Fail("The bundled tactical soldier data is invalid: " + exception.Message);
+                    yield break;
+                }
             }
 
             gltfImport = new GltfImport();
@@ -75,8 +104,14 @@ namespace PersiaWar.Unity2D5D
                 AnisotropicFilterLevel = 4
             };
             Task<bool> loadTask = gltfImport.Load(glbBytes, null, settings);
-            while (!loadTask.IsCompleted)
+            float importStartedAt = Time.realtimeSinceStartup;
+            while (!loadTask.IsCompleted && Time.realtimeSinceStartup - importStartedAt < ImportTaskTimeoutSeconds)
                 yield return null;
+            if (!loadTask.IsCompleted)
+            {
+                Fail("GLB import timed out after " + ImportTaskTimeoutSeconds + " seconds.");
+                yield break;
+            }
 
             if (loadTask.IsFaulted || loadTask.IsCanceled || !loadTask.Result)
             {
@@ -92,8 +127,14 @@ namespace PersiaWar.Unity2D5D
             modelSceneRoot.transform.localScale = Vector3.one;
 
             Task<bool> instantiateTask = gltfImport.InstantiateMainSceneAsync(modelSceneRoot.transform);
-            while (!instantiateTask.IsCompleted)
+            float instantiateStartedAt = Time.realtimeSinceStartup;
+            while (!instantiateTask.IsCompleted && Time.realtimeSinceStartup - instantiateStartedAt < ImportTaskTimeoutSeconds)
                 yield return null;
+            if (!instantiateTask.IsCompleted)
+            {
+                Fail("GLB scene instantiation timed out after " + ImportTaskTimeoutSeconds + " seconds.");
+                yield break;
+            }
 
             if (instantiateTask.IsFaulted || instantiateTask.IsCanceled || !instantiateTask.Result)
             {
@@ -102,46 +143,119 @@ namespace PersiaWar.Unity2D5D
                 yield break;
             }
 
-            legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
-            if (legacyAnimation == null || legacyAnimation.GetClip("idle") == null)
+            // Different free soldier GLBs were authored at different scales. Keep the
+            // actual player model at a consistent human height as well as the menu preview.
+            yield return null;
+            Renderer[] visibilityRenderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasVisibleImportedMesh = false;
+            for (int i = 0; i < visibilityRenderers.Length; i++)
             {
-                Fail("The imported tactical soldier did not expose its expected legacy animation clips.");
-                yield break;
-            }
-
-            legacyAnimation.playAutomatically = false;
-            legacyAnimation.cullingType = AnimationCullingType.AlwaysAnimate;
-            SetWrapMode("idle", WrapMode.Loop);
-            SetWrapMode("run", WrapMode.Loop);
-            SetWrapMode("aim_idle", WrapMode.Loop);
-            SetWrapMode("aim_run", WrapMode.Loop);
-            SetWrapMode("aim_walk", WrapMode.Loop);
-            SetWrapMode("shoot", WrapMode.Once);
-            SetWrapMode("reload", WrapMode.Once);
-            SetWrapMode("melee", WrapMode.Once);
-            SetWrapMode("death", WrapMode.Once);
-
-            Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
-            // The bundled WeaponSocket is authored with a 100x child scale and a
-            // large offset. Parenting the runtime rifle directly to it compounds
-            // those transforms and flips the grip on some Android import paths.
-            // Bind to the actual right-hand bone; the weapon mesh is authored along +Z.
-            for (int i = 0; i < bones.Length; i++)
-            {
-                if (bones[i].name == "mixamorig:RightHand")
+                Renderer candidate = visibilityRenderers[i];
+                if (candidate != null && candidate.enabled && candidate.gameObject.activeInHierarchy && candidate.bounds.size.sqrMagnitude > 0.0001f)
                 {
-                    WeaponMount = bones[i];
+                    hasVisibleImportedMesh = true;
                     break;
                 }
+            }
+            if (!hasVisibleImportedMesh)
+            {
+                Fail("Imported GLB has no active visible renderer bounds.");
+                yield break;
+            }
+            NormalizeImportedModelHeight(modelSceneRoot, 1.72f);
+
+            legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
+            if (legacyAnimation != null)
+            {
+                // glTF exporters preserve clip names with different casing and
+                // sometimes add Mixamo prefixes (for example "Mixamo.com|Idle").
+                // Never reject a valid skinned 3D soldier just because GetClip("idle")
+                // is case-sensitive. Create stable game aliases from the authored clips.
+                legacyAnimation.playAutomatically = false;
+                legacyAnimation.cullingType = AnimationCullingType.AlwaysAnimate;
+                AddAnimationAlias("idle", "idle", "stand", "breathing");
+                AddAnimationAlias("walk", "walk", "walking", "move");
+                AddAnimationAlias("run", "run", "running", "sprint");
+                AddAnimationAlias("aim_idle", "aim_idle", "aim idle", "idle", "stand");
+                AddAnimationAlias("aim_walk", "aim_walk", "aim walk", "walk", "walking", "run");
+                AddAnimationAlias("aim_run", "aim_run", "aim run", "run", "running", "sprint");
+                AddAnimationAlias("shoot", "shoot", "fire", "rifle");
+                AddAnimationAlias("reload", "reload", "reloading");
+                AddAnimationAlias("melee", "melee", "attack", "slash");
+                AddAnimationAlias("death", "death", "die", "fall");
+
+                SetWrapMode("idle", WrapMode.Loop);
+                SetWrapMode("walk", WrapMode.Loop);
+                SetWrapMode("run", WrapMode.Loop);
+                SetWrapMode("aim_idle", WrapMode.Loop);
+                SetWrapMode("aim_run", WrapMode.Loop);
+                SetWrapMode("aim_walk", WrapMode.Loop);
+                SetWrapMode("shoot", WrapMode.Once);
+                SetWrapMode("reload", WrapMode.Once);
+                SetWrapMode("melee", WrapMode.Once);
+                SetWrapMode("death", WrapMode.Once);
+            }
+            else
+            {
+                // Keep the imported skinned mesh visible even if a particular free
+                // GLB carries no Legacy Animation component. Animation is optional;
+                // throwing the whole model away here caused the character to fall
+                // back to the old low-detail procedural silhouette.
+                Debug.LogWarning("PersiaWar: imported soldier has no Legacy Animation component; retaining its 3D mesh.");
+            }
+
+            Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
+            Transform identityAnchor = null;
+            Transform spineFallback = null;
+            Transform rightArmFallback = null;
+            // glTF exporters may preserve the Mixamo namespace or strip it. Compare
+            // the final bone-name segment so the actual animated hand is found either way.
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null)
+                    continue;
+                string leafName = bones[i].name;
+                int namespaceSeparator = leafName.LastIndexOf(':');
+                if (namespaceSeparator >= 0 && namespaceSeparator < leafName.Length - 1)
+                    leafName = leafName.Substring(namespaceSeparator + 1);
+
+                string normalizedBone = leafName.ToLowerInvariant()
+                    .Replace("_", "").Replace(".", "").Replace("-", "").Replace(" ", "");
+                if (normalizedBone == "righthand" || normalizedBone == "handr" || normalizedBone == "handright")
+                    WeaponMount = bones[i];
+                else if (normalizedBone == "rightarm" || normalizedBone == "upperarmr" || normalizedBone == "armr")
+                    rightArmFallback = bones[i];
+                else if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
+                    identityAnchor = bones[i];
+                else if (spineFallback == null &&
+                    (string.Equals(leafName, "Spine1", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(leafName, "Spine", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(leafName, "Chest", StringComparison.OrdinalIgnoreCase)))
+                    spineFallback = bones[i];
+            }
+            if (WeaponMount == null && !string.IsNullOrEmpty(externalFileName))
+            {
+                Transform socketParent = rightArmFallback != null ? rightArmFallback : modelSceneRoot.transform;
+                GameObject socket = new GameObject("RightHand_WeaponMountFallback");
+                socket.transform.SetParent(socketParent, false);
+                socket.transform.localPosition = rightArmFallback != null
+                    ? new Vector3(0f, -0.22f, 0.02f)
+                    : new Vector3(0.28f, 1.02f, 0.18f);
+                WeaponMount = socket.transform;
             }
             if (WeaponMount == null)
             {
                 Fail("The tactical soldier is missing its right-hand weapon socket.");
                 yield break;
             }
+            if (identityAnchor == null)
+                identityAnchor = spineFallback;
 
             var renderers = modelSceneRoot.GetComponentsInChildren<Renderer>(true);
             ApplyAndroidCharacterMaterials(renderers);
+            if (string.IsNullOrEmpty(externalFileName) ||
+                string.Equals(externalFileName, "InfantrySoldier.glb", StringComparison.OrdinalIgnoreCase))
+                ApplyPersianHeroAccessories(identityAnchor);
             for (int i = 0; i < renderers.Length; i++)
             {
                 renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -151,7 +265,27 @@ namespace PersiaWar.Unity2D5D
             IsReady = true;
             loadRoutine = null;
             PlayLoop("idle");
+            StylizedCharacterVisual ownerVisual = GetComponentInParent<StylizedCharacterVisual>();
+            if (ownerVisual != null)
+                ownerVisual.NotifyImportedCharacterReady();
             StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
+        }
+
+        private static void NormalizeImportedModelHeight(GameObject root, float targetHeight)
+        {
+            if (root == null) return;
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds bounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null || !renderers[i].enabled) continue;
+                if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
+                else bounds.Encapsulate(renderers[i].bounds);
+            }
+            if (!hasBounds || bounds.size.y < 0.01f) return;
+            float factor = Mathf.Clamp(targetHeight / bounds.size.y, 0.20f, 8f);
+            root.transform.localScale *= factor;
         }
 
         private void Update()
@@ -159,15 +293,16 @@ namespace PersiaWar.Unity2D5D
             if (!IsReady || legacyAnimation == null || Time.time < oneShotUntil)
                 return;
             string desired = moving
-                ? (aiming ? "aim_run" : "run")
+                ? (combatWalk ? "aim_walk" : (aiming ? "aim_run" : "run"))
                 : (aiming ? "aim_idle" : "idle");
             PlayLoop(desired);
         }
 
-        public void SetLocomotion(bool isMoving, bool isAiming, float speed01 = 1f)
+        public void SetLocomotion(bool isMoving, bool isAiming, float speed01 = 1f, bool isCombatWalk = true)
         {
             moving = isMoving;
             aiming = isAiming;
+            combatWalk = isCombatWalk;
             locomotionSpeed01 = Mathf.Clamp01(speed01);
             if (legacyAnimation != null)
             {
@@ -175,11 +310,13 @@ namespace PersiaWar.Unity2D5D
                     legacyAnimation["run"].speed = Mathf.Lerp(0.95f, 1.50f, locomotionSpeed01);
                 if (legacyAnimation["aim_run"] != null)
                     legacyAnimation["aim_run"].speed = Mathf.Lerp(0.90f, 1.35f, locomotionSpeed01);
+                if (legacyAnimation["aim_walk"] != null)
+                    legacyAnimation["aim_walk"].speed = Mathf.Lerp(0.78f, 1.02f, locomotionSpeed01);
             }
             if (IsReady && Time.time >= oneShotUntil)
             {
                 string desired = moving
-                    ? (aiming ? "aim_run" : "run")
+                    ? (combatWalk ? "aim_walk" : (aiming ? "aim_run" : "run"))
                     : (aiming ? "aim_idle" : "idle");
                 PlayLoop(desired);
             }
@@ -194,7 +331,7 @@ namespace PersiaWar.Unity2D5D
                 return;
             oneShotUntil = Time.time + 0.20f;
             aiming = true;
-            PlayLoop(moving ? "aim_run" : "aim_idle");
+            PlayLoop(moving ? (combatWalk ? "aim_walk" : "aim_run") : "aim_idle");
         }
 
         public void PlayReload()
@@ -215,69 +352,271 @@ namespace PersiaWar.Unity2D5D
             PlayOneShot("melee", 0.06f);
         }
 
+        private static void ApplyPersianHeroAccessories(Transform anchor)
+        {
+            if (anchor == null) return;
+
+            // A lightweight crimson shoulder cape and Persian chest crest make the
+            // main playable soldier read as Ardeshir rather than a generic olive NPC.
+            // Both are proper meshes attached to the animated spine, not screen sprites.
+            Color32 white = new Color32(255, 255, 255, 255);
+
+            MeshKit capeKit = new MeshKit();
+            capeKit.AddTaper(Vector3.zero,
+                new Vector2(0.34f, 0.045f), new Vector2(0.56f, 0.035f),
+                0.78f, white, Quaternion.Euler(90f, 0f, 0f));
+            Mesh capeMesh = capeKit.Build("PW_Ardeshir_CapeMesh");
+            Material capeMaterial = RuntimeMaterialFactory.Create(
+                "PW_Ardeshir_Cape", new Color(0.42f, 0.055f, 0.11f));
+            AddAccessoryMesh(anchor, "PW_Ardeshir_CrimsonCape", capeMesh, capeMaterial,
+                new Vector3(0f, -0.24f, -0.18f));
+
+            MeshKit crestKit = new MeshKit();
+            crestKit.AddTaper(Vector3.zero,
+                new Vector2(0.16f, 0.19f), new Vector2(0.09f, 0.11f),
+                0.045f, white, Quaternion.identity);
+            Mesh crestMesh = crestKit.Build("PW_Ardeshir_ChestCrestMesh");
+            Material crestMaterial = RuntimeMaterialFactory.Create(
+                "PW_Ardeshir_ChestCrest", new Color(0.86f, 0.66f, 0.24f));
+            AddAccessoryMesh(anchor, "PW_Ardeshir_PersianChestCrest", crestMesh, crestMaterial,
+                new Vector3(0f, 0.12f, 0.16f));
+
+            MeshKit gemKit = new MeshKit();
+            gemKit.AddTaper(Vector3.zero,
+                new Vector2(0.055f, 0.075f), new Vector2(0.025f, 0.035f),
+                0.025f, white, Quaternion.identity);
+            Mesh gemMesh = gemKit.Build("PW_Ardeshir_ChestGemMesh");
+            Material gemMaterial = RuntimeMaterialFactory.Create(
+                "PW_Ardeshir_ChestGem", new Color(0.08f, 0.55f, 0.63f));
+            AddAccessoryMesh(anchor, "PW_Ardeshir_TurquoiseChestGem", gemMesh, gemMaterial,
+                new Vector3(0f, 0.12f, 0.205f));
+
+            StartupCheckpoint.Set("ArdeshirPersianOutfitDetailsReady");
+        }
+
+        private static void AddAccessoryMesh(Transform parent, string objectName,
+            Mesh mesh, Material material, Vector3 localPosition)
+        {
+            if (parent == null || mesh == null || material == null) return;
+            GameObject accessory = new GameObject(objectName);
+            accessory.transform.SetParent(parent, false);
+            accessory.transform.localPosition = localPosition;
+            accessory.transform.localRotation = Quaternion.identity;
+            accessory.transform.localScale = Vector3.one;
+
+            MeshFilter filter = accessory.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = accessory.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+        }
+
         private void ApplyAndroidCharacterMaterials(Renderer[] renderers)
         {
             if (renderers == null || renderers.Length == 0)
                 return;
 
-            // Rebind glTFast PBR materials to the project's included mobile shader.
-            // This prevents stripped/unsupported glTF shaders from rendering magenta.
-            Shader mobileShader = Shader.Find("PersiaWar/MobileLit");
-            if (mobileShader == null) mobileShader = Shader.Find("Standard");
-            if (mobileShader == null) mobileShader = Shader.Find("Legacy Shaders/Diffuse");
-            if (mobileShader == null)
+            // Prefer the bundled material shader, but keep a known-compatible flat
+            // fallback. The fallback is still coloured (not the engine's white default).
+            Shader mobileShader = Resources.Load<Shader>("PersiaWarMobileLit");
+            if (mobileShader == null || !mobileShader.isSupported)
+                mobileShader = Resources.Load<Shader>("PersiaWarAndroidFlat");
+            if (mobileShader == null || !mobileShader.isSupported)
+                mobileShader = RuntimeMaterialFactory.GetShader();
+            if (mobileShader == null || !mobileShader.isSupported)
             {
-                Debug.LogWarning("PersiaWar: no compatible mobile character shader was found.");
+                Debug.LogWarning("PersiaWar: no compatible Android soldier shader was found.");
                 return;
             }
 
+            int globalMaterialIndex = 0;
             for (int r = 0; r < renderers.Length; r++)
             {
                 Renderer renderer = renderers[r];
-                if (renderer == null) continue;
-                Material[] sourceMaterials = renderer.sharedMaterials;
-                if (sourceMaterials == null || sourceMaterials.Length == 0) continue;
-                var converted = new Material[sourceMaterials.Length];
+                if (renderer == null)
+                    continue;
 
+                Material[] sourceMaterials = renderer.sharedMaterials;
+                if (sourceMaterials == null || sourceMaterials.Length == 0)
+                    continue;
+
+                Material[] converted = new Material[sourceMaterials.Length];
                 for (int m = 0; m < sourceMaterials.Length; m++)
                 {
                     Material source = sourceMaterials[m];
-                    Material target = new Material(mobileShader);
-                    target.name = source != null ? source.name + "_PWMobile" : "PWMobileCharacter";
+                    int paletteIndex = globalMaterialIndex++;
+                    string sourceName = source != null && !string.IsNullOrEmpty(source.name)
+                        ? source.name : renderer.name;
+                    Material target = new Material(mobileShader)
+                    {
+                        name = sourceName + "_PWMobile",
+                        enableInstancing = true
+                    };
+
+                    Texture texture = null;
+                    Color importedColor = Color.white;
+                    float metallic = 0f;
+                    float smoothness = 0.30f;
                     if (source != null)
                     {
-                        Texture texture = source.mainTexture;
+                        texture = source.mainTexture;
                         if (texture == null && source.HasProperty("_BaseColorTexture"))
                             texture = source.GetTexture("_BaseColorTexture");
-                        if (texture != null && target.HasProperty("_MainTex"))
-                            target.SetTexture("_MainTex", texture);
+                        if (texture == null && source.HasProperty("_BaseColorMap"))
+                            texture = source.GetTexture("_BaseColorMap");
+                        if (texture == null && source.HasProperty("_BaseMap"))
+                            texture = source.GetTexture("_BaseMap");
+                        if (texture == null && source.HasProperty("_MainTex"))
+                            texture = source.GetTexture("_MainTex");
 
-                        // glTFast exposes glTF PBR baseColorFactor as _BaseColor
-                        // on its imported material. Reading only _Color left every
-                        // converted material white, which is why the soldier appeared
-                        // untextured/washed out in the Android build.
-                        Color tint = Color.white;
-                        if (source.HasProperty("_BaseColor"))
-                            tint = source.GetColor("_BaseColor");
+                        if (source.HasProperty("_BaseColorFactor"))
+                            importedColor = source.GetColor("_BaseColorFactor");
+                        else if (source.HasProperty("_BaseColor"))
+                            importedColor = source.GetColor("_BaseColor");
                         else if (source.HasProperty("_Color"))
-                            tint = source.GetColor("_Color");
-                        else if (source.HasProperty("_BaseColorFactor"))
-                            tint = source.GetColor("_BaseColorFactor");
-                        if (target.HasProperty("_Color"))
-                            target.SetColor("_Color", tint);
+                            importedColor = source.GetColor("_Color");
 
-                        if (texture == null)
-                            texture = CreateDetailTexture(source.name);
-                        if (texture != null && target.HasProperty("_MainTex"))
-                            target.SetTexture("_MainTex", texture);
+                        metallic = source.HasProperty("_Metallic")
+                            ? Mathf.Clamp01(source.GetFloat("_Metallic")) : 0f;
+                        if (source.HasProperty("_Glossiness"))
+                            smoothness = Mathf.Clamp01(source.GetFloat("_Glossiness"));
+                        else if (source.HasProperty("_Roughness"))
+                            smoothness = 1f - Mathf.Clamp01(source.GetFloat("_Roughness"));
                     }
+
+                    // Assign a real colour even when glTFast supplied a null/default
+                    // material slot. A null slot previously skipped every tint write
+                    // and displayed the affected skinned meshes as pure white.
+                    Color tint = ApplyPersianSoldierPalette(sourceName, importedColor, paletteIndex, ResolveHeroPaletteIndex());
+                    if (texture == null)
+                        texture = CreateDetailTexture(sourceName);
+
+                    if (texture != null && target.HasProperty("_MainTex"))
+                    {
+                        target.SetTexture("_MainTex", texture);
+                        if (source != null)
+                            target.mainTextureScale = source.mainTextureScale;
+                    }
+                    if (texture != null && target.HasProperty("_BaseMap"))
+                        target.SetTexture("_BaseMap", texture);
+                    if (target.HasProperty("_Color"))
+                        target.SetColor("_Color", tint);
+                    if (target.HasProperty("_BaseColor"))
+                        target.SetColor("_BaseColor", tint);
+                    if (target.HasProperty("_BaseColorFactor"))
+                        target.SetColor("_BaseColorFactor", tint);
+                    if (target.HasProperty("_Metallic"))
+                        target.SetFloat("_Metallic", metallic);
+                    if (target.HasProperty("_Glossiness"))
+                        target.SetFloat("_Glossiness", smoothness);
+
                     converted[m] = target;
                 }
+
                 renderer.sharedMaterials = converted;
+
+                // Clear imported property blocks before writing our palette. This
+                // prevents a glTFast per-submesh white _BaseColor/_Color override
+                // from masking the converted material on Android.
+                MaterialPropertyBlock paletteBlock = new MaterialPropertyBlock();
+                for (int m = 0; m < converted.Length; m++)
+                {
+                    Material mapped = converted[m];
+                    if (mapped == null)
+                        continue;
+
+                    paletteBlock.Clear();
+                    if (mapped.HasProperty("_Color"))
+                        paletteBlock.SetColor("_Color", mapped.GetColor("_Color"));
+                    if (mapped.HasProperty("_BaseColor"))
+                        paletteBlock.SetColor("_BaseColor", mapped.GetColor("_BaseColor"));
+                    if (mapped.HasProperty("_BaseColorFactor"))
+                        paletteBlock.SetColor("_BaseColorFactor", mapped.GetColor("_BaseColorFactor"));
+                    if (mapped.HasProperty("_Metallic"))
+                        paletteBlock.SetFloat("_Metallic", mapped.GetFloat("_Metallic"));
+                    if (mapped.HasProperty("_Glossiness"))
+                        paletteBlock.SetFloat("_Glossiness", mapped.GetFloat("_Glossiness"));
+                    renderer.SetPropertyBlock(paletteBlock, m);
+                }
+            }
+
+            StartupCheckpoint.Set("AndroidTacticalSoldierPaletteApplied");
+            Debug.Log("PERSIA_PLAYER: Android tactical soldier materials converted and coloured.");
+        }
+
+        private int ResolveHeroPaletteIndex()
+        {
+            string file = (externalFileName ?? string.Empty).ToLowerInvariant();
+            if (file.Contains("combatmedic")) return 1;
+            if (file.Contains("tankcrewman")) return 2;
+            if (file.Contains("junglescout")) return 3;
+            if (file.Contains("navysailor")) return 4;
+            if (file.Contains("desertsoldier")) return 5;
+            return 0;
+        }
+
+        private static Color HeroFabricColor(int heroIndex, float alpha)
+        {
+            switch (Mathf.Clamp(heroIndex, 0, 5))
+            {
+                case 1: return new Color(0.82f, 0.84f, 0.91f, alpha);
+                case 2: return new Color(0.24f, 0.28f, 0.32f, alpha);
+                case 3: return new Color(0.13f, 0.31f, 0.18f, alpha);
+                case 4: return new Color(0.10f, 0.22f, 0.40f, alpha);
+                case 5: return new Color(0.62f, 0.45f, 0.25f, alpha);
+                default: return new Color(0.62f, 0.075f, 0.13f, alpha);
             }
         }
 
-        private static Texture2D CreateDetailTexture(string materialName)
+        private static Color HeroArmorColor(int heroIndex, float alpha)
+        {
+            switch (Mathf.Clamp(heroIndex, 0, 5))
+            {
+                case 1: return new Color(0.16f, 0.36f, 0.62f, alpha);
+                case 2: return new Color(0.34f, 0.38f, 0.42f, alpha);
+                case 3: return new Color(0.20f, 0.39f, 0.23f, alpha);
+                case 4: return new Color(0.16f, 0.31f, 0.48f, alpha);
+                case 5: return new Color(0.59f, 0.43f, 0.25f, alpha);
+                default: return new Color(0.10f, 0.30f, 0.58f, alpha);
+            }
+        }
+
+        private static Color ApplyPersianSoldierPalette(string materialName, Color imported, int materialIndex, int heroIndex)
+        {
+            string name = (materialName ?? string.Empty).ToLowerInvariant();
+
+            // Semantic material names take priority over slot order. This keeps skin,
+            // boots and metal recognisable even if the exporter changes submesh order.
+            if (name.Contains("skin") || name.Contains("flesh") || name.Contains("face"))
+                return new Color(0.88f, 0.66f, 0.49f, imported.a);
+            if (name.Contains("boot") || name.Contains("shoe") || name.Contains("rubber"))
+                return new Color(0.055f, 0.065f, 0.075f, imported.a);
+            if (name.Contains("glass") || name.Contains("visor"))
+                return new Color(0.10f, 0.55f, 0.66f, imported.a);
+            if (name.Contains("gold") || name.Contains("metal") || name.Contains("iron") || name.Contains("steel"))
+                return new Color(0.72f, 0.77f, 0.82f, imported.a);
+            if (name.Contains("fabric") || name.Contains("cloth") || name.Contains("cape"))
+                return HeroFabricColor(heroIndex, imported.a);
+            if (name.Contains("armor") || name.Contains("armour") || name.Contains("vest"))
+                return HeroArmorColor(heroIndex, imported.a);
+
+            // Exporters sometimes rename every slot to Material.00x. Use a deliberate
+            // repeating field palette instead of trusting an often-white source factor.
+            switch (Mathf.Abs(materialIndex + heroIndex * 3) % 8)
+            {
+                case 0: return new Color(0.10f, 0.30f, 0.58f, imported.a); // royal blue
+                case 1: return new Color(0.68f, 0.75f, 0.81f, imported.a); // steel
+                case 2: return new Color(0.65f, 0.09f, 0.16f, imported.a); // crimson
+                case 3: return new Color(0.94f, 0.70f, 0.23f, imported.a); // gold
+                case 4: return new Color(0.12f, 0.17f, 0.24f, imported.a); // graphite
+                case 5: return new Color(0.22f, 0.43f, 0.68f, imported.a); // armour blue
+                case 6: return new Color(0.88f, 0.66f, 0.49f, imported.a); // skin
+                default: return new Color(0.055f, 0.065f, 0.075f, imported.a); // boots
+            }
+        }
+
+private static Texture2D CreateDetailTexture(string materialName)
         {
             // Small shared grayscale detail maps preserve the glTF material's
             // authored base colour while adding visible fabric/metal surface breakup.
@@ -306,13 +645,69 @@ namespace PersiaWar.Unity2D5D
             return texture;
         }
 
+        private void AddAnimationAlias(string alias, params string[] tokens)
+        {
+            if (legacyAnimation == null || legacyAnimation.GetClip(alias) != null)
+                return;
+
+            AnimationClip match = null;
+            foreach (AnimationState state in legacyAnimation)
+            {
+                if (state == null || state.clip == null) continue;
+                string clipName = state.name ?? state.clip.name ?? string.Empty;
+                for (int i = 0; i < tokens.Length; i++)
+                {
+                    if (clipName.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        match = state.clip;
+                        break;
+                    }
+                }
+                if (match != null) break;
+            }
+
+            // If exporters give the only looping idle/action clip a generic name,
+            // use the first authored clip as a safe static/idle fallback.
+            if (match == null && (alias == "idle" || alias == "aim_idle"))
+            {
+                foreach (AnimationState state in legacyAnimation)
+                {
+                    if (state != null && state.clip != null)
+                    {
+                        match = state.clip;
+                        break;
+                    }
+                }
+            }
+
+            if (match != null && legacyAnimation.GetClip(alias) == null)
+                legacyAnimation.AddClip(match, alias);
+        }
+
         private void PlayLoop(string clipName)
         {
-            if (legacyAnimation == null || legacyAnimation[clipName] == null || currentClip == clipName)
-                return;
-            legacyAnimation[clipName].wrapMode = WrapMode.Loop;
-            legacyAnimation.CrossFade(clipName, 0.12f, PlayMode.StopSameLayer);
-            currentClip = clipName;
+            if (legacyAnimation == null) return;
+            string resolved = clipName;
+            if (legacyAnimation[resolved] == null)
+            {
+                string token = clipName.IndexOf("idle", StringComparison.OrdinalIgnoreCase) >= 0 ? "idle"
+                    : clipName.IndexOf("walk", StringComparison.OrdinalIgnoreCase) >= 0 ? "walk" : "run";
+                resolved = null;
+                foreach (AnimationState state in legacyAnimation)
+                {
+                    if (state != null && state.clip != null &&
+                        state.name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        resolved = state.name;
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(resolved)) return;
+            }
+            if (currentClip == resolved) return;
+            legacyAnimation[resolved].wrapMode = WrapMode.Loop;
+            legacyAnimation.CrossFade(resolved, 0.12f, PlayMode.StopSameLayer);
+            currentClip = resolved;
         }
 
         private void PlayOneShot(string clipName, float blendTime)

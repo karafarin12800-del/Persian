@@ -39,6 +39,13 @@ namespace PersiaWar.Unity2D5D
         public bool aiming;
         public bool weaponEquipped;
         public bool twoHandedWeapon;
+        public bool combatWalking = true;
+
+        public void SetLocomotion(float intensity, bool combatWalk)
+        {
+            moveSpeed01 = Mathf.Clamp01(intensity);
+            combatWalking = combatWalk;
+        }
 
         private float phase;
         private float recoil;
@@ -61,8 +68,9 @@ namespace PersiaWar.Unity2D5D
             }
 
             float speed = Mathf.Clamp01(moveSpeed01);
-            phase += dt * (2.5f + speed * 9f);
-            float swing = Mathf.Sin(phase) * 42f * speed;
+            phase += dt * (combatWalking ? 4.2f + speed * 2.2f : 7.0f + speed * 4.0f);
+            float strideDegrees = combatWalking ? 11.5f : 25f;
+            float swing = Mathf.Sin(phase) * strideDegrees * speed;
             float breathe = Mathf.Sin(Time.time * 1.8f);
             // Let recoil settle across consecutive shots instead of snapping back to idle between rounds.
             recoil = Mathf.MoveTowards(recoil, 0f, dt * 2.4f);
@@ -98,11 +106,11 @@ namespace PersiaWar.Unity2D5D
             if (torso != null)
             {
                 Vector3 p = torsoBase;
-                p.y += Mathf.Abs(Mathf.Sin(phase)) * 0.04f * speed + breathe * 0.004f;
+                p.y += Mathf.Abs(Mathf.Sin(phase)) * (combatWalking ? 0.012f : 0.028f) * speed + breathe * 0.003f;
                 torso.localPosition = p;
             }
             if (head != null)
-                head.localRotation = Quaternion.Euler(Mathf.Sin(phase * 2f) * 2f * speed, 0f, 0f);
+                head.localRotation = Quaternion.Euler(Mathf.Sin(phase * 2f) * (combatWalking ? 0.8f : 1.8f) * speed, 0f, 0f);
         }
 
         private static void SetPitch(Transform t, float degrees)
@@ -655,7 +663,7 @@ namespace PersiaWar.Unity2D5D
                     k.AddCylinder(new Vector3(0f, -0.40f, 0.02f), 0.082f, 0.09f, 0.12f, 8, Gold,
                         MeshKit.AlongY, true, true);
                     k.AddBox(new Vector3(0f, -0.48f, 0f), new Vector3(0.11f, 0.25f, 0.12f), Steel);
-                    k.AddSphere(new Vector3(0f, -0.61f, 0.02f), 0.065f, 7, 5, Skin);
+                    AddGlovedHand(k, Black, Gold);
                     break;
                 case CharacterStyle.HeroAnahita:
                     k.AddSphere(new Vector3(0f, 0.02f, 0f), 0.08f, 8, 5, Gold);
@@ -663,7 +671,7 @@ namespace PersiaWar.Unity2D5D
                     k.AddCylinder(new Vector3(0f, -0.39f, 0.02f), 0.073f, 0.08f, 0.10f, 8, Gold,
                         MeshKit.AlongY, true, true);
                     k.AddBox(new Vector3(0f, -0.48f, 0f), new Vector3(0.095f, 0.24f, 0.095f), Skin);
-                    k.AddSphere(new Vector3(0f, -0.61f, 0.02f), 0.055f, 7, 5, Skin);
+                    AddGlovedHand(k, VioletDark, Gold);
                     break;
                 case CharacterStyle.Soldier:
                     k.AddSphere(new Vector3(0f, 0.02f, 0f), 0.085f, 8, 5, OliveDark);
@@ -671,7 +679,7 @@ namespace PersiaWar.Unity2D5D
                     k.AddBox(new Vector3(0f, -0.40f, 0.02f), new Vector3(0.12f, 0.28f, 0.12f), Khaki);
                     k.AddCylinder(new Vector3(0f, -0.47f, 0.02f), 0.073f, 0.08f, 0.10f, 8, OliveDark,
                         MeshKit.AlongY, true, true);
-                    k.AddSphere(new Vector3(0f, -0.61f, 0.02f), 0.06f, 7, 5, Black);
+                    AddGlovedHand(k, Black, Olive);
                     break;
                 case CharacterStyle.RoyalScout:
                     k.AddSphere(new Vector3(0f, 0.01f, 0f), 0.08f, 7, 5, Khaki);
@@ -679,7 +687,7 @@ namespace PersiaWar.Unity2D5D
                     k.AddBox(new Vector3(0f, -0.40f, 0.02f), new Vector3(0.10f, 0.27f, 0.10f), OliveDark);
                     k.AddCylinder(new Vector3(0f, -0.48f, 0.02f), 0.07f, 0.075f, 0.10f, 8, Khaki,
                         MeshKit.AlongY, true, true);
-                    k.AddSphere(new Vector3(0f, -0.61f, 0.02f), 0.055f, 7, 5, Skin);
+                    AddGlovedHand(k, OliveDark, Khaki);
                     break;
                 case CharacterStyle.SilkWarrior:
                     k.AddSphere(new Vector3(0f, 0.02f, 0f), 0.085f, 7, 5, Gold);
@@ -687,7 +695,7 @@ namespace PersiaWar.Unity2D5D
                     k.AddBox(new Vector3(0f, -0.39f, 0.02f), new Vector3(0.10f, 0.26f, 0.10f), Violet);
                     k.AddCylinder(new Vector3(0f, -0.48f, 0.02f), 0.074f, 0.08f, 0.10f, 8, Gold,
                         MeshKit.AlongY, true, true);
-                    k.AddSphere(new Vector3(0f, -0.61f, 0.02f), 0.058f, 7, 5, Skin);
+                    AddGlovedHand(k, VioletDark, Gold);
                     break;
                 case CharacterStyle.DesertKnight:
                     k.AddSphere(new Vector3(0f, 0.02f, 0f), 0.09f, 7, 5, Gold);
@@ -695,7 +703,7 @@ namespace PersiaWar.Unity2D5D
                     k.AddBox(new Vector3(0f, -0.40f, 0.02f), new Vector3(0.11f, 0.27f, 0.11f), OliveDark);
                     k.AddCylinder(new Vector3(0f, -0.48f, 0.02f), 0.078f, 0.085f, 0.10f, 8, Gold,
                         MeshKit.AlongY, true, true);
-                    k.AddSphere(new Vector3(0f, -0.61f, 0.02f), 0.06f, 7, 5, SkinDark);
+                    AddGlovedHand(k, OliveDark, Gold);
                     break;
                 case CharacterStyle.AlienScout:
                     // Long segmented forearms end in two visible talons instead of hands.
@@ -751,6 +759,24 @@ namespace PersiaWar.Unity2D5D
                     k.AddBox(new Vector3(0f, -0.74f, 0.02f), new Vector3(0.09f, 0.10f, 0.05f), AlienSkin);
                     break;
             }
+        }
+
+        private static void AddGlovedHand(MeshKit k, Color32 glove, Color32 cuff)
+        {
+            // A readable palm, cuff and five separated finger forms replace the old
+            // smooth sphere hands. The weapon grip socket sits at the wrist above them.
+            k.AddBox(new Vector3(0f, -0.61f, 0.02f), new Vector3(0.13f, 0.13f, 0.14f), glove);
+            k.AddBox(new Vector3(0f, -0.49f, 0.02f), new Vector3(0.15f, 0.055f, 0.15f), cuff);
+            for (int finger = 0; finger < 4; finger++)
+            {
+                float x = -0.045f + finger * 0.030f;
+                k.AddTaper(new Vector3(x, -0.67f, 0.045f),
+                    new Vector2(0.018f, 0.018f), new Vector2(0.010f, 0.010f),
+                    0.085f, glove, Quaternion.Euler(90f, 0f, 0f));
+            }
+            k.AddTaper(new Vector3(-0.078f, -0.61f, 0.055f),
+                new Vector2(0.022f, 0.022f), new Vector2(0.012f, 0.012f),
+                0.075f, glove, Quaternion.Euler(90f, 0f, 42f));
         }
 
         // ------------------------------------------------------------------ leg (origin = hip, hangs down -Y)

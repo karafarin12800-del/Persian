@@ -7,7 +7,7 @@ on:
       build_ref:
         description: 'Unity branch or commit to build'
         required: true
-        default: 'feature/pw4-imported-tactical-soldier-20261221'
+        default: 'fix/pw4-rich-stage1-colour-grade-20261221'
         type: string
   push:
     branches:
@@ -20,6 +20,7 @@ on:
       - Persian-war4-graphics
       - feature/pw4-imported-tactical-soldier-20261221
       - fix/pw4-weapon-projectile-character-visuals-20261221
+      - fix/pw4-rich-stage1-colour-grade-20261221
     paths:
       - 'UnityProject/**'
       - '.github/workflows/unity-android-build.yml'
@@ -64,9 +65,19 @@ jobs:
           test -f UnityProject/Assets/Resources/PersiaWarAndroidFlat.shader.meta
           test -f UnityProject/Assets/Resources/PersiaWarAndroidFade.shader
           test -f UnityProject/Assets/Resources/PersiaWarAndroidFade.shader.meta
+          test -f UnityProject/Assets/Resources/PersiaWarMobileLit.shader
           test -f UnityProject/Assets/Scripts/Core/GameBootstrap.cs
           test -f UnityProject/Assets/Scripts/Core/RuntimeMaterialFactory.cs
           test -f UnityProject/Assets/Scripts/Core/AndroidSafeRuntimeFactory.cs
+          vehicle_dir=UnityProject/Assets/StreamingAssets/PersianWarStageOne
+          for vehicle in VehicleFamilySedan VehicleSilverSUV VehicleElectricPickup VehicleDeliveryVan VehicleSupercar; do
+            test -s "${vehicle_dir}/${vehicle}.glb"
+            test -f "${vehicle_dir}/${vehicle}.glb.meta"
+          done
+          ! test -f "${vehicle_dir}/VehicleSedan.glb"
+          ! test -f "${vehicle_dir}/VehicleTaxi.glb"
+          ! test -f "${vehicle_dir}/VehicleSUV.glb"
+          ! test -f "${vehicle_dir}/VehicleVan.glb"
           grep -q 'Assets/Scenes/BootScene.unity' UnityProject/ProjectSettings/EditorBuildSettings.asset
           grep -q 'Assets/Scenes/PersiaWarPrototype.unity' UnityProject/ProjectSettings/EditorBuildSettings.asset
           python3 - <<'PY'
@@ -139,6 +150,66 @@ jobs:
           assert factory.index('Resources.Load<Shader>("PersiaWarAndroidFlat")') < factory.index('Shader.Find("Unlit/Texture")'), 'Built-in lookup runs before the bundled Android fallback shader.'
           enemy_chase = Path('UnityProject/Assets/Scripts/Enemy/EnemyChase.cs').read_text(encoding='utf-8')
           assert 'RemoveLegacyEnemyRangeIndicator();' in enemy_chase and 'EnsureEnemyRangeIndicator' not in enemy_chase and 'UpdateEnemyRangeIndicator' not in enemy_chase, 'Enemy weapon-range rings must stay removed.'
+          tactical_soldier = Path('UnityProject/Assets/Scripts/Art/TacticalSoldierRuntimeModel.cs').read_text(encoding='utf-8')
+          assert 'ApplyPersianSoldierPalette(sourceName, importedColor, paletteIndex, ResolveHeroPaletteIndex())' in tactical_soldier and 'int paletteIndex = globalMaterialIndex++;' in tactical_soldier and 'null/default' in tactical_soldier and 'material slot' in tactical_soldier and 'renderer.SetPropertyBlock(paletteBlock, m);' in tactical_soldier and 'AndroidTacticalSoldierPaletteApplied' in tactical_soldier, 'The imported player must receive explicit per-slot colours, including null/default material slots, without stale white property blocks.'
+          player_visual = Path('UnityProject/Assets/Scripts/Art/StylizedCharacterVisual.cs').read_text(encoding='utf-8')
+          weapon_source = Path('UnityProject/Assets/Scripts/Combat/WeaponController.cs').read_text(encoding='utf-8')
+          bind_mount = weapon_source[weapon_source.index('private void BindCharacterWeaponMount()'):weapon_source.index('private void AttachWeaponRootsToMount()')]
+          assert bind_mount.index('StylizedCharacterVisual importedVisual') < bind_mount.index('CharacterRig rig') and 'RefreshWeaponVisual();' in bind_mount and 'InitialWeaponPoseBoundToImportedHand' in bind_mount, 'Initial weapon spawn must bind and apply the same imported right-hand pose as later pickups.'
+          assert 'NotifyImportedCharacterReady()' in tactical_soldier and 'NotifyImportedCharacterReady()' in player_visual and 'RebindCharacterWeaponMount()' in player_visual and 'PlayerWeaponAttachedToHand' in weapon_source, 'The real hand socket must notify and rebind the weapon after asynchronous model import.'
+          assert 'StringComparison.OrdinalIgnoreCase' in tactical_soldier and 'normalizedBone == "righthand"' in tactical_soldier and 'normalizedBone == "handr"' in tactical_soldier, 'Right-hand bone discovery must tolerate common rig naming conventions.'
+          assert 'AddAnimationAlias("idle", "idle", "stand", "breathing")' in tactical_soldier and 'AddAnimationAlias("aim_walk", "aim_walk", "aim walk", "walk", "walking", "run")' in tactical_soldier and 'imported soldier has no Legacy Animation component; retaining its 3D mesh' in tactical_soldier, 'Imported GLB soldier meshes must stay 3D when clip names differ or a Legacy Animation component is absent.'
+          player_visual = Path('UnityProject/Assets/Scripts/Art/StylizedCharacterVisual.cs').read_text(encoding='utf-8')
+          assert 'private void EnsureImportedTacticalSoldier()' in player_visual and 'importedTacticalSoldier.BeginLoad(mobileModelRoot);' in player_visual and 'if (heroIndex == 0)' in player_visual and 'HeroModelFiles' in player_visual and 'importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex]);' in player_visual and 'CharacterModelFactory.Create(style, mobileModelRoot, Vector3.zero, 1f)' in player_visual and 'mobileCharacterRig.gameObject.SetActive(true)' in player_visual and 'mobileCharacterRig.gameObject.SetActive(false)' in player_visual, 'All six gameplay heroes must use the bundled rigged model map and keep a visible coloured 3D fallback until the imported model passes validation.'
+          stage_one_enemy_visual = Path('UnityProject/Assets/Scripts/Enemy/StageOneEnemyModelVisual.cs').read_text(encoding='utf-8')
+          assert 'ApplyAlienFactionPalette(sceneRoot);' in stage_one_enemy_visual and 'baseColor.r * tint.r' in stage_one_enemy_visual and 'block.SetFloat("_Metallic", metallic);' in stage_one_enemy_visual and 'block.SetFloat("_Glossiness", smoothness);' in stage_one_enemy_visual, 'Robotic aliens must preserve their textures and receive explicit metallic/smoothness response.'
+          assert 'imported enemy GLB has no active visible renderers; retaining the procedural 3D fallback.' in stage_one_enemy_visual and 'renderer.bounds.size.sqrMagnitude > 0.0001f' in stage_one_enemy_visual and 'ModelFailed?.Invoke(reason);' in stage_one_enemy_visual, 'An empty/invalid Stage 1 alien import must not remove its visible procedural fallback.'
+          tree_assets = Path('UnityProject/Assets/Scripts/World/StageOneImportedWorldAssets.cs').read_text(encoding='utf-8')
+          assert 'ApplyTreePalette(sceneRoot, treeAsset, index);' in tree_assets and 'IndexOf("Leaf"' in tree_assets and 'IndexOf("Bark"' in tree_assets and 'StageOneTreePaletteReady_' in tree_assets, 'Every imported Stage 1 tree must receive separate leaf and bark colours.'
+          assert 'Resources.Load<Shader>("PersiaWarMobileLit")' in tactical_soldier and 'Resources.Load<Shader>("PersiaWarAndroidFlat")' in tactical_soldier and 'int paletteIndex = globalMaterialIndex++;' in tactical_soldier and 'new Color(0.10f, 0.30f, 0.58f' in tactical_soldier and 'source.HasProperty("_BaseColorMap")' in tactical_soldier, 'The mobile player must force-load a bundled Android shader, map imported base textures and use the explicit royal-blue/steel/crimson palette.'
+          house_assets = Path('UnityProject/Assets/Scripts/World/StageOneImportedWorldAssets.cs').read_text(encoding='utf-8')
+          assert 'if (i == 0)' in house_assets and 'bootstrap.CreateStageOneEnterableHouse(position, i);' in house_assets and 'ApplyImportedHousePalette(sceneRoot, index);' in house_assets and 'renderer.materials = materials;' in house_assets and 'AddImportedPersianFacadeDetails(sceneRoot, bounds' in house_assets and 'PW_House_DarkWindowGlass' in house_assets and 'PW_House_TurquoiseFrieze' in house_assets, 'Imported Stage 1 houses must receive distinct material palettes, Persian facade trim, dark windows and a detailed door.'
+          enterable_villa = bootstrap[bootstrap.index('public void CreateStageOneEnterableHouse('):bootstrap.index('private void BuildAndroidCityPresentation(', bootstrap.index('public void CreateStageOneEnterableHouse('))]
+          assert 'const float width = 12.8f;' in enterable_villa and 'const float depth = 11.6f;' in enterable_villa and 'const float doorWidth = 2.85f;' in enterable_villa and 'const float doorHeight = 3.0f;' in enterable_villa, 'The main Persian villa must be materially larger with a walkable entrance.'
+          assert 'EnterableVilla_InteriorFloor' in enterable_villa and 'EnterableVilla_OpenDoorLeaf' in enterable_villa and 'EnterableVilla_SofaBase' in enterable_villa and 'EnterableVilla_RoofOcclusionCollider' in enterable_villa, 'The main villa must contain a furnished interior and fade its roof when the player enters.'
+          player_controller = Path('UnityProject/Assets/Scripts/Player/PlayerController.cs').read_text(encoding='utf-8')
+          mobile_input = Path('UnityProject/Assets/Scripts/Input/MobileInputHub.cs').read_text(encoding='utf-8')
+          assert 'combatWalkMode' in player_controller and 'combatWalkSpeedMultiplier' in player_controller and 'SetCombatWalkMode(bool enabled)' in player_controller and 'MovementMode_FastRun' in player_controller and 'bool shouldAim = hasNearbyEnemy ||' in player_controller, 'Player movement must expose distinct fast-run and combat-walk profiles with separate weapon-ready posture.'
+          tactical_model = Path('UnityProject/Assets/Scripts/Art/TacticalSoldierRuntimeModel.cs').read_text(encoding='utf-8')
+          character_rig = Path('UnityProject/Assets/Scripts/Art/CharacterModelFactory.cs').read_text(encoding='utf-8')
+          assert 'combatWalk ? "aim_walk"' in tactical_model and 'isCombatWalk = true' in tactical_model and 'legacyAnimation["aim_walk"].speed' in tactical_model, 'Tactical walk must use its authored aim_walk animation, not a slowed run clip.'
+          assert 'SetLocomotion(float intensity, bool combatWalk)' in character_rig and 'combatWalking ? 11.5f : 25f' in character_rig, 'Procedural fallback must use distinct compact combat-walk and sprint strides.'
+          assert 'SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.78f : 1.35f), combatWalkMode)' in player_controller, 'Player controller must pass movement profile into the character animation system.'
+          assert 'GetMovementModeRect(scale)' in mobile_input and 'SPRINT ACTIVE' in mobile_input and 'FAST RUN' in mobile_input and 'TAP TO WALK' in mobile_input and 'TAP TO RUN' in mobile_input and 'movementModePointerId = -1;' in mobile_input, 'Android HUD must expose a dedicated, visible sprint toggle with safe touch ownership.'
+          projectile_factory = Path('UnityProject/Assets/Scripts/Core/AndroidSafeRuntimeFactory.cs').read_text(encoding='utf-8')
+          assert 'Visible3DProjectileTracer' in projectile_factory and 'PrimitiveType.Capsule' in projectile_factory and 'trail.time = 0.14f;' in projectile_factory and 'trail.startWidth = Mathf.Max(0.065f' in projectile_factory, 'Android bullets must use a visible 3D tracer with a readable trail, not a flat sprite.'
+          soldier_preview = Path('UnityProject/Assets/Scripts/Art/RiggedSoldierPreviewModel.cs').read_text(encoding='utf-8')
+          soldier_assets = Path('UnityProject/Assets/StreamingAssets/PersianCharacters')
+          required_soldiers = ['InfantrySoldier.glb', 'CombatMedic.glb', 'TankCrewman.glb', 'JungleScout.glb', 'NavySailor.glb', 'DesertSoldier.glb']
+          assert all((soldier_assets / name).is_file() for name in required_soldiers), 'All six selectable rigged soldier GLBs must be bundled in StreamingAssets.'
+          assert 'UnityWebRequest.Get(url)' in soldier_preview and 'AnimationMethod.Legacy' in soldier_preview and 'FindClip("idle")' in soldier_preview, 'Android soldier preview loader must read bundled GLBs and play their authored idle clips.'
+          assert (soldier_assets / 'CREDITS.txt').is_file(), 'CC BY 4.0 soldier model attribution must ship with the game.'
+          model_preview = Path('UnityProject/Assets/Scripts/Art/ModelPreview.cs').read_text(encoding='utf-8')
+          assert 'RiggedSoldierPreviewModel' in model_preview and 'soldierFiles' in model_preview and 'CombatMedic.glb' in model_preview and 'DesertSoldier.glb' in model_preview, 'All six operator carousel entries must use distinct imported rigged soldier models.'
+          assert 'CharacterModelFactory.Create(' in model_preview and 'nativeFallback.weaponEquipped = true;' in model_preview and 'CreateGuaranteedPreviewOperator' in model_preview, 'The 3D operator carousel must show the established coloured 3D character while an imported GLB loads or fails.'
+          assert 'fallbackModel' in model_preview and 'CreateGuaranteedPreviewOperator' in model_preview and 'entry.fallbackModel.SetActive(true)' in model_preview and 'entry.importedModelShown' in model_preview, 'Operator preview must never be blank while an imported model loads or fails.'
+          assert 'NormalizeModelHeight(sceneRoot, 1.72f)' in soldier_preview and 'SetLayerRecursive(sceneRoot, PreviewLayer)' in soldier_preview, 'Imported operator previews must use consistent scale and the isolated preview camera layer.'
+          assert 'NormalizeImportedModelHeight(modelSceneRoot, 1.72f)' in tactical_soldier, 'All six playable Android operators must use a consistent human scale.'
+          assert 'private const int PreviewLayer = 0;' in model_preview and 'previewCamera.forceIntoRenderTexture = true;' in model_preview and 'private const int PreviewLayer = 0;' in soldier_preview, 'Preview camera and imported soldier must use the same Android-safe Default layer.'
+          assert 'imported scene contains no active visible mesh bounds' in soldier_preview and 'renderer.bounds.size.sqrMagnitude > 0.0001f' in soldier_preview, 'A failed/invisible GLB import must keep the guaranteed 3D fallback instead of clearing the viewport.'
+          assert 'complete head-to-boots operator render' in model_preview and 'bounds.size.y * 0.56f' in model_preview and 'Mathf.Clamp(entry.radius * 1.08f, 1.10f, 2.25f)' in model_preview, 'Hero selection previews must frame the full operator from head to boots.'
+          flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
+          assert 'DrawCarouselArrow(prev, "‹")' in flow and 'DrawCarouselArrow(next, "›")' in flow and 'OPERATOR DOSSIER' in flow and 'SELECT • INSPECT • EQUIP' in flow, 'Character and weapon selectors must use large left/right carousel previews with operator and weapon dossiers.'
+          assert 'PW_PreviewKeyLight' in model_preview and 'PW_PreviewFillLight' in model_preview and 'keyLight.cullingMask = 1 << PreviewLayer' in model_preview, 'Character previews must use isolated key/fill lighting so full-body operators are not dark silhouettes.'
+          assert 'RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;' in model_preview and 'previousAmbientLight' in model_preview and 'finally' in model_preview, 'Hero portrait render must temporarily lift dark scene ambient and restore live lighting.'
+          hero_select = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
+          assert 'GetHeroSelectCardsTop()' in hero_select and 'Rect header = GetHeaderRect();' in hero_select and 'return hintTop + hintHeight + 8f * scale;' in hero_select and 'safe.yMax - footerHeight - footerBottom' in hero_select, 'Hero selection layout must sit below the shared header and inside the safe-area footer.'
+          assert 'OUTFIT  •  ' in hero_select and 'DISPLAY NAME  •  MAX 20 CHARACTERS' in hero_select and 'wordWrap = false' in hero_select, 'Profile screen must use one-line labels and prevent high-DPI text overlap.'
+          assert 'RunWorldBuildStep(BuildAndroidVillageVehicles, "StageTwoVehiclesReady")' in bootstrap and 'VillageVehicleTeal' in bootstrap and 'VillageVehicleIvory' in bootstrap and 'VillageParkingBayLineA' in bootstrap and 'BuildAndroidVillagePresentationRoutine()' in bootstrap and 'yield return null;' in bootstrap, 'Stage 2 village must build detailed houses incrementally and add parked vehicles/marked bays after terrain creation.'
+          stage2_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
+          assert 'WaitForSecondsRealtime(1.5f)' in stage2_flow and 'WaitForSecondsRealtime(0.25f)' in stage2_flow, 'Stage 2 offline lobby must not block match entry with the old 16-second artificial wait.'
+          assert 'LiftImportedVehicleAboveGround(sceneRoot, position.y, assetKey);' in bootstrap and 'float lift = groundY + groundClearance - worldBounds.min.y;' in bootstrap and 'worldBounds.Encapsulate(renderer.bounds);' in bootstrap, 'Imported vehicles must be ground-fitted from every renderer bounds instead of relying on their GLB pivot.'
+          assert 'new Color(0.25f, 0.58f, 0.58f)' in bootstrap and 'new Color(0.75f, 0.34f, 0.23f)' in bootstrap and 'i % 7 == 0 ? 6.0f : 5.1f' in bootstrap, 'Stage 2 homes must use a varied Persian palette and larger two-storey proportions.'
           assert 'sprite.enabled = false;' in visual, 'Mobile 3D character must not be hidden behind its overlaid sprite.'
           quality = Path('UnityProject/Assets/Scripts/Core/GraphicsQualityProfile.cs').read_text(encoding='utf-8')
           assert 'QualitySettings.shadowDistance = high ? 70f' in quality and 'QualitySettings.shadowResolution = high ? ShadowResolution.VeryHigh' in quality, 'HIGH tier must retain 70m VeryHigh real-time shadows.'
@@ -148,7 +219,7 @@ jobs:
           assert 'Shader "PersiaWar/CharacterLit"' in character_shader and '#pragma surface surf Standard fullforwardshadows addshadow' in character_shader, 'Hero shader must use lit forward-add rendering and shadow reception.'
           assert 'float3 worldPos;' in character_shader and 'UnityWorldSpaceViewDir(IN.worldPos)' in character_shader, 'Character rim lighting must use a valid world-space view vector.'
           assert 'Resources.Load<Shader>("PersiaWarCharacterLit")' in character_factory and 'renderer.receiveShadows = receiveCharacterShadows;' in character_factory, 'Playable hero meshes must use the dedicated lit material and support explicit shadow receiving.'
-          assert 'CharacterModelFactory.Create(style, artRoot, Vector3.zero, 1f)' in visual, 'Android player does not instantiate the full procedural hero mesh.'
+          assert 'private void EnsureImportedTacticalSoldier()' in visual and 'importedTacticalSoldier.BeginLoad(mobileModelRoot);' in visual and 'HeroModelFiles' in visual and 'importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex]);' in visual and 'CharacterModelFactory.Create(style, mobileModelRoot, Vector3.zero, 1f)' in visual and 'proceduralHeroFallbackAttempted' in visual and 'mobileCharacterRig.gameObject.SetActive(true)' in visual, 'Gameplay operators must use the same six bundled models as the carousel while retaining the established coloured 3D fallback on load failure.'
           assert 'CharacterStyle.RoyalScout' in character_factory and 'CharacterStyle.SilkWarrior' in character_factory and 'CharacterStyle.DesertKnight' in character_factory, 'All six selected heroes must have distinct procedural model styles.'
           lighting = Path('UnityProject/Assets/Scripts/Core/EnvironmentLightingProfile.cs').read_text(encoding='utf-8')
           assert 'PersiaWarEnvironmentFill' in lighting and 'PersiaWarEnvironmentRim' in lighting and 'LightRenderMode.ForcePixel' in lighting, 'World lighting must include the additional fill and rim lights.'
@@ -158,8 +229,8 @@ jobs:
           assert 'CharacterStyle.AlienScout' in model_factory and 'CharacterStyle.AlienBrute' in model_factory and 'CharacterStyle.AlienHunter' in model_factory, 'Stage 3 alien archetypes must use distinct detailed models.'
           assert 'bool castCharacterShadows, bool receiveCharacterShadows' in model_factory and 'renderer.receiveShadows = receiveCharacterShadows;' in model_factory, 'Enemy meshes must receive world lighting without adding large-wave shadow casters.'
           assert 'CharacterStyle.Soldier' in enemy_chase and 'CharacterStyle.RoyalScout' in enemy_chase and 'CharacterStyle.DesertKnight' in enemy_chase, 'All human enemy archetypes must use the shared detailed character factory.'
-          assert 'CharacterStyle.StageTwoAlienScout' in enemy_chase and 'CharacterStyle.StageTwoAlienBrute' in enemy_chase and 'CharacterStyle.StageTwoAlienElite' in enemy_chase, 'Stage 2 green aliens must use three detailed factory-built silhouettes.'
-          assert 'bool stageOneAlien = objectName.StartsWith("Enemy_W"' in enemy_chase and 'style = archetype == 1 ? CharacterStyle.AlienScout' in enemy_chase and 'archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter;' in enemy_chase, 'Stage 1 enemies must use three distinct non-human alien archetypes.'
+          assert 'bool alienEnemy = stageOneAlien || stageTwoAlien || stageThreeAlien || stageFourAlien;' in enemy_chase and 'CharacterStyle.AlienScout' in enemy_chase and 'CharacterStyle.AlienBrute' in enemy_chase and 'CharacterStyle.AlienHunter' in enemy_chase, 'All four stages must share the same three alien faction silhouettes.'
+          assert 'bool stageOneAlien = objectName.StartsWith("Enemy_W"' in enemy_chase and 'CharacterStyle style = stageFourAlien' in enemy_chase and ': alienEnemy' in enemy_chase and 'CharacterStyle.AlienBrute' in enemy_chase and 'CharacterStyle.AlienHunter' in enemy_chase, 'Stages 1-3 must share the alien silhouettes while Stage 4 keeps its trooper variant under the common faction loader.'
           assert 'AttachStageOneHoverboard(created.transform, archetype);' in enemy_chase and 'StageOneAlienHoverboard' in enemy_chase and 'StageOneAlienHoverboard_RailL' in enemy_chase and 'StageOneAlienHoverboard_RailR' in enemy_chase, 'Stage 1 alien enemies must use the visible hoverboard/skater silhouette.'
           character_factory = Path('UnityProject/Assets/Scripts/Art/CharacterModelFactory.cs').read_text(encoding='utf-8')
           assert 'new Vector3(0f, 0.15f, 0.215f)' in character_factory and 'new Vector3(0f, 0.53f, -0.17f)' in character_factory, 'Stage 1 alien heads and bodies must retain the expanded non-human silhouettes.'
@@ -177,9 +248,17 @@ jobs:
           assert 'if (!alien.UpperPatrol || alien.Root == null' in stage3_builder, 'Stage 3 lower sentries must not remain in the stationary scripted firing loop.'
           assert 'RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;' in stage3_builder and 'EnvironmentLightingProfile.AddFillLights(worldRoot, false);' in stage3_builder, 'Stage 3 must use brighter ambient and fill lighting.'
           assert 'renderer.receiveShadows = shadowsEnabled && !lightOnly;' in stage3_builder, 'Stage 3 architecture must receive shadows.'
-          assert 'BuildAlienTrooperDetails(' not in stage_four and 'S4_AlienTrooper_' in enemy_chase and 'CharacterStyle.AlienTrooper' in enemy_chase, 'Stage 4 troopers must use the shared complete alien model.'
+          assert 'BuildAlienTrooperDetails(' not in stage_four and 'S4_AlienTrooper_' in enemy_chase and 'CharacterStyle.AlienTrooper' in enemy_chase and 'EnsureSharedImportedAlienVisual()' in enemy_chase, 'Stage 4 troopers must use the shared complete alien model and imported alien loader.'
           stage1_bootstrap = Path('UnityProject/Assets/Scripts/Core/GameBootstrap.cs').read_text(encoding='utf-8')
+          vehicle_builder = stage1_bootstrap[stage1_bootstrap.index('private void CreateAndroidVehicle('):stage1_bootstrap.index('private void CreateAndroidVehicleProceduralVisual(')]
+          for vehicle_key in ('VehicleFamilySedan', 'VehicleSilverSUV', 'VehicleElectricPickup', 'VehicleDeliveryVan', 'VehicleSupercar'):
+              assert vehicle_key in vehicle_builder, f'Missing imported CC0 vehicle model: {vehicle_key}'
+          assert 'switch (vehicleStyle % 5)' in vehicle_builder and 'Vector3.one * 2.55f' in vehicle_builder and 'PW_MintCC0_' in vehicle_builder, 'Imported Mint vehicles must use the five-style mobile model mapping and consistent real-world scale.'
+          assert 'HasVisibleVehicleRenderers(sceneRoot)' in vehicle_builder and 'StageOneVehicleProceduralFallback_' in vehicle_builder and 'StageOneVehicleModelReady_' in vehicle_builder, 'Imported cars without active visible geometry must keep a procedural vehicle fallback.'
+          assert 'new Vector3(10f, 0f, 9f)' in stage1_bootstrap and 'new Vector3(-12f, 0f, -12f)' in stage1_bootstrap, 'At least two parked cars must be visible near the default Stage 1 player spawn.'
           assert 'const int grid = 65;' in stage1_bootstrap and 'if (!stageTwoRequested)\n                return 0f;' in stage1_bootstrap, 'Stage 1 terrain must be dense and flat while Stage 2 retains its terrain.'
+          assert 'VehicleNumberPlateRear' in stage1_bootstrap and 'VehicleWheelArchLip_' in stage1_bootstrap and 'VehicleSideRockerTrim_' in stage1_bootstrap, 'Parked vehicles need complete rear and side-body detail.'
+          assert 'private void BuildAndroidVillageVehicles()' in stage1_bootstrap and 'CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 5);' in stage1_bootstrap and 'AddProceduralVehicleRubberWheels(sceneRoot, assetKey);' in stage1_bootstrap, 'Stage 2 village vehicles must use the shared five-model builder and add black tyres when imported material names do not expose rubber.'
           road_grid = stage1_bootstrap[stage1_bootstrap.index('private void BuildAndroidRoadGrid()'):stage1_bootstrap.index('private void BuildAndroidCrosswalks(')]
           assert 'List<float> roadCenters' in road_grid and 'new Vector2(roadWidth, roadWidth)' in road_grid, 'Stage 1 asphalt must use non-overlapping road runs and one tile per junction.'
           quad_batch_start = stage1_bootstrap.index('private GameObject CreateAndroidQuadBatch(')
@@ -189,13 +268,11 @@ jobs:
           assert 'bool isVilla = !isWarehouse' in stage1_bootstrap and 'VillaPorchDeck' in stage1_bootstrap and 'CityBalconySlab' in stage1_bootstrap and 'CreateAndroidPitchedRoof' in stage1_bootstrap, 'Stage 1 residential blocks must include porched villas, balconies and pitched roofs.'
           assert 'QualitySettings.antiAliasing = 0;' not in stage1_bootstrap, 'Android bootstrap must not override selected anti-aliasing quality.'
           assert 'CharacterStyle.HeroAnahita' in stage1_bootstrap and 'RescueGirlCageBars' in stage1_bootstrap, 'Rescued Anahita must share the detailed playable hero model and preserve the cage encounter.'
-          assert 'RenderSettings.ambientIntensity = 1.22f;' in lighting and 'fill.intensity = 0.68f;' in lighting and 'rim.intensity = 0.42f;' in lighting, 'Stages 1 and 2 must use the brighter three-point lighting profile.'
+          assert 'RenderSettings.ambientIntensity = warmVillage ? 1.22f : 0.98f;' in lighting and 'fill.intensity = warmVillage ? 0.68f : 0.36f;' in lighting and 'rim.intensity = warmVillage ? 0.42f : 0.25f;' in lighting and 'sun.intensity = warmVillage ? 1.28f : 1.18f;' in lighting, 'Stage 1 must use balanced colour-grade lighting while Stage 2 retains its brighter three-point profile.'
           assert 'RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;' in stage_four and 'savedReflectionIntensity' in stage_four, 'Stage 4 ambient lighting must be explicitly set and restored.'
           hero_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
-          assert 'private void DrawHeroPortrait(Rect rect, int index)' in hero_flow and 'private Rect GetHeroCardRect(int index)' in hero_flow, 'Hero selection must display updated face portraits with responsive shared card layout.'
-          assert 'GetHeroCardRect(hero)' in hero_flow and 'DrawHeroPortrait(figure, index);' in hero_flow, 'Hero portraits and touch hitboxes must use identical card geometry.'
-          assert 'index / columns' in hero_flow and 'index % columns' in hero_flow, 'Portrait-phone hero selection must use a three-column layout.'
-          assert 'Screen.height > Screen.width * 1.18f' in hero_flow, 'Hero selection must switch to a portrait grid based on aspect ratio, not pixel width.'
+          assert 'private void DrawHeroPortrait(Rect rect, int index)' in hero_flow and 'DrawCarouselArrow(prev, "‹")' in hero_flow and 'DrawCarouselArrow(next, "›")' in hero_flow, 'Hero selection must use a full-body operator carousel with left/right navigation.'
+          assert 'OPERATOR DOSSIER' in hero_flow and 'POWER' in hero_flow and 'TACTICS' in hero_flow, 'Hero carousel must show the selected operator details and stats.'
           assert 'private static readonly Color[] HeroPortraitOutfit' in hero_flow and 'private static readonly Color[] HeroPortraitHeadwear' in hero_flow, 'Portrait palettes must be cached and not allocated on every GUI repaint.'
           assert 'RenderSettings.sun = savedSun;' in stage3_builder and 'RenderSettings.sun = savedSun;' in stage_four, 'Temporary Stage 3/4 key lights must restore the previous world sun on exit.'
 
@@ -217,7 +294,7 @@ jobs:
           assert 'StageFourEightDockedEscapeShuttlesReady' in stage4 and 'S4_MothershipEscapeShuttle_' in stage4, 'Stage 4 must dock eight reusable escape shuttles on the sides.'
           assert 'StageFourMovementWatchdogRearmed' in stage4, 'Stage 4 must recover movement if match initialization re-gates it.'
           prototype_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
-          assert 'if (stageNumber == 4 && selectedKind == WeaponController.WeaponKind.AlienSword)' in prototype_flow, 'Stage 4 must start with a firearm if the saved loadout is melee-only.'
+          assert 'if (stageNumber == 4 && (selectedKind == WeaponController.WeaponKind.Axe ||' in prototype_flow and 'selectedKind == WeaponController.WeaponKind.AlienSword))' in prototype_flow and 'selectedKind = WeaponController.WeaponKind.AssaultRifle;' in prototype_flow, 'Stage 4 must start with a firearm if the saved loadout is melee-only.'
           assert 'SpawnInteriorAliens();' in stage4 and 'S4_AlienTrooper_' in stage4, 'Stage 4 must spawn combat hostiles inside the mothership.'
           escape_finale = Path('UnityProject/Assets/Scripts/World/StageFourEscapeSequence.cs').read_text(encoding='utf-8')
           assert 'S4_RedEscapeDoorPanel' in escape_finale and 'S4_EscapeDoorFrameL' in escape_finale and 'OpenRedDoor();' in escape_finale, 'Stage 4 must have a dark exit panel surrounded by a red frame that opens.'
@@ -327,6 +404,7 @@ jobs:
           assert 'private int victoryWave = 4;' in spawner and 'if (enemies.Length == 0)' in spawner, 'Next wave must wait for all enemies to be defeated and finish after four waves.'
           assert 'Random.Range(-82f, 82f)' in spawner and 'Random.Range(-82f, 82f)' in spawner, 'Android opponents are not selected across the full map.'
           assert 'stageTwoArena ? 0.30f : 0.15f' in spawner and 'WaitForSecondsRealtime(initialSpawnDelay)' in spawner and 'TryStartInitialWave()' in spawner, 'Enemy startup must use the short Android delay and explicitly arm Stage 2 waves.'
+          assert 'if (wave < 5 && enemies.Length == 0 && !spawning)' in spawner and 'Mathf.Max(2.5f, nextWaveDelay)' in spawner, 'Stage 2 must finish each complete alien wave and preserve a visible inter-wave interval before the evacuation ship can arrive.'
           assert 'Vector2.Distance(candidateXZ, playerXZ) < 45f' in spawner and 'Mathf.Max(45f, spawnRadius * 0.72f)' in spawner, 'Enemy waves must spawn farther from the player.'
           assert 'stageTwoArena ? 0.30f : 0.15f' in spawner and 'WaitForSecondsRealtime(initialSpawnDelay)' in spawner and 'TryStartInitialWave()' in spawner, 'Enemy startup must use the short Android delay and explicitly arm Stage 2 waves.'
 
@@ -337,8 +415,11 @@ jobs:
           assert 'new Vector2(-79f, -79f)' in flow and 'new Vector2(65f, 89f)' in flow, 'Minimap house locations do not cover the actual Android city layout.'
           assert 'Fill(map, new Color(0.12f, 0.28f, 0.12f, 0.42f))' in active_hud, 'Active Android minimap must remain more transparent while retaining its green tint.'
           assert 'new Color(0.96f, 0.68f, 0.30f, 1f)' in active_hud and 'new Color(0.12f, 0.075f, 0.035f, 0.98f)' in active_hud, 'Minimap houses need high-contrast fill and outline.'
-          assert 'new Color(0.12f, 0.46f, 0.08f)' in bootstrap, 'Android grass must remain green.'
+          assert 'new Color(0.23f, 0.34f, 0.17f)' in bootstrap, 'Stage 1 Android grass must keep the new natural olive-green colour grade.'
+          assert 'i % 5 == 0 ? 5.8f' in bootstrap and 'PersianFacadeTile_Left' in bootstrap and 'PersianFacadeTile_Right' in bootstrap, 'Stage 1 homes must include varied taller facades and Persian tile pilasters.'
           assert 'new Color(0.52f, 0.54f, 0.57f)' in bootstrap, 'Android asphalt must remain light gray.'
+          assert 'MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy"' in bootstrap and 'VehicleAlloyHub' in bootstrap and 'VehicleFrontHeadlamp_' in bootstrap and 'VehicleFrontWindshield' in bootstrap, 'Stage 1 vehicles must include metallic alloy wheels, lighting and glazed windows.'
+          assert 'BuildAndroidStreetFurniture();' in bootstrap and 'PW_TrafficSignPanel' in bootstrap and 'PW_BenchSeat' in bootstrap and 'PW_StreetBinBody' in bootstrap, 'Stage 1 must include batched road signs, benches and street bins.'
 
           enemy_ai = Path('UnityProject/Assets/Scripts/Enemy/EnemyChase.cs').read_text(encoding='utf-8')
           assert 'EnemyRifleVisual' in enemy_ai and 'RifleBarrel' in enemy_ai, 'Enemy characters do not have visible rifle geometry.'
@@ -399,6 +480,27 @@ jobs:
           assert 'DrawAimGuide(' not in input_hub and 'lineTexture' not in input_hub, 'Yellow target line is still drawn by mobile input HUD.'
           assert 'reloadHeldToSwap' in input_hub and 'player.Weapon?.CycleWeapon()' in input_hub, 'Mobile users have no weapon-change gesture.'
           assert 'HOLD SWAP' in input_hub, 'Reload-button hold-to-swap gesture is not labelled.'
+          blood = Path('UnityProject/Assets/Scripts/Combat/BloodFX.cs').read_text(encoding='utf-8')
+          assert 'n.StartsWith("enemy_w")' in blood and 'new Color32(Clamp8(24f * shade), Clamp8(132f * shade), Clamp8(255f * shade), 235)' in blood, 'Alien blood must be blue for Stage 1 through Stage 4.'
+          assert 'private static Rect GetMovementModeRect(float scale)' in input_hub and '"SPRINT ACTIVE"' in input_hub and '"FAST RUN"' in input_hub and '"TAP TO WALK"' in input_hub and '"TAP TO RUN"' in input_hub, 'Android needs a prominent, directly touchable sprint toggle.'
+          assert 'BuildAndroidPersianVillageFacadeDetails(' in bootstrap and 'VillagePersianPortalArch_' in bootstrap and 'VillagePersianWindowLattice_V' in bootstrap, 'Stage 2 house fronts need recognizable 3D Persian portal and tile details.'
+          assert 'RunWorldBuildStep(BuildAndroidVillageStreetFurniture, "StageTwoStreetFurnitureReady")' in bootstrap and 'QueueAndroidStreetBin(' in bootstrap and 'VillageStreetBinReady' not in bootstrap, 'Stage 2 needs incrementally-created detailed street bins.'
+          weapon_source = Path('UnityProject/Assets/Scripts/Combat/WeaponController.cs').read_text(encoding='utf-8')
+          can_use = weapon_source[weapon_source.index('private bool CanUseWeapon('):weapon_source.index('public void EquipWeaponFromPickup(')]
+          assert 'kind == WeaponKind.Axe && axeEnabledForMatch' in can_use and 'if (axeEnabledForMatch)\n                return true;' not in can_use, 'Stage 2 axe access must not unlock all paid weapons.'
+          camera_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
+          assert 'AndroidCameraPitch = 46f' in camera_flow and 'AndroidCameraDistance = 14.0f' in camera_flow and 'AndroidCameraLookHeight = 1.12f' in camera_flow, 'Android tactical camera must use the closer player-focused composition.'
+          tactical_soldier = Path('UnityProject/Assets/Scripts/Art/TacticalSoldierRuntimeModel.cs').read_text(encoding='utf-8')
+          assert 'target.SetColor("_BaseColor", tint)' in tactical_soldier and 'paletteBlock.SetColor("_BaseColor"' in tactical_soldier and 'target.SetTexture("_BaseMap", texture)' in tactical_soldier and 'paletteBlock.Clear();' in tactical_soldier, 'Imported soldier palette must support modern base-colour shaders, textures and clean per-submesh colour blocks.'
+          assert 'switch (Mathf.Abs(materialIndex + heroIndex * 3) % 8)' in tactical_soldier and 'null/default' in tactical_soldier and 'material slot' in tactical_soldier, 'Generic or empty imported soldier material names must always receive a visible palette colour.'
+          assert 'UpdateMountedWeaponPose();' in weapon_source and 'weaponMount.InverseTransformDirection(worldForward)' in weapon_source, 'Initial weapon grip direction must be recalculated as the player heading changes after spawn.'
+          assert 'weaponMount.InverseTransformDirection(transform.forward)' in weapon_source and 'Quaternion.LookRotation(localForward.normalized' in weapon_source, 'Rifle barrel must align to the character forward direction in hand space.'
+          vehicle_finish = bootstrap[bootstrap.index('private void ApplyImportedVehicleFinish('):bootstrap.index('private void AddProceduralVehicleRubberWheels(')]
+          assert 'AddProceduralVehicleGlass(sceneRoot, assetKey)' in vehicle_finish and 'PW_ProceduralDarkAutomotiveGlass' in bootstrap and 'FrontWindshield' in bootstrap, 'Vehicles without tagged glass meshes must receive visible dark window geometry.'
+          assert 'glassNode' in vehicle_finish and 'nodeName.Contains("windscreen")' in vehicle_finish and 'new Color(0.012f, 0.032f, 0.048f, 1f)' in vehicle_finish, 'Imported cars must tint glass using both mesh-node and material names.'
+          assert 'ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);' in bootstrap and 'bodyPaints' in bootstrap and 'materialName.Contains("rubber")' in bootstrap and 'AddProceduralVehicleRubberWheels(sceneRoot, assetKey);' in bootstrap and 'PW_BlackRubberTyre_' in bootstrap, 'Imported vehicles must receive individual body paint and visible black tyres even when GLB wheel materials are not named.'
+          assert 'DrawMenuBackdrop();' in camera_flow and 'command-centre identity' in camera_flow and 'Screen.height * 0.88f' in camera_flow, 'All lobby menus must share the new dark navy/teal command-centre visual system.'
+          assert 'CreateStageTwoDirtTexture()' in bootstrap and 'stageTwoRequested ? 26f : 1f' in bootstrap and 'PW_StageTwo_DetailedEarth' in bootstrap, 'Stage 2 ground must use a tiled detailed earth texture instead of flat brown.'
           print('Combat/city regression checks: PASS (one/two storeys, warehouses, pitched roofs, screen-space enemy HP, no yellow aim line, weapon-specific range/speed, dynamic yellow range ring and weapon switching).')
           PY
 
@@ -421,6 +523,10 @@ jobs:
           health_bar = (root / 'UI/EnemyHealthBar.cs').read_text(encoding='utf-8')
           flow = (root / 'Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           arena_manager = (root / 'Combat/StageTwoArenaManager.cs').read_text(encoding='utf-8')
+          arena_bot = (root / 'Combat/StageTwoBotCompetitor.cs').read_text(encoding='utf-8')
+
+          assert 'BeginArenaRoutine(' in arena_manager and 'yield return null;' in arena_manager and 'Random.Range(1, 6)' in arena_manager, 'Stage 2 AI competitors must build gradually and avoid loading the heavy playable soldier model.'
+          assert 'FindNearestEnemy(' in arena_manager and 'cachedEnemies' in arena_manager and 'Physics.RaycastNonAlloc' in arena_bot, 'Stage 2 bots must share a bounded enemy snapshot and use non-allocating line-of-sight checks.'
 
           assert 'WeaponController.GetEffectiveRangeForKind(DroppedWeaponKind)' in enemy, 'Enemy weapon range must match player range by weapon kind.'
           assert 'PlanLocalRoute(' in enemy and 'CanTravelDirectly(' in enemy, 'Enemy pursuit must route around blocking colliders.'

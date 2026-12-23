@@ -57,6 +57,8 @@ namespace PersiaWar.Unity2D5D
             new Dictionary<Material, AndroidBoxBatch>();
         private readonly Dictionary<int, Material> stageTwoLitMaterialCache =
             new Dictionary<int, Material>();
+        private readonly Dictionary<int, Material> stageOnePbrMaterialCache =
+            new Dictionary<int, Material>();
         private Shader stageTwoLitShader;
         // Each Android house owns its own batched renderers so the camera can fade
         // only the building that actually blocks the player, not every house at once.
@@ -201,6 +203,7 @@ namespace PersiaWar.Unity2D5D
             roofMaterial = null;
             accentMaterial = null;
             stageTwoLitMaterialCache.Clear();
+            stageOnePbrMaterialCache.Clear();
             androidBoxBatches.Clear();
             androidCurrentBuildingRoot = null;
             captiveVillageGirlRoot = null;
@@ -255,10 +258,31 @@ namespace PersiaWar.Unity2D5D
             }
 
 #if UNITY_ANDROID
-            yield return null;
+            if (stageTwoRequested)
+            {
+                ReportStage("Stage 5: building village houses in small batches...", "StageTwoVillageBuildStarted");
+                yield return StartCoroutine(BuildAndroidVillagePresentationRoutine());
+                if (WorldBuildFailed) yield break;
+
+                yield return null;
+                ReportStage("Stage 6: adding the village library and landmarks...", "StageTwoLibraryPropsStarted");
+                if (!RunWorldBuildStep(BuildAndroidLibraryProps, "StageTwoLibraryPropsReady")) yield break;
+
+                yield return null;
+                ReportStage("Stage 7: placing parked vehicles...", "StageTwoVehiclesStarted");
+                if (!RunWorldBuildStep(BuildAndroidVillageVehicles, "StageTwoVehiclesReady")) yield break;
+
+                yield return null;
+                ReportStage("Stage 8: placing street furniture...", "StageTwoStreetFurnitureStarted");
+                if (!RunWorldBuildStep(BuildAndroidVillageStreetFurniture, "StageTwoStreetFurnitureReady")) yield break;
+
+                StartupCheckpoint.Set("StageTwoVillageVehiclesReady");
+                yield return null;
+            }
+
             IsWorldReady = true;
             IsWorldPreparing = false;
-            ReportStage("Stage 5: Android-safe battlefield ready.", "WorldBuildReady");
+            ReportStage("Stage 9: Android-safe battlefield ready.", "WorldBuildReady");
             yield break;
 #else
             yield return null;
@@ -392,7 +416,7 @@ namespace PersiaWar.Unity2D5D
             // too dark on Android and reduced contrast against buildings and sidewalks.
             roadMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("Road", new Color(0.52f, 0.54f, 0.57f))
-                : MakeMaterial("Road", new Color(0.52f, 0.54f, 0.57f));
+                : MakeMaterial("Road", new Color(0.45f, 0.47f, 0.49f));
 
 #if UNITY_ANDROID
             // Android uses a lightweight real 3D terrain mesh rather than the old flat
@@ -401,13 +425,13 @@ namespace PersiaWar.Unity2D5D
             // The old CreateFlatMesh battlefield floor is intentionally not used here;
             // this path now owns the actual 3D terrain geometry.
             Material groundMaterial = stageTwoRequested
-                ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.43f, 0.34f, 0.23f))
+                ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.39f, 0.32f, 0.24f))
                 : GetStageOneGroundMaterial();
             buildingMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f))
                 : MakeMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f));
             roofMaterial = stageTwoRequested
-                ? MakeStageTwoLitMaterial("AndroidRoof", new Color(0.095f, 0.115f, 0.145f))
+                ? MakeStageTwoLitMaterial("AndroidRoof", new Color(0.47f, 0.17f, 0.10f))
                 : GetStageOneRoofMaterial();
             accentMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidAccent", new Color(0.86f, 0.66f, 0.22f))
@@ -425,11 +449,16 @@ namespace PersiaWar.Unity2D5D
             {
                 // Keep the authored Stage 1 ground base color for compatibility,
                 // but grade its displayed tint so the grass is not fluorescent.
-                ApplyRuntimeMaterialTint(groundMaterial, new Color(0.10f, 0.34f, 0.075f));
+                // A softer olive-green grade replaces the previous highly saturated emerald
+                // tint. The Grass001 microtexture remains visible instead of reading as
+                // a single neon-green flat colour from the elevated camera.
+                ApplyRuntimeMaterialTint(groundMaterial, new Color(0.23f, 0.32f, 0.17f));
                 if (roadMaterial != null && roadMaterial.HasProperty("_MainTex"))
                 {
                     roadMaterial.mainTexture = GetStageOneAsphaltTexture();
                     roadMaterial.mainTextureScale = Vector2.one;
+                    if (roadMaterial.HasProperty("_Metallic")) roadMaterial.SetFloat("_Metallic", 0f);
+                    if (roadMaterial.HasProperty("_Glossiness")) roadMaterial.SetFloat("_Glossiness", 0.16f);
                 }
             }
             BuildAndroidTerrain3D(groundMaterial);
@@ -447,6 +476,9 @@ namespace PersiaWar.Unity2D5D
             else
                 BuildAndroidRoadGrid();
             BuildAndroidCityPresentation();
+            // Stage 2's dense village assembly is intentionally deferred to the
+            // coroutine below. Building all 27 courtyards, props and vehicles in one
+            // Android frame caused long freezes on mid-range phones.
             if (!stageTwoRequested)
             {
                 StageOneImportedWorldAssets.Build(worldRoot, this);
@@ -542,7 +574,10 @@ namespace PersiaWar.Unity2D5D
                     float worldX = -half + x * step;
                     float y = CalculateAndroidTerrainHeight(worldX, worldZ);
                     vertices[z * grid + x] = new Vector3(worldX, y, worldZ);
-                    uv[z * grid + x] = new Vector2((float)x / (grid - 1), (float)z / (grid - 1));
+                    float uvX = (float)x / (grid - 1);
+                    float uvZ = (float)z / (grid - 1);
+                    uv[z * grid + x] = new Vector2(uvX * (stageTwoRequested ? 26f : 1f),
+                        uvZ * (stageTwoRequested ? 26f : 1f));
                 }
             }
 
@@ -573,12 +608,54 @@ namespace PersiaWar.Unity2D5D
             renderer.sharedMaterial = material;
             if (stageTwoRequested)
             {
+                Texture2D dirtTexture = CreateStageTwoDirtTexture();
+                if (renderer.sharedMaterial != null)
+                {
+                    if (renderer.sharedMaterial.HasProperty("_MainTex"))
+                        renderer.sharedMaterial.mainTexture = dirtTexture;
+                    if (renderer.sharedMaterial.HasProperty("_BaseMap"))
+                        renderer.sharedMaterial.SetTexture("_BaseMap", dirtTexture);
+                }
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = true;
             }
 
             MeshCollider collider = obj.AddComponent<MeshCollider>();
             collider.sharedMesh = mesh;
+        }
+
+        private Texture2D CreateStageTwoDirtTexture()
+        {
+            const int size = 128;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            texture.name = "PW_StageTwo_DetailedEarth";
+            texture.wrapMode = TextureWrapMode.Repeat;
+            texture.filterMode = FilterMode.Bilinear;
+            texture.anisoLevel = 4;
+            Color32[] pixels = new Color32[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float broad = Mathf.Sin(x * 0.13f + Mathf.Sin(y * 0.07f) * 2f) * 5f +
+                        Mathf.Cos(y * 0.11f + Mathf.Sin(x * 0.05f)) * 4f;
+                    float fine = ((x * 37 + y * 19 + (x * y) % 23) % 17) - 8f;
+                    bool pebble = ((x * 13 + y * 29) % 97) < 5;
+                    float value = broad + fine;
+                    Color color = pebble
+                        ? new Color(0.25f, 0.20f, 0.15f, 1f)
+                        : new Color(
+                            Mathf.Clamp01((132f + value) / 255f),
+                            Mathf.Clamp01((96f + value * 0.82f) / 255f),
+                            Mathf.Clamp01((65f + value * 0.62f) / 255f), 1f);
+                    pixels[y * size + x] = color;
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+            return texture;
         }
 
         public float GetStageOneVisualGroundHeight(float worldX, float worldZ)
@@ -1160,12 +1237,264 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        /// <summary>
+        /// Builds the main Stage 1 Persian villa as a true walk-in shell. The imported
+        /// Kenney placeholder at this block is intentionally replaced: its single
+        /// closed mesh and whole-house collider made it impossible to enter.
+        /// </summary>
+        public void CreateStageOneEnterableHouse(Vector3 position, int variant)
+        {
+            if (stageTwoRequested || worldRoot == null)
+                return;
+
+            position.y = CalculateAndroidTerrainHeight(position.x, position.z);
+
+            const float width = 12.8f;
+            const float depth = 11.6f;
+            const float wallHeight = 6.8f;
+            const float wallThickness = 0.42f;
+            const float doorWidth = 2.85f;
+            const float doorHeight = 3.0f;
+            float frontZ = -depth * 0.5f + wallThickness * 0.5f;
+            float backZ = depth * 0.5f - wallThickness * 0.5f;
+            float sideWidth = (width - doorWidth) * 0.5f;
+
+            Transform previousBuildingRoot = androidCurrentBuildingRoot;
+            androidCurrentBuildingRoot = new GameObject("Building_House_Enterable_PersianVilla").transform;
+            androidCurrentBuildingRoot.SetParent(worldRoot, true);
+
+            Material facade = MakeStageOneMobilePbrMaterial("EnterableVilla_WarmTerracottaPlaster",
+                new Color(0.78f, 0.43f, 0.27f), 0.04f, 0.24f);
+            Material upperFacade = MakeStageOneMobilePbrMaterial("EnterableVilla_SandstoneUpper",
+                new Color(0.86f, 0.69f, 0.48f), 0.03f, 0.22f);
+            Material tile = MakeStageOneMobilePbrMaterial("EnterableVilla_TurquoiseTile",
+                new Color(0.08f, 0.48f, 0.49f), 0.18f, 0.46f);
+            Material tileLight = MakeStageOneMobilePbrMaterial("EnterableVilla_GlazedTileHighlight",
+                new Color(0.23f, 0.70f, 0.66f), 0.12f, 0.52f);
+            Material roof = MakeStageOneMobilePbrMaterial("EnterableVilla_RedClayRoof",
+                new Color(0.43f, 0.12f, 0.10f), 0.05f, 0.30f);
+            Material roofTrim = MakeStageOneMobilePbrMaterial("EnterableVilla_RoofRidge",
+                new Color(0.22f, 0.16f, 0.15f), 0.34f, 0.56f);
+            Material stone = MakeStageOneMobilePbrMaterial("EnterableVilla_BaseStone",
+                new Color(0.31f, 0.30f, 0.27f), 0.08f, 0.26f);
+            Material glass = MakeStageOneMobilePbrMaterial("EnterableVilla_TealGlass",
+                new Color(0.035f, 0.17f, 0.22f), 0.22f, 0.84f);
+            Material wood = MakeStageOneMobilePbrMaterial("EnterableVilla_DarkWalnut",
+                new Color(0.20f, 0.095f, 0.045f), 0.04f, 0.24f);
+            Material metal = MakeStageOneMobilePbrMaterial("EnterableVilla_BrushedBronze",
+                new Color(0.62f, 0.39f, 0.16f), 0.88f, 0.78f);
+            Material interior = MakeStageOneMobilePbrMaterial("EnterableVilla_InteriorPlaster",
+                new Color(0.69f, 0.58f, 0.43f), 0.01f, 0.18f);
+            Material floor = MakeStageOneMobilePbrMaterial("EnterableVilla_InteriorStoneFloor",
+                new Color(0.49f, 0.42f, 0.32f), 0.04f, 0.22f);
+            Material rug = MakeStageOneMobilePbrMaterial("EnterableVilla_Rug",
+                new Color(0.44f, 0.075f, 0.065f), 0.01f, 0.16f);
+            Material sofa = MakeStageOneMobilePbrMaterial("EnterableVilla_Sofa",
+                new Color(0.045f, 0.24f, 0.22f), 0.02f, 0.2f);
+            Material woodFurniture = MakeStageOneMobilePbrMaterial("EnterableVilla_FurnitureWood",
+                new Color(0.33f, 0.17f, 0.085f), 0.04f, 0.25f);
+
+            // Foundation and walkable interior floor.
+            QueueAndroidBox("EnterableVilla_StoneFoundation",
+                position + Vector3.up * 0.13f,
+                new Vector3(width + 0.55f, 0.26f, depth + 0.55f), stone);
+            QueueAndroidBox("EnterableVilla_InteriorFloor",
+                position + Vector3.up * 0.29f,
+                new Vector3(width - wallThickness * 2f, 0.10f, depth - wallThickness * 2f), floor);
+
+            // Four exterior walls are built as separate visual sections. The front
+            // wall leaves a 2.85m x 3m opening, and the matching colliders leave the
+            // exact same opening clear for the mobile player controller.
+            QueueAndroidBox("EnterableVilla_LeftWall",
+                position + new Vector3(-width * 0.5f + wallThickness * 0.5f, wallHeight * 0.5f, 0f),
+                new Vector3(wallThickness, wallHeight, depth), facade);
+            QueueAndroidBox("EnterableVilla_RightWall",
+                position + new Vector3(width * 0.5f - wallThickness * 0.5f, wallHeight * 0.5f, 0f),
+                new Vector3(wallThickness, wallHeight, depth), facade);
+            QueueAndroidBox("EnterableVilla_BackWall",
+                position + new Vector3(0f, wallHeight * 0.5f, backZ),
+                new Vector3(width, wallHeight, wallThickness), upperFacade);
+            QueueAndroidBox("EnterableVilla_FrontLeftWall",
+                position + new Vector3(-doorWidth * 0.5f - sideWidth * 0.5f, wallHeight * 0.5f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness), facade);
+            QueueAndroidBox("EnterableVilla_FrontRightWall",
+                position + new Vector3(doorWidth * 0.5f + sideWidth * 0.5f, wallHeight * 0.5f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness), facade);
+            float headerHeight = wallHeight - doorHeight;
+            QueueAndroidBox("EnterableVilla_DoorHeader",
+                position + new Vector3(0f, doorHeight + headerHeight * 0.5f, frontZ),
+                new Vector3(doorWidth, headerHeight, wallThickness), upperFacade);
+
+            CreateAndroidCollider("EnterableVilla_LeftWallCollider",
+                position + new Vector3(-width * 0.5f + wallThickness * 0.5f, 0f, 0f),
+                new Vector3(wallThickness, wallHeight, depth));
+            CreateAndroidCollider("EnterableVilla_RightWallCollider",
+                position + new Vector3(width * 0.5f - wallThickness * 0.5f, 0f, 0f),
+                new Vector3(wallThickness, wallHeight, depth));
+            CreateAndroidCollider("EnterableVilla_BackWallCollider",
+                position + new Vector3(0f, 0f, backZ),
+                new Vector3(width, wallHeight, wallThickness));
+            CreateAndroidCollider("EnterableVilla_FrontLeftCollider",
+                position + new Vector3(-doorWidth * 0.5f - sideWidth * 0.5f, 0f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness));
+            CreateAndroidCollider("EnterableVilla_FrontRightCollider",
+                position + new Vector3(doorWidth * 0.5f + sideWidth * 0.5f, 0f, frontZ),
+                new Vector3(sideWidth, wallHeight, wallThickness));
+            CreateAndroidCollider("EnterableVilla_DoorHeaderCollider",
+                position + new Vector3(0f, doorHeight, frontZ),
+                new Vector3(doorWidth, headerHeight, wallThickness));
+
+            // A visible open door is hinged to the left jamb; it does not block the
+            // entrance. Bronze handle, raised stone step and tiled portal frame it.
+            QueueAndroidBox("EnterableVilla_DoorFrame_Left",
+                position + new Vector3(-doorWidth * 0.5f - 0.13f, doorHeight * 0.5f, frontZ - 0.12f),
+                new Vector3(0.22f, doorHeight + 0.18f, 0.20f), tile);
+            QueueAndroidBox("EnterableVilla_DoorFrame_Right",
+                position + new Vector3(doorWidth * 0.5f + 0.13f, doorHeight * 0.5f, frontZ - 0.12f),
+                new Vector3(0.22f, doorHeight + 0.18f, 0.20f), tile);
+            QueueAndroidBox("EnterableVilla_DoorHeaderTrim",
+                position + new Vector3(0f, doorHeight + 0.13f, frontZ - 0.12f),
+                new Vector3(doorWidth + 0.48f, 0.24f, 0.20f), tileLight);
+            QueueAndroidBox("EnterableVilla_Threshold",
+                position + new Vector3(0f, 0.18f, frontZ - 0.32f),
+                new Vector3(doorWidth + 0.30f, 0.22f, 0.75f), stone);
+
+            GameObject openDoor = CreateAndroidBox("EnterableVilla_OpenDoorLeaf",
+                position + new Vector3(-doorWidth * 0.5f + 0.28f, doorHeight * 0.5f, frontZ + 0.48f),
+                new Vector3(doorWidth * 0.66f, doorHeight, 0.13f), wood, false);
+            if (openDoor != null)
+                openDoor.transform.rotation = Quaternion.Euler(0f, 82f, 0f);
+            QueueAndroidBox("EnterableVilla_DoorHandle",
+                position + new Vector3(-doorWidth * 0.5f + 0.30f, 1.45f, frontZ + 0.38f),
+                new Vector3(0.11f, 0.11f, 0.08f), metal);
+
+            // Front windows with turquoise surrounds and bronze mullions.
+            float[] windowX = { -4.25f, 4.25f };
+            float[] windowY = { 1.65f, 4.75f };
+            for (int row = 0; row < windowY.Length; row++)
+            {
+                for (int col = 0; col < windowX.Length; col++)
+                {
+                    Vector3 center = position + new Vector3(windowX[col], windowY[row], -depth * 0.5f - 0.06f);
+                    QueueAndroidBox("EnterableVilla_FrontWindowGlass",
+                        center, new Vector3(1.75f, 1.15f, 0.10f), glass);
+                    QueueAndroidBox("EnterableVilla_FrontWindowLeftFrame",
+                        center + Vector3.left * 0.94f, new Vector3(0.12f, 1.36f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowRightFrame",
+                        center + Vector3.right * 0.94f, new Vector3(0.12f, 1.36f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowTopFrame",
+                        center + Vector3.up * 0.68f, new Vector3(2.0f, 0.12f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowBottomFrame",
+                        center + Vector3.down * 0.68f, new Vector3(2.0f, 0.12f, 0.17f), tile);
+                    QueueAndroidBox("EnterableVilla_FrontWindowMullion",
+                        center, new Vector3(0.065f, 1.14f, 0.19f), metal);
+                }
+            }
+
+            // Persian glazed-tile bands, pilasters, cornices and parapet details.
+            QueueAndroidBox("EnterableVilla_LowerTileBand",
+                position + new Vector3(0f, 0.47f, -depth * 0.5f - 0.10f),
+                new Vector3(width + 0.1f, 0.20f, 0.18f), tile);
+            QueueAndroidBox("EnterableVilla_UpperTileBand",
+                position + new Vector3(0f, 3.75f, -depth * 0.5f - 0.10f),
+                new Vector3(width + 0.1f, 0.16f, 0.18f), tile);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox("EnterableVilla_TilePilaster_" + side,
+                    position + new Vector3(side * (width * 0.5f - 0.45f), wallHeight * 0.5f, -depth * 0.5f - 0.09f),
+                    new Vector3(0.24f, wallHeight - 0.22f, 0.18f), tile);
+                QueueAndroidBox("EnterableVilla_BalconyRail_" + side,
+                    position + new Vector3(side * 2.55f, 4.02f, -depth * 0.5f - 0.48f),
+                    new Vector3(0.10f, 0.85f, 0.10f), metal);
+            }
+            QueueAndroidBox("EnterableVilla_BalconySlab",
+                position + new Vector3(0f, 3.72f, -depth * 0.5f - 0.52f),
+                new Vector3(5.5f, 0.16f, 0.95f), stone);
+            QueueAndroidBox("EnterableVilla_BalconyRailTop",
+                position + new Vector3(0f, 4.45f, -depth * 0.5f - 0.48f),
+                new Vector3(5.2f, 0.10f, 0.10f), metal);
+            for (int x = -2; x <= 2; x++)
+                QueueAndroidBox("EnterableVilla_BalconySpindle_" + x,
+                    position + new Vector3(x * 1.0f, 4.15f, -depth * 0.5f - 0.48f),
+                    new Vector3(0.055f, 0.55f, 0.055f), metal);
+
+            // Visible interior dressing makes the doorway a real destination, not
+            // an empty hollow box: rug, couch, table, media console and back counter.
+            QueueAndroidBox("EnterableVilla_InteriorBackWallAccent",
+                position + new Vector3(0f, 2.7f, backZ - 0.25f),
+                new Vector3(5.5f, 4.9f, 0.10f), interior);
+            QueueAndroidBox("EnterableVilla_InteriorRug",
+                position + new Vector3(0f, 0.37f, 1.0f),
+                new Vector3(4.4f, 0.035f, 3.0f), rug);
+            QueueAndroidBox("EnterableVilla_SofaBase",
+                position + new Vector3(0f, 0.88f, 3.55f),
+                new Vector3(3.35f, 0.60f, 0.84f), sofa);
+            QueueAndroidBox("EnterableVilla_SofaBack",
+                position + new Vector3(0f, 1.48f, 3.90f),
+                new Vector3(3.35f, 0.82f, 0.20f), sofa);
+            for (int side = -1; side <= 1; side += 2)
+                QueueAndroidBox("EnterableVilla_SofaArm_" + side,
+                    position + new Vector3(side * 1.58f, 1.22f, 3.54f),
+                    new Vector3(0.22f, 0.60f, 0.82f), sofa);
+            QueueAndroidBox("EnterableVilla_CoffeeTableTop",
+                position + new Vector3(0f, 0.90f, 0.55f),
+                new Vector3(1.75f, 0.14f, 0.88f), woodFurniture);
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    QueueAndroidBox("EnterableVilla_CoffeeTableLeg",
+                        position + new Vector3(x * 0.72f, 0.60f, 0.55f + z * 0.34f),
+                        new Vector3(0.10f, 0.52f, 0.10f), metal);
+            QueueAndroidBox("EnterableVilla_BackCounter",
+                position + new Vector3(-3.8f, 0.95f, 3.4f),
+                new Vector3(2.0f, 1.15f, 0.72f), woodFurniture);
+            QueueAndroidBox("EnterableVilla_CounterTop",
+                position + new Vector3(-3.8f, 1.55f, 3.4f),
+                new Vector3(2.12f, 0.10f, 0.78f), stone);
+            QueueAndroidBox("EnterableVilla_MediaConsole",
+                position + new Vector3(3.8f, 0.75f, 3.95f),
+                new Vector3(1.8f, 0.78f, 0.58f), woodFurniture);
+            QueueAndroidBox("EnterableVilla_InteriorCeilingLamp",
+                position + new Vector3(0f, 5.65f, 0.5f),
+                new Vector3(0.60f, 0.14f, 0.60f), metal);
+
+            // Gabled roof with warm clay panels and dark ridge cap.
+            float roofSpan = width + 0.75f;
+            float halfSpan = roofSpan * 0.5f;
+            float roofRise = 1.35f;
+            float slopedLength = Mathf.Sqrt(halfSpan * halfSpan + roofRise * roofRise);
+            float roofAngle = Mathf.Atan2(roofRise, halfSpan) * Mathf.Rad2Deg;
+            GameObject roofLeft = CreateAndroidBox("EnterableVilla_PitchedRoof_Left",
+                position + new Vector3(-roofSpan * 0.25f, wallHeight + roofRise * 0.5f, 0f),
+                new Vector3(slopedLength, 0.24f, depth + 0.75f), roof, false);
+            GameObject roofRight = CreateAndroidBox("EnterableVilla_PitchedRoof_Right",
+                position + new Vector3(roofSpan * 0.25f, wallHeight + roofRise * 0.5f, 0f),
+                new Vector3(slopedLength, 0.24f, depth + 0.75f), roof, false);
+            if (roofLeft != null) roofLeft.transform.rotation = Quaternion.Euler(0f, 0f, roofAngle);
+            if (roofRight != null) roofRight.transform.rotation = Quaternion.Euler(0f, 0f, -roofAngle);
+            QueueAndroidBox("EnterableVilla_RoofRidge",
+                position + Vector3.up * (wallHeight + roofRise),
+                new Vector3(0.42f, 0.28f, depth + 0.85f), roofTrim);
+
+            // Roof collider is deliberately high above the player; a camera ray hit
+            // on it resolves the named house root and fades the roof together with the
+            // walls, revealing the furnished interior when the player enters.
+            CreateAndroidCollider("EnterableVilla_RoofOcclusionCollider",
+                position + Vector3.up * (wallHeight + 0.55f),
+                new Vector3(width + 0.7f, 0.25f, depth + 0.7f));
+
+            FlushAndroidBoxBatches();
+            androidCurrentBuildingRoot = previousBuildingRoot;
+            StartupCheckpoint.Set("StageOneEnterablePersianVillaReady");
+            Debug.Log("PERSIA_STAGE1: enterable Persian villa built at " + position +
+                " size=" + width + "x" + depth + " door=" + doorWidth + "m");
+        }
+
         private void BuildAndroidCityPresentation()
         {
             if (stageTwoRequested)
             {
-                BuildAndroidVillagePresentation();
-                BuildAndroidLibraryProps();
+                // Stage 2 village content is constructed incrementally by
+                // BuildAndroidVillagePresentationRoutine after the base terrain is ready.
                 return;
             }
 
@@ -1306,6 +1635,8 @@ namespace PersiaWar.Unity2D5D
             }
             StartupCheckpoint.Set("CITY_LAMPS_DONE");
 
+            BuildAndroidParkAndSquare();
+
             StartupCheckpoint.Set("CITY_ALLEYS_VEHICLES_START");
             BuildAndroidAlleysAndVehicles();
             StartupCheckpoint.Set("CITY_ALLEYS_VEHICLES_DONE");
@@ -1316,6 +1647,121 @@ namespace PersiaWar.Unity2D5D
 
             StartupCheckpoint.Set("CITY_PRESENTATION_DONE");
             BuildAndroidLibraryProps();
+        }
+
+        private void BuildAndroidParkAndSquare()
+        {
+            if (stageTwoRequested || worldRoot == null)
+                return;
+
+            Material parkGrass = MakeStageOneMobilePbrMaterial("PW_CityPark_Grass",
+                new Color(0.22f, 0.36f, 0.20f), 0.02f, 0.18f);
+            Material parkStone = MakeStageOneMobilePbrMaterial("PW_CityPark_Stone",
+                new Color(0.62f, 0.58f, 0.49f), 0.08f, 0.28f);
+            Material parkTrim = MakeStageOneMobilePbrMaterial("PW_CityPark_TurquoiseTrim",
+                new Color(0.12f, 0.47f, 0.48f), 0.30f, 0.50f);
+            Material parkWood = MakeStageOneMobilePbrMaterial("PW_CityPark_BenchWood",
+                new Color(0.34f, 0.19f, 0.10f), 0.04f, 0.22f);
+            Material parkMetal = MakeStageOneMobilePbrMaterial("PW_CityPark_Metal",
+                new Color(0.17f, 0.23f, 0.27f), 0.78f, 0.62f);
+            Material parkWater = MakeStageOneMobilePbrMaterial("PW_CityPark_Water",
+                new Color(0.10f, 0.43f, 0.58f), 0.46f, 0.82f);
+            Material parkHedge = MakeStageOneMobilePbrMaterial("PW_CityPark_Hedge",
+                new Color(0.14f, 0.31f, 0.16f), 0.0f, 0.16f);
+
+            // The park occupies a vacant 24m city block between the existing roads
+            // and houses; all decorative meshes are render-only so the combat lanes
+            // and player collision layout remain unchanged.
+            Vector3 park = new Vector3(17f, 0f, -7f);
+            park.y = CalculateAndroidTerrainHeight(park.x, park.z);
+            QueueAndroidBox("PW_CityPark_Lawn",
+                park + Vector3.up * 0.08f, new Vector3(15.0f, 0.16f, 15.0f), parkGrass);
+            QueueAndroidBox("PW_CityPark_Path_NS",
+                park + Vector3.up * 0.18f, new Vector3(1.65f, 0.06f, 14.8f), parkStone);
+            QueueAndroidBox("PW_CityPark_Path_EW",
+                park + Vector3.up * 0.19f, new Vector3(14.8f, 0.06f, 1.65f), parkStone);
+            QueueAndroidBox("PW_CityPark_Path_Edge_N",
+                park + new Vector3(0f, 0.19f, 6.95f), new Vector3(14.2f, 0.06f, 0.20f), parkTrim);
+            QueueAndroidBox("PW_CityPark_Path_Edge_S",
+                park + new Vector3(0f, 0.19f, -6.95f), new Vector3(14.2f, 0.06f, 0.20f), parkTrim);
+            // Split each hedge line around the cross-path entrances so the park
+            // reads as an open public space rather than a fenced garden.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox("PW_CityPark_Hedge_W",
+                    park + new Vector3(-7.1f, 0.48f, side * 4.1f), new Vector3(0.55f, 0.80f, 4.0f), parkHedge);
+                QueueAndroidBox("PW_CityPark_Hedge_E",
+                    park + new Vector3(7.1f, 0.48f, side * 4.1f), new Vector3(0.55f, 0.80f, 4.0f), parkHedge);
+                QueueAndroidBox("PW_CityPark_Hedge_N",
+                    park + new Vector3(side * 4.1f, 0.48f, 7.1f), new Vector3(4.0f, 0.80f, 0.55f), parkHedge);
+                QueueAndroidBox("PW_CityPark_Hedge_S",
+                    park + new Vector3(side * 4.1f, 0.48f, -7.1f), new Vector3(4.0f, 0.80f, 0.55f), parkHedge);
+            }
+
+            QueueAndroidBox("PW_CityPark_Fountain_Base",
+                park + Vector3.up * 0.32f, new Vector3(2.6f, 0.32f, 2.6f), parkStone);
+            QueueAndroidBox("PW_CityPark_Fountain_Rim",
+                park + Vector3.up * 0.54f, new Vector3(2.25f, 0.16f, 2.25f), parkTrim);
+            QueueAndroidBox("PW_CityPark_Fountain_Water",
+                park + Vector3.up * 0.64f, new Vector3(1.72f, 0.045f, 1.72f), parkWater);
+            QueueAndroidBox("PW_CityPark_Fountain_Jet",
+                park + Vector3.up * 0.88f, new Vector3(0.12f, 0.48f, 0.12f), parkWater);
+
+            Vector3[] parkBenches =
+            {
+                park + new Vector3(-4.3f, 0f, 0f),
+                park + new Vector3(4.3f, 0f, 0f),
+                park + new Vector3(0f, 0f, 4.3f)
+            };
+            for (int i = 0; i < parkBenches.Length; i++)
+            {
+                Vector3 p = parkBenches[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidBox("PW_CityPark_BenchSeat",
+                    p + Vector3.up * 0.54f, new Vector3(1.75f, 0.12f, 0.52f), parkWood);
+                QueueAndroidBox("PW_CityPark_BenchBack",
+                    p + new Vector3(0f, 0.86f, 0.22f), new Vector3(1.75f, 0.58f, 0.10f), parkWood);
+                QueueAndroidBox("PW_CityPark_BenchLeg_L",
+                    p + new Vector3(-0.65f, 0.25f, 0f), new Vector3(0.10f, 0.50f, 0.34f), parkMetal);
+                QueueAndroidBox("PW_CityPark_BenchLeg_R",
+                    p + new Vector3(0.65f, 0.25f, 0f), new Vector3(0.10f, 0.50f, 0.34f), parkMetal);
+            }
+            FlushAndroidBoxBatches();
+            CreateAndroidTree(new Vector3(11.5f, 0f, -2.0f), 1.55f);
+            CreateAndroidTree(new Vector3(22.5f, 0f, -2.0f), 1.55f);
+
+            // A separate civic square gives the city a second landmark space:
+            // patterned paving, turquoise border, a small Persian-inspired monument
+            // and seating. It is also placed in an otherwise empty block.
+            Vector3 square = new Vector3(-7f, 0f, 41f);
+            square.y = CalculateAndroidTerrainHeight(square.x, square.z);
+            QueueAndroidBox("PW_CitySquare_Paving",
+                square + Vector3.up * 0.08f, new Vector3(15.0f, 0.16f, 15.0f), parkStone);
+            QueueAndroidBox("PW_CitySquare_Border_N",
+                square + new Vector3(0f, 0.18f, 7.15f), new Vector3(14.8f, 0.10f, 0.24f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Border_S",
+                square + new Vector3(0f, 0.18f, -7.15f), new Vector3(14.8f, 0.10f, 0.24f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Border_E",
+                square + new Vector3(7.15f, 0.18f, 0f), new Vector3(0.24f, 0.10f, 14.8f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Border_W",
+                square + new Vector3(-7.15f, 0.18f, 0f), new Vector3(0.24f, 0.10f, 14.8f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Monument_Base",
+                square + Vector3.up * 0.34f, new Vector3(2.6f, 0.42f, 2.6f), parkMetal);
+            QueueAndroidBox("PW_CitySquare_Monument_Shaft",
+                square + Vector3.up * 1.18f, new Vector3(1.05f, 1.55f, 1.05f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Monument_Cap",
+                square + Vector3.up * 2.05f, new Vector3(1.55f, 0.24f, 1.55f), parkStone);
+            QueueAndroidBox("PW_CitySquare_Monument_Crest",
+                square + Vector3.up * 2.50f, new Vector3(0.36f, 0.72f, 0.36f), parkTrim);
+            QueueAndroidBox("PW_CitySquare_Bench_Seat",
+                square + new Vector3(-4.6f, 0.54f, -4.7f), new Vector3(1.8f, 0.12f, 0.52f), parkWood);
+            QueueAndroidBox("PW_CitySquare_Bench_Back",
+                square + new Vector3(-4.6f, 0.86f, -4.48f), new Vector3(1.8f, 0.58f, 0.10f), parkWood);
+            FlushAndroidBoxBatches();
+
+            CreateAndroidStreetLamp(new Vector3(-12f, 0f, 36f));
+            CreateAndroidStreetLamp(new Vector3(-2f, 0f, 46f));
+            StartupCheckpoint.Set("StageOneParkAndCivicSquareReady");
         }
 
         private void BuildAndroidLibraryProps()
@@ -1638,16 +2084,20 @@ namespace PersiaWar.Unity2D5D
 
             Material[] vehicleMaterials =
             {
-                MakeMaterial("VehicleSand", new Color(0.52f, 0.38f, 0.19f)),
-                MakeMaterial("VehicleBlue", new Color(0.12f, 0.28f, 0.46f)),
-                MakeMaterial("VehicleIvory", new Color(0.72f, 0.68f, 0.57f)),
-                MakeMaterial("VehicleRed", new Color(0.48f, 0.16f, 0.12f))
+                MakeStageOneMobilePbrMaterial("VehicleSandPaint", new Color(0.66f, 0.39f, 0.18f), 0.58f, 0.62f),
+                MakeStageOneMobilePbrMaterial("VehicleNavyPaint", new Color(0.10f, 0.24f, 0.48f), 0.62f, 0.68f),
+                MakeStageOneMobilePbrMaterial("VehicleIvoryPaint", new Color(0.72f, 0.76f, 0.69f), 0.48f, 0.58f),
+                MakeStageOneMobilePbrMaterial("VehicleRedPaint", new Color(0.52f, 0.12f, 0.10f), 0.62f, 0.64f),
+                MakeStageOneMobilePbrMaterial("VehicleForestPaint", new Color(0.10f, 0.34f, 0.25f), 0.58f, 0.64f)
             };
 
-            // Park vehicles on the primary street centerlines, not on house plots.
+            // Keep the eight authored vehicle locations and their obstacle colliders,
+            // but give each parked car a distinct body style and a real metallic finish.
             Vector3[] vehiclePoints =
             {
-                new Vector3(-43f, 0f, -19f), new Vector3(53f, 0f, 29f),
+                // Put two parked cars within the opening camera area around the
+                // default spawn (0,-4); the other six keep the wider city distribution.
+                new Vector3(10f, 0f, 9f), new Vector3(-12f, 0f, -12f),
                 new Vector3(-67f, 0f, 53f),  new Vector3(77f, 0f, -67f),
                 new Vector3(-19f, 0f, 53f),  new Vector3(5f, 0f, -67f),
                 new Vector3(-67f, 0f, 29f),  new Vector3(77f, 0f, -19f)
@@ -1656,9 +2106,14 @@ namespace PersiaWar.Unity2D5D
             for (int i = 0; i < vehiclePoints.Length; i++)
             {
                 StartupCheckpoint.Set("CITY_VEHICLE_" + (i + 1) + "_START");
-                CreateAndroidVehicle(vehiclePoints[i], vehicleMaterials[i % vehicleMaterials.Length], i % 2 == 0);
+                CreateAndroidVehicle(vehiclePoints[i], vehicleMaterials[i % vehicleMaterials.Length],
+                    i % 2 == 0, i % 5);
                 StartupCheckpoint.Set("CITY_VEHICLE_" + (i + 1) + "_DONE");
             }
+            // One material-group mesh per vehicle finish/detail material keeps the
+            // upgraded cars inexpensive on Android instead of creating many renderers.
+            FlushAndroidBoxBatches();
+            BuildAndroidStreetFurniture();
             StartupCheckpoint.Set("CITY_VEHICLES_DONE");
         }
 
@@ -1730,59 +2185,781 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        private void CreateAndroidVehicle(Vector3 position, Material body, bool longAxisZ)
+        private static bool HasVisibleVehicleRenderers(GameObject sceneRoot)
+        {
+            if (sceneRoot == null) return false;
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0) return false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer != null && renderer.enabled &&
+                    renderer.gameObject.activeInHierarchy &&
+                    renderer.bounds.size.sqrMagnitude > 0.0001f)
+                    return true;
+            }
+            return false;
+        }
+
+        private void CreateAndroidVehicle(Vector3 position, Material body, bool longAxisZ, int vehicleStyle)
+        {
+            // Mint CC0 realistic vehicle GLBs are bundled locally in StreamingAssets.
+            // Each is a standard textured glTF 2.0 mesh, loaded offline through glTFast.
+            position.y = CalculateAndroidTerrainHeight(position.x, position.z);
+
+            string assetKey;
+            switch (vehicleStyle % 5)
+            {
+                case 1: assetKey = "VehicleElectricPickup"; break;
+                case 2: assetKey = "VehicleSilverSUV"; break;
+                case 3: assetKey = "VehicleDeliveryVan"; break;
+                case 4: assetKey = "VehicleSupercar"; break;
+                default: assetKey = "VehicleFamilySedan"; break;
+            }
+
+            Vector3 forward = longAxisZ ? Vector3.forward : Vector3.right;
+            Transform parent = worldRoot != null ? worldRoot : transform;
+            GameObject vehicleAnchor = new GameObject("PW_ImportedVehicleAnchor_" + assetKey);
+            vehicleAnchor.transform.SetParent(parent, false);
+            vehicleAnchor.transform.position = position;
+            vehicleAnchor.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
+            // Mint vehicle meshes are authored at roughly 1.9m longitudinal length.
+            // A uniform 2.55 scale brings the parked prop close to a real 4.8m car.
+            vehicleAnchor.transform.localScale = Vector3.one * 2.55f;
+
+            Vector3 colliderSize = longAxisZ
+                ? new Vector3(2.15f, 1.58f, 4.85f)
+                : new Vector3(4.85f, 1.58f, 2.15f);
+            CreateAndroidCollider("CityVehicleCollider", position, colliderSize);
+
+            StageOneGltfRuntime runtime = StageOneGltfRuntime.Ensure(parent);
+            runtime.RequestModel(
+                assetKey,
+                vehicleAnchor.transform,
+                (sceneRoot, animation) =>
+                {
+                    if (sceneRoot == null || !HasVisibleVehicleRenderers(sceneRoot))
+                    {
+                        Debug.LogWarning("PERSIA_VEHICLES: " + assetKey +
+                            " imported without visible mesh renderers; using the procedural vehicle.");
+                        if (vehicleAnchor != null)
+                            Destroy(vehicleAnchor);
+                        CreateAndroidVehicleProceduralVisual(position, body, longAxisZ, vehicleStyle);
+                        FlushAndroidBoxBatches();
+                        StartupCheckpoint.Set("StageOneVehicleProceduralFallback_" + assetKey);
+                        return;
+                    }
+
+                    sceneRoot.name = "PW_MintCC0_" + assetKey;
+                    ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);
+                    LiftImportedVehicleAboveGround(sceneRoot, position.y, assetKey);
+                    Debug.Log("PERSIA_VEHICLES: local CC0 GLB ready: " + assetKey);
+                    StartupCheckpoint.Set("StageOneVehicleModelReady_" + assetKey);
+                },
+                reason =>
+                {
+                    Debug.LogWarning("PERSIA_VEHICLES: " + assetKey + " import failed; preserving the procedural fallback. " + reason);
+                    if (vehicleAnchor != null)
+                        Destroy(vehicleAnchor);
+                    CreateAndroidVehicleProceduralVisual(position, body, longAxisZ, vehicleStyle);
+                    FlushAndroidBoxBatches();
+                    StartupCheckpoint.Set("StageOneVehicleProceduralFallback_" + assetKey);
+                });
+        }
+
+        private void ApplyImportedVehicleFinish(GameObject sceneRoot, int vehicleStyle, string assetKey)
+        {
+            if (sceneRoot == null)
+                return;
+
+            Color[] bodyPaints =
+            {
+                new Color(0.10f, 0.29f, 0.58f, 1f), // executive blue sedan
+                new Color(0.82f, 0.30f, 0.10f, 1f), // metallic copper pickup
+                new Color(0.62f, 0.69f, 0.74f, 1f), // silver SUV
+                new Color(0.82f, 0.84f, 0.78f, 1f), // ivory delivery van
+                new Color(0.62f, 0.055f, 0.075f, 1f) // performance red supercar
+            };
+            Color bodyPaint = bodyPaints[Mathf.Abs(vehicleStyle) % bodyPaints.Length];
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            int materialCount = 0;
+            bool hasRubberSurface = false;
+            bool hasGlassSurface = false;
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null)
+                    continue;
+
+                // GLTF exporters often put the mesh renderer on a generic child
+                // (for example "Object_14") while semantic names such as "Windows"
+                // live on its parent. Inspect the complete node path, not only the
+                // leaf renderer name, when classifying glass, tyres and trim.
+                string nodeName = string.Empty;
+                Transform node = renderer.transform;
+                while (node != null)
+                {
+                    nodeName += "/" + node.name.ToLowerInvariant();
+                    if (node == sceneRoot.transform) break;
+                    node = node.parent;
+                }
+                bool wheelNode = nodeName.Contains("wheel") || nodeName.Contains("tire") ||
+                    nodeName.Contains("tyre") || nodeName.Contains("rubber");
+                bool glassNode = nodeName.Contains("glass") || nodeName.Contains("window") ||
+                    nodeName.Contains("windshield") || nodeName.Contains("windscreen") ||
+                    nodeName.Contains("glazing") || nodeName.Contains("frontglass") ||
+                    nodeName.Contains("sideglass");
+                Material[] materials = renderer.materials;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null)
+                        continue;
+
+                    string materialName = material.name.ToLowerInvariant();
+                    bool namedRubber = materialName.Contains("tire") ||
+                        materialName.Contains("tyre") || materialName.Contains("rubber");
+                    bool alloy = materialName.Contains("rim") || materialName.Contains("alloy") ||
+                        materialName.Contains("chrome");
+                    bool rubber = namedRubber || (wheelNode && !alloy);
+                    bool glass = glassNode || materialName.Contains("glass") ||
+                        materialName.Contains("window") || materialName.Contains("windshield") ||
+                        materialName.Contains("windscreen") || materialName.Contains("glazing") ||
+                        materialName.Contains("visor");
+                    bool darkTrim = materialName.Contains("trim") || materialName.Contains("grille") ||
+                        materialName.Contains("grill") || materialName.Contains("bumper");
+
+                    if (rubber)
+                        hasRubberSurface = true;
+                    if (glass)
+                        hasGlassSurface = true;
+
+                    Color tint = rubber
+                        ? new Color(0.045f, 0.052f, 0.062f, 1f)
+                        : glass
+                            ? new Color(0.012f, 0.032f, 0.048f, 1f)
+                            : darkTrim
+                                ? new Color(0.10f, 0.12f, 0.14f, 1f)
+                                : alloy
+                                    ? new Color(0.62f, 0.68f, 0.73f, 1f)
+                                    : bodyPaint;
+
+                    // Keep source textures for paint grain and glass reflections, but
+                    // write explicit colour/surface values for the bundled mobile shader.
+                    if (material.HasProperty("_BaseColor"))
+                        material.SetColor("_BaseColor", tint);
+                    if (material.HasProperty("_Color"))
+                        material.SetColor("_Color", tint);
+                    if (material.HasProperty("_BaseColorFactor"))
+                        material.SetColor("_BaseColorFactor", tint);
+                    if (material.HasProperty("_Metallic"))
+                        material.SetFloat("_Metallic", rubber ? 0.01f : (glass ? 0.24f : (alloy ? 0.78f : 0.62f)));
+                    if (material.HasProperty("_Glossiness"))
+                        material.SetFloat("_Glossiness", rubber ? 0.16f : (glass ? 0.90f : (alloy ? 0.76f : 0.68f)));
+                    if (material.HasProperty("_Smoothness") && glass)
+                        material.SetFloat("_Smoothness", 0.90f);
+                    materialCount++;
+                }
+                renderers[r].materials = materials;
+            }
+
+            // Several free CC0 cars arrive with a single combined body material and
+            // no separately named tyre slots. Add four correctly placed black rubber
+            // tyres and alloy hubs so the finish is visible even for those GLBs.
+            if (!hasRubberSurface)
+                AddProceduralVehicleRubberWheels(sceneRoot, assetKey);
+            // The imported GLBs do not consistently expose every pane as a separate
+            // named material. Add a deterministic dark glazing set to every vehicle,
+            // even when one source glass slot was detected, so side windows and the
+            // windscreen are visibly present on all five body styles.
+            AddProceduralVehicleGlass(sceneRoot, assetKey);
+
+            Debug.Log("PERSIA_VEHICLES: applied coloured body, black rubber and dark glass finish " + assetKey +
+                " | materials=" + materialCount + " | namedRubber=" + hasRubberSurface +
+                " | namedGlass=" + hasGlassSurface + " | paint=" + bodyPaint);
+        }
+
+        private void AddProceduralVehicleGlass(GameObject sceneRoot, string assetKey)
+        {
+            if (sceneRoot == null) return;
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds bounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null || !renderers[i].enabled) continue;
+                if (!hasBounds) { bounds = renderers[i].bounds; hasBounds = true; }
+                else bounds.Encapsulate(renderers[i].bounds);
+            }
+            if (!hasBounds || bounds.size.y < 0.2f) return;
+
+            Material glass = RuntimeMaterialFactory.Create(
+                "PW_ProceduralDarkAutomotiveGlass",
+                new Color(0.008f, 0.020f, 0.032f, 1f));
+            if (glass == null) return;
+            if (glass.HasProperty("_BaseColor"))
+                glass.SetColor("_BaseColor", new Color(0.008f, 0.020f, 0.032f, 1f));
+            if (glass.HasProperty("_Color"))
+                glass.SetColor("_Color", new Color(0.008f, 0.020f, 0.032f, 1f));
+            if (glass.HasProperty("_Metallic")) glass.SetFloat("_Metallic", 0.22f);
+            if (glass.HasProperty("_Glossiness")) glass.SetFloat("_Glossiness", 0.92f);
+            if (glass.HasProperty("_Smoothness")) glass.SetFloat("_Smoothness", 0.92f);
+
+            bool forwardIsZ = bounds.size.z >= bounds.size.x;
+            Vector3 forward = forwardIsZ ? Vector3.forward : Vector3.right;
+            Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
+            float halfWidth = forwardIsZ ? bounds.extents.x : bounds.extents.z;
+            float halfLength = forwardIsZ ? bounds.extents.z : bounds.extents.x;
+            float windowY = bounds.min.y + bounds.size.y * 0.73f;
+            float windowHeight = Mathf.Clamp(bounds.size.y * 0.16f, 0.13f, 0.32f);
+            float paneLength = Mathf.Max(0.20f, halfLength * 0.30f);
+            float sideOffset = Mathf.Max(0.08f, halfWidth * 0.94f);
+            float thickness = Mathf.Clamp(bounds.size.y * 0.018f, 0.018f, 0.045f);
+            Vector3 worldScaleSide = forwardIsZ
+                ? new Vector3(thickness, windowHeight, paneLength)
+                : new Vector3(paneLength, windowHeight, thickness);
+            Vector3 worldScaleFront = forwardIsZ
+                ? new Vector3(halfWidth * 1.34f, windowHeight * 1.20f, thickness)
+                : new Vector3(thickness, windowHeight * 1.20f, halfWidth * 1.34f);
+
+            void AddPane(string paneName, Vector3 worldPosition, Vector3 worldScale, float slant)
+            {
+                GameObject pane = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                pane.name = "PW_DarkGlass_" + assetKey + "_" + paneName;
+                pane.transform.SetParent(sceneRoot.transform, false);
+                pane.transform.position = worldPosition;
+                pane.transform.rotation = sceneRoot.transform.rotation * Quaternion.Euler(0f, 0f, slant);
+                Vector3 lossy = sceneRoot.transform.lossyScale;
+                pane.transform.localScale = new Vector3(
+                    worldScale.x / Mathf.Max(0.001f, Mathf.Abs(lossy.x)),
+                    worldScale.y / Mathf.Max(0.001f, Mathf.Abs(lossy.y)),
+                    worldScale.z / Mathf.Max(0.001f, Mathf.Abs(lossy.z)));
+                Collider collider = pane.GetComponent<Collider>();
+                if (collider != null) Destroy(collider);
+                Renderer renderer = pane.GetComponent<Renderer>();
+                if (renderer != null)
+                {
+                    renderer.sharedMaterial = glass;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                    renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                }
+            }
+
+            // Two side windows per side, plus front and rear windscreens. These
+            // overlays are only used when the imported GLB exposes no named glass
+            // surface, which guarantees dark windows even for single-material cars.
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                for (int pane = 0; pane < 2; pane++)
+                {
+                    float longitudinal = pane == 0 ? -halfLength * 0.16f : halfLength * 0.20f;
+                    AddPane("Side_" + sign + "_" + pane,
+                        bounds.center + Vector3.up * (windowY - bounds.center.y) +
+                        side * (sideOffset * sign) + forward * longitudinal,
+                        worldScaleSide, sign * -4f);
+                }
+            }
+            AddPane("FrontWindshield",
+                bounds.center + Vector3.up * (windowY - bounds.center.y) + forward * (halfLength * 0.49f),
+                worldScaleFront, forwardIsZ ? -8f : 8f);
+            AddPane("RearWindshield",
+                bounds.center + Vector3.up * (windowY - bounds.center.y) - forward * (halfLength * 0.49f),
+                worldScaleFront, forwardIsZ ? 8f : -8f);
+
+            Debug.Log("PERSIA_VEHICLES: added six dark glass panes for " + assetKey);
+        }
+
+        private void AddProceduralVehicleRubberWheels(GameObject sceneRoot, string assetKey)
+        {
+            if (sceneRoot == null)
+                return;
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds bounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled)
+                    continue;
+                if (!hasBounds)
+                {
+                    bounds = renderer.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+            if (!hasBounds)
+                return;
+
+            bool forwardIsZ = bounds.size.z >= bounds.size.x;
+            Vector3 forward = forwardIsZ ? Vector3.forward : Vector3.right;
+            Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
+            float halfWidth = forwardIsZ ? bounds.extents.x : bounds.extents.z;
+            float halfLength = forwardIsZ ? bounds.extents.z : bounds.extents.x;
+            float radius = Mathf.Clamp(bounds.size.y * 0.21f, 0.27f, 0.40f);
+            float wheelWidth = Mathf.Clamp(halfWidth * 0.24f, 0.18f, 0.28f);
+            float sideOffset = Mathf.Max(radius + 0.08f, halfWidth * 0.82f);
+            float axleOffset = Mathf.Max(radius * 1.45f, halfLength * 0.61f);
+            float wheelY = bounds.min.y + radius;
+            Quaternion axleRotation = Quaternion.FromToRotation(Vector3.up, side);
+
+            Material rubber = RuntimeMaterialFactory.Create(
+                "PW_VehicleRubber_" + assetKey, new Color(0.035f, 0.042f, 0.052f));
+            Material alloy = RuntimeMaterialFactory.Create(
+                "PW_VehicleWheelAlloy_" + assetKey, new Color(0.62f, 0.68f, 0.74f));
+
+            for (int axle = -1; axle <= 1; axle += 2)
+            {
+                for (int lateral = -1; lateral <= 1; lateral += 2)
+                {
+                    Vector3 centre = bounds.center + side * (sideOffset * lateral) +
+                        forward * (axleOffset * axle);
+                    centre.y = wheelY;
+
+                    GameObject tyre = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    tyre.name = "PW_BlackRubberTyre_" + assetKey + "_" + axle + "_" + lateral;
+                    tyre.transform.position = centre;
+                    tyre.transform.rotation = axleRotation;
+                    tyre.transform.localScale = new Vector3(radius * 2f, wheelWidth * 0.5f, radius * 2f);
+                    tyre.transform.SetParent(sceneRoot.transform, true);
+                    Collider tyreCollider = tyre.GetComponent<Collider>();
+                    if (tyreCollider != null) Destroy(tyreCollider);
+                    Renderer tyreRenderer = tyre.GetComponent<Renderer>();
+                    if (tyreRenderer != null)
+                    {
+                        tyreRenderer.sharedMaterial = rubber;
+                        tyreRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        tyreRenderer.receiveShadows = false;
+                    }
+
+                    for (int face = -1; face <= 1; face += 2)
+                    {
+                        GameObject hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        hub.name = "PW_AlloyWheelHub_" + assetKey + "_" + axle + "_" + lateral + "_" + face;
+                        hub.transform.position = centre + side * (lateral * face * wheelWidth * 0.34f);
+                        hub.transform.rotation = axleRotation;
+                        hub.transform.localScale = new Vector3(radius * 1.02f, wheelWidth * 0.10f, radius * 1.02f);
+                        hub.transform.SetParent(sceneRoot.transform, true);
+                        Collider hubCollider = hub.GetComponent<Collider>();
+                        if (hubCollider != null) Destroy(hubCollider);
+                        Renderer hubRenderer = hub.GetComponent<Renderer>();
+                        if (hubRenderer != null)
+                        {
+                            hubRenderer.sharedMaterial = alloy;
+                            hubRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                            hubRenderer.receiveShadows = false;
+                        }
+                    }
+                }
+            }
+
+            Debug.Log("PERSIA_VEHICLES: added four black rubber tyres and alloy hubs to " + assetKey);
+        }
+
+        private void LiftImportedVehicleAboveGround(GameObject sceneRoot, float groundY, string assetKey)
+        {
+            if (sceneRoot == null)
+                return;
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds worldBounds = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled)
+                    continue;
+
+                if (!hasBounds)
+                {
+                    worldBounds = renderer.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    worldBounds.Encapsulate(renderer.bounds);
+                }
+            }
+
+            if (!hasBounds)
+            {
+                Debug.LogWarning("PERSIA_VEHICLES: cannot ground-fit imported model without renderers: " + assetKey);
+                return;
+            }
+
+            // GLB origins are not guaranteed to sit at the tyre contact plane. Align
+            // the lowest rendered point (after parent scale/rotation) to the sampled
+            // terrain height, rather than assuming every source model uses the same pivot.
+            const float groundClearance = 0.055f;
+            float lift = groundY + groundClearance - worldBounds.min.y;
+            if (Mathf.Abs(lift) > 0.005f)
+                sceneRoot.transform.position += Vector3.up * lift;
+
+            Debug.Log("PERSIA_VEHICLES: ground fit " + assetKey +
+                " | lift=" + lift.ToString("F2") +
+                " | bottom=" + (worldBounds.min.y + lift).ToString("F2") +
+                " | ground=" + groundY.ToString("F2"));
+        }
+
+        private void CreateAndroidVehicleProceduralVisual(Vector3 position, Material body, bool longAxisZ, int vehicleStyle)
         {
             position.y = CalculateAndroidTerrainHeight(position.x, position.z);
-            float length = longAxisZ ? 5.2f : 2.9f;
-            float width = longAxisZ ? 2.8f : 5.2f;
-            CreateAndroidBox(
-                "CityVehicleBody",
-                position + Vector3.up * 0.45f,
-                new Vector3(width, 0.9f, length),
-                body,
-                false);
+            const float length = 5.2f;
+            const float width = 2.8f;
+            Vector3 forward = longAxisZ ? Vector3.forward : Vector3.right;
+            Vector3 side = longAxisZ ? Vector3.right : Vector3.forward;
 
-            CreateAndroidBox(
-                "CityVehicleCabin",
-                position + Vector3.up * 0.92f,
-                new Vector3(width * 0.68f, 0.38f, length * 0.55f),
-                roofMaterial,
-                false);
+            Material trim = MakeStageOneMobilePbrMaterial("VehicleGunmetalTrim",
+                new Color(0.12f, 0.16f, 0.19f), 0.92f, 0.82f);
+            Material rubber = MakeStageOneMobilePbrMaterial("VehicleRubber",
+                new Color(0.035f, 0.045f, 0.055f), 0.02f, 0.14f);
+            Material rim = MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy",
+                new Color(0.54f, 0.62f, 0.67f), 0.94f, 0.86f);
+            Material glass = MakeStageOneMobilePbrMaterial("VehicleBlueGlass",
+                new Color(0.035f, 0.17f, 0.23f), 0.32f, 0.88f);
+            Material headlamp = MakeStageOneMobilePbrMaterial("VehicleHeadlamp",
+                new Color(1.0f, 0.78f, 0.38f), 0.04f, 0.92f);
+            Material tailLamp = MakeStageOneMobilePbrMaterial("VehicleTailLamp",
+                new Color(0.72f, 0.035f, 0.025f), 0.02f, 0.76f);
+            Material grille = MakeStageOneMobilePbrMaterial("VehicleGrille",
+                new Color(0.075f, 0.09f, 0.11f), 0.82f, 0.70f);
 
-            CreateAndroidBox(
-                "CityVehicleBumper",
-                position + Vector3.up * 0.28f,
-                new Vector3(width * 0.88f, 0.16f, length * 0.90f),
-                accentMaterial,
-                false);
+            // Lower chassis, sculpted hood and rear deck.
+            QueueAndroidVehicleBox("VehicleChassis", position + Vector3.up * 0.25f,
+                length * 0.86f, width * 0.84f, 0.20f, longAxisZ, trim);
+            QueueAndroidVehicleBox("CityVehicleBody", position + Vector3.up * 0.49f,
+                length, width, 0.78f, longAxisZ, body);
+            QueueAndroidVehicleBox("VehicleHood", position + Vector3.up * 0.84f + forward * (length * 0.31f),
+                length * 0.28f, width * 0.90f, 0.13f, longAxisZ, body);
+            QueueAndroidVehicleBox("VehicleRearDeck", position + Vector3.up * 0.82f - forward * (length * 0.34f),
+                length * 0.22f, width * 0.88f, 0.12f, longAxisZ, body);
 
-            Material wheel = MakeMaterial("VehicleWheel", new Color(0.035f, 0.045f, 0.055f));
-            Material glass = MakeMaterial("VehicleGlass", new Color(0.08f, 0.18f, 0.22f));
-            Material light = MakeMaterial("VehicleLight", new Color(0.95f, 0.82f, 0.45f));
+            float cabinHeight = vehicleStyle == 2 || vehicleStyle == 3 ? 0.66f : 0.52f;
+            float cabinY = vehicleStyle == 2 || vehicleStyle == 3 ? 1.10f : 1.04f;
+            float cabinLength = vehicleStyle == 1 ? length * 0.34f : length * 0.50f;
+            Vector3 cabinOffset = vehicleStyle == 1 ? forward * (length * 0.19f) : Vector3.zero;
+            QueueAndroidVehicleBox("CityVehicleCabin", position + Vector3.up * cabinY + cabinOffset,
+                cabinLength, width * 0.70f, cabinHeight, longAxisZ, body);
+            QueueAndroidVehicleBox("VehicleRoof", position + Vector3.up * (cabinY + cabinHeight * 0.5f - 0.03f) + cabinOffset,
+                cabinLength * 0.74f, width * 0.68f, 0.10f, longAxisZ, trim);
 
-            float wheelY = 0.34f;
-            Vector3[] wheels =
+            // Front/rear windscreens and four side windows preserve dark glass contrast.
+            QueueAndroidVehicleBox("VehicleFrontWindshield",
+                position + Vector3.up * (cabinY + 0.02f) + cabinOffset + forward * (cabinLength * 0.32f),
+                0.10f, width * 0.59f, 0.28f, longAxisZ, glass);
+            QueueAndroidVehicleBox("VehicleRearWindshield",
+                position + Vector3.up * (cabinY + 0.02f) + cabinOffset - forward * (cabinLength * 0.32f),
+                0.10f, width * 0.59f, 0.28f, longAxisZ, glass);
+            for (int s = -1; s <= 1; s += 2)
             {
-                position + new Vector3(-width * 0.36f, wheelY, -length * 0.34f),
-                position + new Vector3(width * 0.36f, wheelY, -length * 0.34f),
-                position + new Vector3(-width * 0.36f, wheelY, length * 0.34f),
-                position + new Vector3(width * 0.36f, wheelY, length * 0.34f)
+                for (int w = 0; w < 2; w++)
+                {
+                    float longitudinal = (w == 0 ? -1f : 1f) * cabinLength * 0.17f;
+                    Vector3 windowCenter = position + Vector3.up * cabinY + cabinOffset +
+                        side * (s * width * 0.355f) + forward * longitudinal;
+                    QueueAndroidVehicleBox("VehicleSideGlass_" + s + "_" + w,
+                        windowCenter, cabinLength * 0.22f, 0.055f, 0.27f,
+                        longAxisZ, glass);
+                    QueueAndroidVehicleBox("VehicleWindowPillar_" + s + "_" + w,
+                        windowCenter + forward * (cabinLength * 0.13f),
+                        0.055f, 0.07f, 0.39f, longAxisZ, trim);
+                }
+                QueueAndroidVehicleBox("VehicleDoorHandle_" + s,
+                    position + Vector3.up * 0.78f + side * (s * width * 0.505f),
+                    0.24f, 0.035f, 0.045f, longAxisZ, rim);
+                QueueAndroidVehicleBox("VehicleSideMirror_" + s,
+                    position + Vector3.up * 1.18f + side * (s * width * 0.42f) + forward * (length * 0.17f),
+                    0.18f, 0.16f, 0.14f, longAxisZ, trim);
+            }
+
+            // Pickup variant receives a separate cargo bed and metal side rails.
+            if (vehicleStyle == 1)
+            {
+                Vector3 bedCenter = position + Vector3.up * 0.94f - forward * (length * 0.31f);
+                QueueAndroidVehicleBox("PickupCargoBed", bedCenter,
+                    length * 0.31f, width * 0.62f, 0.11f, longAxisZ, trim);
+                for (int s = -1; s <= 1; s += 2)
+                    QueueAndroidVehicleBox("PickupBedRail_" + s,
+                        bedCenter + side * (s * width * 0.34f) + Vector3.up * 0.20f,
+                        length * 0.32f, 0.055f, 0.30f, longAxisZ, rim);
+            }
+            else if (vehicleStyle == 3)
+            {
+                QueueAndroidVehicleBox("VanCargoPanel",
+                    position + Vector3.up * 0.98f - forward * (length * 0.29f),
+                    length * 0.25f, width * 0.63f, 0.36f, longAxisZ, body);
+                for (int s = -1; s <= 1; s += 2)
+                    QueueAndroidVehicleBox("VanRoofRail_" + s,
+                        position + Vector3.up * 1.47f + side * (s * width * 0.28f),
+                        length * 0.36f, 0.055f, 0.045f, longAxisZ, rim);
+            }
+
+            // Four wheels with alloy hubs, plus front grille, bumper and separate lamps.
+            for (int s = -1; s <= 1; s += 2)
+            {
+                for (int f = -1; f <= 1; f += 2)
+                {
+                    Vector3 wheelCenter = position + Vector3.up * 0.34f +
+                        side * (s * width * 0.49f) + forward * (f * length * 0.31f);
+                    QueueAndroidVehicleBox("VehicleTyre",
+                        wheelCenter, 0.72f, 0.24f, 0.46f, longAxisZ, rubber);
+                    QueueAndroidVehicleBox("VehicleAlloyHub",
+                        wheelCenter + side * (s * 0.13f),
+                        0.30f, 0.045f, 0.30f, longAxisZ, rim);
+                }
+
+                QueueAndroidVehicleBox("VehicleFrontHeadlamp_" + s,
+                    position + Vector3.up * 0.60f + side * (s * width * 0.29f) + forward * (length * 0.49f),
+                    0.28f, 0.10f, 0.18f, longAxisZ, headlamp);
+                QueueAndroidVehicleBox("VehicleRearLamp_" + s,
+                    position + Vector3.up * 0.60f + side * (s * width * 0.29f) - forward * (length * 0.49f),
+                    0.22f, 0.09f, 0.12f, longAxisZ, tailLamp);
+            }
+            QueueAndroidVehicleBox("VehicleFrontBumper",
+                position + Vector3.up * 0.31f + forward * (length * 0.51f),
+                0.18f, width * 0.90f, 0.18f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleRearBumper",
+                position + Vector3.up * 0.31f - forward * (length * 0.51f),
+                0.18f, width * 0.90f, 0.18f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleFrontGrille",
+                position + Vector3.up * 0.53f + forward * (length * 0.505f),
+                0.045f, width * 0.36f, 0.22f, longAxisZ, grille);
+            QueueAndroidVehicleBox("VehicleNumberPlateFront",
+                position + Vector3.up * 0.39f + forward * (length * 0.515f),
+                0.035f, width * 0.22f, 0.09f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleNumberPlateRear",
+                position + Vector3.up * 0.39f - forward * (length * 0.515f),
+                0.035f, width * 0.22f, 0.09f, longAxisZ, rim);
+            QueueAndroidVehicleBox("VehicleRearReflectorBar",
+                position + Vector3.up * 0.54f - forward * (length * 0.505f),
+                0.045f, width * 0.44f, 0.07f, longAxisZ, tailLamp);
+
+            // Continuous rocker trim and raised wheel-arch lips add a clearer
+            // silhouette from the elevated third-person camera.
+            for (int sideSign = -1; sideSign <= 1; sideSign += 2)
+            {
+                QueueAndroidVehicleBox("VehicleSideRockerTrim_" + sideSign,
+                    position + Vector3.up * 0.43f + side * (sideSign * width * 0.505f),
+                    length * 0.48f, 0.10f, 0.10f, longAxisZ, trim);
+                for (int wheelEnd = -1; wheelEnd <= 1; wheelEnd += 2)
+                {
+                    Vector3 wheelArch = position + Vector3.up * 0.64f +
+                        side * (sideSign * width * 0.505f) +
+                        forward * (wheelEnd * length * 0.31f);
+                    QueueAndroidVehicleBox("VehicleWheelArchLip_" + sideSign + "_" + wheelEnd,
+                        wheelArch, 0.98f, 0.11f, 0.09f, longAxisZ, trim);
+                }
+            }
+
+            // Compact roof details make civilian cars read differently from one another.
+            if (vehicleStyle == 0)
+            {
+                QueueAndroidVehicleBox("VehicleRoofCrossbar_Front",
+                    position + Vector3.up * (cabinY + cabinHeight * 0.5f + 0.08f) + cabinOffset + forward * (cabinLength * 0.22f),
+                    0.10f, width * 0.56f, 0.045f, longAxisZ, rim);
+                QueueAndroidVehicleBox("VehicleRoofCrossbar_Rear",
+                    position + Vector3.up * (cabinY + cabinHeight * 0.5f + 0.08f) + cabinOffset - forward * (cabinLength * 0.22f),
+                    0.10f, width * 0.56f, 0.045f, longAxisZ, rim);
+            }
+            else if (vehicleStyle == 3)
+            {
+                QueueAndroidVehicleBox("VehicleVanRearDoorHandle",
+                    position + Vector3.up * 0.98f - forward * (length * 0.505f),
+                    0.10f, width * 0.20f, 0.12f, longAxisZ, rim);
+            }
+
+        }
+
+        private void QueueAndroidVehicleBox(string objectName, Vector3 center, float longitudinalLength,
+            float lateralWidth, float height, bool longAxisZ, Material material)
+        {
+            Vector3 size = longAxisZ
+                ? new Vector3(lateralWidth, height, longitudinalLength)
+                : new Vector3(longitudinalLength, height, lateralWidth);
+            QueueAndroidBox(objectName, center, size, material);
+        }
+
+        private Material MakeStageOneMobilePbrMaterial(string name, Color color, float metallic, float smoothness)
+        {
+            Shader shader = Resources.Load<Shader>("PersiaWarMobileLit");
+            if (shader == null || !shader.isSupported)
+                shader = Shader.Find("PersiaWar/MobileLit");
+            if (shader == null || !shader.isSupported)
+                shader = Shader.Find("Standard");
+            if (shader == null || !shader.isSupported)
+                return MakeMaterial(name, color);
+
+            unchecked
+            {
+                int key = shader.GetInstanceID();
+                key = key * 31 + Mathf.RoundToInt(color.r * 255f);
+                key = key * 31 + Mathf.RoundToInt(color.g * 255f);
+                key = key * 31 + Mathf.RoundToInt(color.b * 255f);
+                key = key * 31 + Mathf.RoundToInt(metallic * 255f);
+                key = key * 31 + Mathf.RoundToInt(smoothness * 255f);
+                if (stageOnePbrMaterialCache.TryGetValue(key, out Material cached) && cached != null)
+                    return cached;
+
+                Material material = new Material(shader)
+                {
+                    name = name,
+                    color = color,
+                    enableInstancing = true
+                };
+                if (material.HasProperty("_Color"))
+                    material.SetColor("_Color", color);
+                if (material.HasProperty("_MainTex"))
+                    material.SetTexture("_MainTex", Texture2D.whiteTexture);
+                if (material.HasProperty("_Metallic"))
+                    material.SetFloat("_Metallic", Mathf.Clamp01(metallic));
+                if (material.HasProperty("_Glossiness"))
+                    material.SetFloat("_Glossiness", Mathf.Clamp01(smoothness));
+                stageOnePbrMaterialCache[key] = material;
+                return material;
+            }
+        }
+
+        private void BuildAndroidStreetFurniture()
+        {
+            Material pole = MakeStageOneMobilePbrMaterial("StreetFurniturePole",
+                new Color(0.20f, 0.24f, 0.27f), 0.84f, 0.72f);
+            Material sign = MakeStageOneMobilePbrMaterial("StreetSignFace",
+                new Color(0.08f, 0.31f, 0.42f), 0.22f, 0.55f);
+            Material seat = MakeStageOneMobilePbrMaterial("StreetBenchWood",
+                new Color(0.40f, 0.24f, 0.12f), 0.06f, 0.20f);
+            Material bin = MakeStageOneMobilePbrMaterial("StreetBin",
+                new Color(0.14f, 0.27f, 0.28f), 0.55f, 0.50f);
+            Material binInset = MakeStageOneMobilePbrMaterial("StreetBin_Inset",
+                new Color(0.025f, 0.045f, 0.05f), 0.35f, 0.25f);
+
+            // Compact street furniture is placed on block corners away from the rescue
+            // route and building collision footprints. The meshes are render-only.
+            Vector3[] signPosts =
+            {
+                new Vector3(-13.0f, 0f, -83.5f),
+                new Vector3(35.0f, 0f, -35.5f),
+                new Vector3(-61.0f, 0f, 36.0f),
+                new Vector3(83.5f, 0f, 60.0f)
             };
-            for (int i = 0; i < wheels.Length; i++)
-                CreateAndroidBox("VehicleWheel", wheels[i], new Vector3(0.42f, 0.30f, 0.58f), wheel, false);
+            for (int i = 0; i < signPosts.Length; i++)
+            {
+                Vector3 p = signPosts[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidBox("PW_TrafficSignPole", p + Vector3.up * 1.25f,
+                    new Vector3(0.11f, 2.5f, 0.11f), pole);
+                QueueAndroidBox("PW_TrafficSignPanel", p + Vector3.up * 2.35f,
+                    new Vector3(0.78f, 0.58f, 0.11f), sign);
+                QueueAndroidBox("PW_TrafficSignReflector", p + new Vector3(0f, 2.35f, -0.07f),
+                    new Vector3(0.56f, 0.07f, 0.02f), pole);
+            }
 
-            CreateAndroidBox("VehicleGlass", position + Vector3.up * 1.10f,
-                new Vector3(width * 0.72f, 0.22f, length * 0.47f), glass, false);
-            CreateAndroidBox("VehicleLights",
-                position + Vector3.up * 0.52f + (longAxisZ ? Vector3.forward : Vector3.right) * (longAxisZ ? length : width) * 0.39f,
-                new Vector3(longAxisZ ? width * 0.38f : 0.34f, 0.16f, longAxisZ ? 0.16f : length * 0.38f),
-                light,
-                false);
+            Vector3[] benchPoints =
+            {
+                new Vector3(-13f, 0f, 35f),
+                new Vector3(59f, 0f, -35f),
+                new Vector3(-83f, 0f, -11f)
+            };
+            for (int i = 0; i < benchPoints.Length; i++)
+            {
+                Vector3 p = benchPoints[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidBox("PW_BenchSeat", p + Vector3.up * 0.54f,
+                    new Vector3(1.65f, 0.12f, 0.55f), seat);
+                QueueAndroidBox("PW_BenchBack", p + new Vector3(0f, 0.88f, 0.23f),
+                    new Vector3(1.65f, 0.65f, 0.11f), seat);
+                QueueAndroidBox("PW_BenchLegL", p + new Vector3(-0.65f, 0.25f, 0f),
+                    new Vector3(0.10f, 0.50f, 0.35f), pole);
+                QueueAndroidBox("PW_BenchLegR", p + new Vector3(0.65f, 0.25f, 0f),
+                    new Vector3(0.10f, 0.50f, 0.35f), pole);
+            }
 
-            // Visual car pieces have no individual colliders; one solid body collider
-            // makes the entire parked vehicle an obstacle for player movement.
-            CreateAndroidCollider("CityVehicleCollider", position,
-                new Vector3(width, 1.35f, length));
+            Vector3[] binPoints =
+            {
+                new Vector3(11f, 0f, -83f),
+                new Vector3(-59f, 0f, 84f),
+                new Vector3(83f, 0f, -11f)
+            };
+            for (int i = 0; i < binPoints.Length; i++)
+            {
+                Vector3 p = binPoints[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidStreetBin(p, bin, pole, binInset, "PW_StreetBin");
+            }
+
+            FlushAndroidBoxBatches();
+            StartupCheckpoint.Set("StageOneStreetFurnitureReady");
+        }
+
+        private void BuildAndroidVillageStreetFurniture()
+        {
+            if (!stageTwoRequested || worldRoot == null)
+                return;
+
+            Material shell = MakeStageTwoLitMaterial("VillageStreetBinShell",
+                new Color(0.10f, 0.23f, 0.28f));
+            Material lid = MakeStageTwoLitMaterial("VillageStreetBinLid",
+                new Color(0.24f, 0.31f, 0.32f));
+            Material inset = MakeStageTwoLitMaterial("VillageStreetBinInset",
+                new Color(0.025f, 0.045f, 0.052f));
+
+            Vector3[] points =
+            {
+                new Vector3(-102f, 0f, -42f),
+                new Vector3(-102f, 0f, 46f),
+                new Vector3(102f, 0f, -43f),
+                new Vector3(102f, 0f, 47f),
+                new Vector3(-39f, 0f, 101f),
+                new Vector3(56f, 0f, -101f)
+            };
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 p = points[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                QueueAndroidStreetBin(p, shell, lid, inset, "VillageStreetBin_" + i);
+            }
+
+            FlushAndroidBoxBatches();
+            StartupCheckpoint.Set("StageTwoStreetFurnitureReady");
+        }
+
+        private void QueueAndroidStreetBin(
+            Vector3 position, Material shell, Material lid, Material inset, string prefix)
+        {
+            string bodyObjectName = prefix == "PW_StreetBin" ? "PW_StreetBinBody" : prefix + "_Body";
+            QueueAndroidBox(bodyObjectName, position + Vector3.up * 0.51f,
+                new Vector3(0.58f, 1.02f, 0.52f), shell);
+            QueueAndroidBox(prefix + "_Base", position + Vector3.up * 0.09f,
+                new Vector3(0.62f, 0.16f, 0.56f), lid);
+            QueueAndroidBox(prefix + "_Lid", position + Vector3.up * 1.06f,
+                new Vector3(0.66f, 0.12f, 0.58f), lid);
+            QueueAndroidBox(prefix + "_FrontRecess", position + new Vector3(0f, 0.75f, -0.267f),
+                new Vector3(0.34f, 0.13f, 0.025f), inset);
+            QueueAndroidBox(prefix + "_SlotLip", position + new Vector3(0f, 0.83f, -0.284f),
+                new Vector3(0.42f, 0.045f, 0.035f), lid);
+            QueueAndroidBox(prefix + "_FrontBadge", position + new Vector3(0f, 0.39f, -0.267f),
+                new Vector3(0.24f, 0.08f, 0.025f), lid);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox(prefix + "_SideGrip_" + side,
+                    position + new Vector3(side * 0.32f, 0.73f, 0f),
+                    new Vector3(0.07f, 0.22f, 0.15f), lid);
+                QueueAndroidBox(prefix + "_LidHinge_" + side,
+                    position + new Vector3(side * 0.22f, 1.01f, 0.20f),
+                    new Vector3(0.08f, 0.10f, 0.12f), shell);
+            }
+            QueueAndroidBox(prefix + "_FrontRib_Left",
+                position + new Vector3(-0.22f, 0.51f, -0.273f),
+                new Vector3(0.035f, 0.72f, 0.025f), lid);
+            QueueAndroidBox(prefix + "_FrontRib_Right",
+                position + new Vector3(0.22f, 0.51f, -0.273f),
+                new Vector3(0.035f, 0.72f, 0.025f), lid);
         }
 
         private void BuildAndroidIntersectionsAndLaneMarks(float roadWidth)
@@ -2183,11 +3360,11 @@ namespace PersiaWar.Unity2D5D
             // Retain the original authored Stage 1 grass base tint; the runtime
             // grade below still mutes the displayed green to match the established look.
             cachedStageOneGroundMaterial = RuntimeMaterialFactory.CreateTextured(
-                "PW_StageOne_GrassGround", new Color(0.12f, 0.46f, 0.08f),
+                "PW_StageOne_GrassGround", new Color(0.23f, 0.34f, 0.17f),
                 GetStageOneGrassTexture(), 22f);
             if (cachedStageOneGroundMaterial == null)
                 cachedStageOneGroundMaterial = RuntimeMaterialFactory.Create(
-                    "PW_StageOne_GrassGroundFallback", new Color(0.12f, 0.46f, 0.08f));
+                    "PW_StageOne_GrassGroundFallback", new Color(0.23f, 0.34f, 0.17f));
             return ConfigureStageOneSurface(cachedStageOneGroundMaterial, 0f, 0.06f);
         }
 
@@ -2358,7 +3535,7 @@ namespace PersiaWar.Unity2D5D
                 MakeStageTwoLitMaterial("VillageDirtPath", new Color(0.43f, 0.34f, 0.23f)));
         }
 
-        private void BuildAndroidVillagePresentation()
+        private IEnumerator BuildAndroidVillagePresentationRoutine()
         {
             androidBoxBatches.Clear();
             androidBuildingCenters.Clear();
@@ -2392,6 +3569,10 @@ namespace PersiaWar.Unity2D5D
             int windcatchers = 0;
             for (int i = 0; i < plots.Length; i++)
             {
+                System.Exception plotError = null;
+                try
+                {
+                StartupCheckpoint.Set("StageTwoVillagePlot_" + (i + 1) + "_Started");
                 Vector2 p = plots[i];
                 if (stageTwoLayoutVariant == 1) p.x = -p.x;
                 else if (stageTwoLayoutVariant == 2) { float ox = p.x; p.x = p.y; p.y = -ox; }
@@ -2419,15 +3600,20 @@ namespace PersiaWar.Unity2D5D
                 Vector3 house;
                 float footprint;
                 float depth;
-                float houseHeight = i % 7 == 0 ? 4.4f : 3.35f;
+                // Stage 1 gets a more varied skyline: a meaningful share of
+                // two-storey homes, with the original compact village dimensions
+                // retained for Stage 2.
+                float houseHeight = stageTwoRequested
+                    ? (i % 7 == 0 ? 6.0f : 5.1f)
+                    : (i % 5 == 0 ? 5.8f : (i % 3 == 0 ? 4.8f : 4.0f));
 
                 if (style == 1)
                 {
                     // A real central-courtyard compound: two side wings and a rear
                     // wing form a U around a garden, instead of a single box beside it.
-                    const float wingWidth = 4.0f;
-                    const float wingDepth = 6.8f;
-                    const float wingOffsetX = 4.0f;
+                    const float wingWidth = 4.4f;
+                    const float wingDepth = 7.4f;
+                    const float wingOffsetX = 4.25f;
                     Vector3 leftWing = plot + new Vector3(-wingOffsetX, 0f, 0f);
                     Vector3 rightWing = plot + new Vector3(wingOffsetX, 0f, 0f);
                     // Gate entry is on the south side for every plot; the rear wing
@@ -2457,27 +3643,30 @@ namespace PersiaWar.Unity2D5D
                     if (style == 0)
                     {
                         house = plot + new Vector3(0f, 0f, northPlot ? -2.35f : 2.35f);
-                        footprint = 6.8f + (i % 3) * 0.32f;
-                        depth = 4.9f + (i % 2) * 0.38f;
+                        footprint = stageTwoRequested ? 8.0f + (i % 3) * 0.28f : 6.8f + (i % 3) * 0.32f;
+                        depth = stageTwoRequested ? 6.0f + (i % 2) * 0.35f : 4.9f + (i % 2) * 0.38f;
                     }
                     else if (style == 2)
                     {
                         // Corner plot: offset house leaves an L-shaped yard.
                         house = plot + new Vector3(-2.25f, 0f, northPlot ? -2.55f : 2.55f);
-                        footprint = 5.9f;
-                        depth = 5.3f;
+                        footprint = stageTwoRequested ? 7.1f : 5.9f;
+                        depth = stageTwoRequested ? 6.3f : 5.3f;
                     }
                     else
                     {
                         // Long side-facing house with a garden strip along one edge.
                         house = plot + new Vector3(0f, 0f, northPlot ? -2.35f : 2.35f);
-                        footprint = 7.2f;
-                        depth = 5.1f;
+                        footprint = stageTwoRequested ? 8.2f : 7.2f;
+                        depth = stageTwoRequested ? 6.1f : 5.1f;
                     }
 
                     androidBuildingCenters.Add(house);
                     androidBuildingHalfExtents.Add(new Vector2(footprint * 0.5f, depth * 0.5f));
-                    CreateAndroidBuilding(house, footprint, houseHeight, depth, i, false, false, false);
+                    CreateAndroidBuilding(house, footprint, houseHeight, depth, i,
+                        false,
+                        stageTwoRequested ? i % 3 == 0 : i % 4 == 2,
+                        !stageTwoRequested && i % 9 == 4);
                 }
 
                 if (i == 0 || i == 13 || i == 24)
@@ -2549,6 +3738,21 @@ namespace PersiaWar.Unity2D5D
                 // occlusion/fade logic can fade the actual obstructing house.
                 FlushAndroidBoxBatches();
                 androidCurrentBuildingRoot = null;
+                }
+                catch (System.Exception ex)
+                {
+                    plotError = ex;
+                }
+
+                if (plotError != null)
+                {
+                    MarkWorldBuildFailed(plotError);
+                    yield break;
+                }
+
+                // Give Unity a render frame between courtyard plots so Android never
+                // has to instantiate the complete village in a single frame.
+                yield return null;
             }
 
             // Sparse garden trees and irregular green patches: the village is primarily
@@ -2571,10 +3775,55 @@ namespace PersiaWar.Unity2D5D
                     QueueAndroidBox("VillageFieldGreenPatch",
                         new Vector3(treePosition.x + 2.8f, 0.07f, treePosition.z + 1.9f),
                         new Vector3(5.0f, 0.12f, 3.6f), gardenMaterial);
+                yield return null;
             }
             FlushAndroidBoxBatches();
             Debug.Log("PERSIA_STAGE2: varied Iranian courtyard village built; houses=" + plots.Length +
                 ", windcatchers=" + windcatchers + ", courtyard plans=4, boxwood dividers enabled");
+        }
+
+        private void BuildAndroidVillageVehicles()
+        {
+            // Stage 2 previously had a mostly empty dirt field and no parked-vehicle
+            // layer. Add readable, scaled civilian vehicles on the village perimeter,
+            // each with its own PBR paint, glass, rubber, alloy and obstacle collider.
+            Material[] paints =
+            {
+                MakeStageOneMobilePbrMaterial("VillageVehicleIvory", new Color(0.78f, 0.80f, 0.75f), 0.52f, 0.62f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleTeal", new Color(0.08f, 0.36f, 0.34f), 0.58f, 0.68f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleRust", new Color(0.58f, 0.19f, 0.11f), 0.62f, 0.64f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleSand", new Color(0.70f, 0.49f, 0.25f), 0.56f, 0.60f),
+                MakeStageOneMobilePbrMaterial("VillageVehicleBlue", new Color(0.13f, 0.28f, 0.52f), 0.60f, 0.70f)
+            };
+            Material parking = MakeStageTwoLitMaterial("VillageParkingAsphalt", new Color(0.25f, 0.27f, 0.27f));
+            Material line = MakeStageTwoLitMaterial("VillageParkingLine", new Color(0.88f, 0.77f, 0.52f));
+            Vector3[] points =
+            {
+                new Vector3(-91f, 0f, -18f),
+                new Vector3(-91f, 0f, 78f),
+                new Vector3(91f, 0f, -82f),
+                new Vector3(91f, 0f, 18f),
+                new Vector3(8f, 0f, -92f),
+                new Vector3(34f, 0f, 92f)
+            };
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 p = points[i];
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
+                bool longAxisZ = i % 2 == 0;
+                CreateAndroidBox("VillageVehicleParkingBay", p + Vector3.down * 0.035f,
+                    longAxisZ ? new Vector3(4.6f, 0.07f, 8.2f) : new Vector3(8.2f, 0.07f, 4.6f),
+                    parking, false);
+                Vector3 side = longAxisZ ? Vector3.right : Vector3.forward;
+                CreateAndroidBox("VillageParkingBayLineA", p + side * 2.0f + Vector3.up * 0.015f,
+                    longAxisZ ? new Vector3(0.12f, 0.025f, 7.2f) : new Vector3(7.2f, 0.025f, 0.12f),
+                    line, false);
+                CreateAndroidBox("VillageParkingBayLineB", p - side * 2.0f + Vector3.up * 0.015f,
+                    longAxisZ ? new Vector3(0.12f, 0.025f, 7.2f) : new Vector3(7.2f, 0.025f, 0.12f),
+                    line, false);
+                CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 5);
+            }
+            Debug.Log("PERSIA_STAGE2: six detailed parked vehicles and marked parking bays added to the village.");
         }
 
         private void CreateAndroidVillageWindcatcher(Vector3 house, float footprint, float bodyHeight, float depth, int index)
@@ -2620,25 +3869,36 @@ namespace PersiaWar.Unity2D5D
             Color[] palette = stageTwoRequested
                 ? new Color[]
                 {
-                    new Color(0.70f, 0.53f, 0.36f),
-                    new Color(0.77f, 0.61f, 0.43f),
-                    new Color(0.64f, 0.47f, 0.31f),
-                    new Color(0.73f, 0.56f, 0.39f),
-                    new Color(0.67f, 0.51f, 0.35f)
+                    new Color(0.82f, 0.70f, 0.54f), // warm limestone
+                    new Color(0.25f, 0.58f, 0.58f), // turquoise plaster
+                    new Color(0.75f, 0.34f, 0.23f), // terracotta
+                    new Color(0.47f, 0.61f, 0.72f), // dusty lapis blue
+                    new Color(0.69f, 0.72f, 0.54f)  // sage limewash
                 }
                 : new Color[]
                 {
-                    new Color(0.76f, 0.67f, 0.54f),
-                    new Color(0.67f, 0.73f, 0.75f),
-                    new Color(0.80f, 0.71f, 0.57f),
-                    new Color(0.58f, 0.66f, 0.68f),
-                    new Color(0.63f, 0.70f, 0.58f)
+                    // Persian residential palette: warm lime plaster, glazed turquoise,
+                    // sun-baked terracotta, muted lapis blue and olive-toned stone.
+                    new Color(0.76f, 0.56f, 0.38f),
+                    new Color(0.27f, 0.53f, 0.50f),
+                    new Color(0.72f, 0.39f, 0.28f),
+                    new Color(0.39f, 0.52f, 0.65f),
+                    new Color(0.65f, 0.66f, 0.48f)
                 };
             int paletteIndex = Mathf.Abs(Mathf.RoundToInt(position.x + position.z)) % palette.Length;
             Material facade = stageTwoRequested
                 ? MakeStageTwoLitMaterial("CityFacade_" + paletteIndex, palette[paletteIndex])
                 : GetStageOneFacadeMaterial(paletteIndex, palette[paletteIndex]);
             Material trim = stageTwoRequested ? MakeStageTwoLitMaterial("CityTrim_" + paletteIndex, Color.Lerp(palette[paletteIndex], Color.white, 0.28f)) : MakeMaterial("CityTrim_" + paletteIndex, Color.Lerp(palette[paletteIndex], Color.white, 0.28f));
+            Material tileAccent = stageTwoRequested
+                ? MakeStageTwoLitMaterial("VillagePersianTile_" + paletteIndex,
+                    new Color(0.07f, 0.34f, 0.43f))
+                : GetStageOneFacadeMaterial((paletteIndex + 2) % palette.Length,
+                    palette[(paletteIndex + 2) % palette.Length]);
+            Material goldAccent = stageTwoRequested
+                ? MakeStageTwoLitMaterial("VillagePersianGold_" + paletteIndex,
+                    new Color(0.78f, 0.57f, 0.25f))
+                : trim;
             Material darkWindow = androidWindowMaterial != null
                 ? androidWindowMaterial
                 : (stageTwoRequested ? MakeStageTwoLitMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)) : MakeMaterial("CityGlass", new Color(0.09f, 0.20f, 0.25f)));
@@ -2747,6 +4007,45 @@ namespace PersiaWar.Unity2D5D
                         position + new Vector3(x, y - 0.46f, -depth * 0.53f),
                         new Vector3(Mathf.Min(1.32f, spacing * 0.56f), 0.10f, 0.16f),
                         trim);
+
+                    if (stageTwoRequested && !isWarehouse)
+                    {
+                        float tileFrameZ = -depth * 0.565f;
+                        float tileFrameWidth = windowWidth + 0.20f;
+                        QueueAndroidBox("VillagePersianWindowFrame_Left",
+                            position + new Vector3(x - tileFrameWidth * 0.5f, y, tileFrameZ),
+                            new Vector3(0.10f, 0.88f, 0.14f), tileAccent);
+                        QueueAndroidBox("VillagePersianWindowFrame_Right",
+                            position + new Vector3(x + tileFrameWidth * 0.5f, y, tileFrameZ),
+                            new Vector3(0.10f, 0.88f, 0.14f), tileAccent);
+                        QueueAndroidBox("VillagePersianWindowFrame_Top",
+                            position + new Vector3(x, y + 0.44f, tileFrameZ),
+                            new Vector3(tileFrameWidth, 0.10f, 0.14f), goldAccent);
+                        QueueAndroidBox("VillagePersianWindowAwning",
+                            position + new Vector3(x, y + 0.56f, -depth * 0.62f),
+                            new Vector3(windowWidth + 0.34f, 0.10f, 0.34f), tileAccent);
+                        QueueAndroidBox("VillagePersianWindowLattice_V",
+                            position + new Vector3(x, y, tileFrameZ - 0.025f),
+                            new Vector3(0.055f, 0.66f, 0.05f), goldAccent);
+                        QueueAndroidBox("VillagePersianWindowLattice_H",
+                            position + new Vector3(x, y, tileFrameZ - 0.030f),
+                            new Vector3(windowWidth * 0.78f, 0.055f, 0.05f), goldAccent);
+                    }
+
+                    if (!stageTwoRequested && !isWarehouse && row == 0)
+                    {
+                        // Shallow turquoise awnings and dark brackets give residential
+                        // windows a stronger silhouette and stop the facades reading flat.
+                        QueueAndroidBox("CityWindowAwning",
+                            position + new Vector3(x, y + 0.54f, -depth * 0.62f),
+                            new Vector3(windowWidth + 0.28f, 0.10f, 0.34f), tileAccent);
+                        QueueAndroidBox("CityWindowAwningBracket_Left",
+                            position + new Vector3(x - windowWidth * 0.40f, y + 0.42f, -depth * 0.60f),
+                            new Vector3(0.06f, 0.16f, 0.24f), rooftop);
+                        QueueAndroidBox("CityWindowAwningBracket_Right",
+                            position + new Vector3(x + windowWidth * 0.40f, y + 0.42f, -depth * 0.60f),
+                            new Vector3(0.06f, 0.16f, 0.24f), rooftop);
+                    }
                 }
             }
 
@@ -2763,6 +4062,16 @@ namespace PersiaWar.Unity2D5D
                 QueueAndroidBox("CityFacadeCornice",
                     position + new Vector3(0f, bodyHeight - 0.12f, frontZ),
                     new Vector3(footprint + 0.18f, 0.16f, 0.20f), trim);
+
+                // Persian tile pilasters break up the large flat plaster panels.
+                // They are batched with the existing facade mesh and add no colliders.
+                float tileX = footprint * 0.34f;
+                QueueAndroidBox("PersianFacadeTile_Left",
+                    position + new Vector3(-tileX, bodyHeight * 0.52f, frontZ - 0.035f),
+                    new Vector3(0.18f, Mathf.Max(1.6f, bodyHeight - 0.85f), 0.12f), tileAccent);
+                QueueAndroidBox("PersianFacadeTile_Right",
+                    position + new Vector3(tileX, bodyHeight * 0.52f, frontZ - 0.035f),
+                    new Vector3(0.18f, Mathf.Max(1.6f, bodyHeight - 0.85f), 0.12f), tileAccent);
 
                 int sideWindows = bodyHeight >= 5f ? 2 : 1;
                 for (int sideWindow = 0; sideWindow < sideWindows; sideWindow++)
@@ -2802,6 +4111,22 @@ namespace PersiaWar.Unity2D5D
                 QueueAndroidBox("CityDoorThreshold",
                     position + new Vector3(0f, 0.06f, frontZ - 0.10f),
                     new Vector3(doorWidth + 0.18f, 0.12f, 0.30f), rooftop);
+                if (!isWarehouse)
+                {
+                    float lanternX = doorWidth * 0.5f + 0.42f;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        QueueAndroidBox("CityEntryLanternMount",
+                            position + new Vector3(side * lanternX, 2.05f, frontZ - 0.16f),
+                            new Vector3(0.10f, 0.36f, 0.12f), rooftop);
+                        QueueAndroidBox("CityEntryLanternGlass",
+                            position + new Vector3(side * lanternX, 2.05f, frontZ - 0.25f),
+                            new Vector3(0.16f, 0.20f, 0.12f), accentMaterial);
+                        QueueAndroidBox("CityEntryLanternCap",
+                            position + new Vector3(side * lanternX, 2.25f, frontZ - 0.24f),
+                            new Vector3(0.22f, 0.06f, 0.16f), tileAccent);
+                    }
+                }
 
                 if (!isWarehouse && !isVilla && bodyHeight >= 5f &&
                     (buildingIndex % 3 == 0 || buildingIndex % 7 == 2))
@@ -2882,6 +4207,11 @@ namespace PersiaWar.Unity2D5D
                     trim);
             }
 
+            if (stageTwoRequested && !isWarehouse)
+                BuildAndroidPersianVillageFacadeDetails(
+                    position, footprint, bodyHeight, depth, doorWidth, doorHeight,
+                    tileAccent, goldAccent, trim, buildingIndex);
+
             // Flat roofs get small utility vents; the pitched roofs stay clean.
             if (!isPitchedRoof)
             {
@@ -2913,6 +4243,92 @@ namespace PersiaWar.Unity2D5D
                 position + new Vector3(footprint * 0.30f, 0.55f, -depth * 0.66f),
                 new Vector3(Mathf.Min(3.0f, footprint * 0.26f), 1.10f, 0.65f),
                 hedge);
+        }
+
+        private void BuildAndroidPersianVillageFacadeDetails(
+            Vector3 position,
+            float footprint,
+            float bodyHeight,
+            float depth,
+            float doorWidth,
+            float doorHeight,
+            Material tile,
+            Material gold,
+            Material stone,
+            int buildingIndex)
+        {
+            float frontZ = -depth * 0.56f - 0.09f;
+            float jambX = doorWidth * 0.5f + 0.18f;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox("VillagePersianPortalJamb_" + side,
+                    position + new Vector3(side * jambX, doorHeight * 0.49f, frontZ),
+                    new Vector3(0.16f, doorHeight + 0.12f, 0.20f), tile);
+                QueueAndroidBox("VillagePersianPortalBase_" + side,
+                    position + new Vector3(side * jambX, 0.16f, frontZ - 0.025f),
+                    new Vector3(0.30f, 0.28f, 0.28f), stone);
+                QueueAndroidBox("VillagePersianPortalCapital_" + side,
+                    position + new Vector3(side * jambX, doorHeight + 0.13f, frontZ),
+                    new Vector3(0.32f, 0.18f, 0.25f), gold);
+            }
+
+            float archRadiusX = (doorWidth + 0.38f) * 0.5f;
+            const float archRadiusY = 0.48f;
+            const int archSegments = 7;
+            for (int i = 0; i < archSegments; i++)
+            {
+                float angle = Mathf.PI - (i / (float)(archSegments - 1)) * Mathf.PI;
+                float x = Mathf.Cos(angle) * archRadiusX;
+                float y = doorHeight + Mathf.Sin(angle) * archRadiusY + 0.12f;
+                float tangent = angle * Mathf.Rad2Deg + 90f;
+                GameObject voussoir = CreateAndroidBox(
+                    "VillagePersianPortalArch_" + buildingIndex + "_" + i,
+                    position + new Vector3(x, y, frontZ - 0.02f),
+                    new Vector3(0.42f, 0.23f, 0.20f),
+                    i == archSegments / 2 ? gold : tile,
+                    false);
+                voussoir.transform.rotation = Quaternion.Euler(0f, 0f, tangent);
+            }
+
+            float bandY = Mathf.Max(doorHeight + 0.95f, bodyHeight - 0.56f);
+            QueueAndroidBox("VillagePersianFacadeFrieze",
+                position + new Vector3(0f, bandY, frontZ),
+                new Vector3(footprint * 0.88f, 0.22f, 0.18f), tile);
+            QueueAndroidBox("VillagePersianFriezeGoldLine",
+                position + new Vector3(0f, bandY - 0.15f, frontZ - 0.018f),
+                new Vector3(footprint * 0.88f, 0.055f, 0.20f), gold);
+
+            QueueAndroidBox("VillagePersianRosetteBase",
+                position + new Vector3(0f, bandY + 0.02f, frontZ - 0.12f),
+                new Vector3(0.42f, 0.42f, 0.08f), gold);
+            GameObject rosette = CreateAndroidBox(
+                "VillagePersianRosetteDiamond",
+                position + new Vector3(0f, bandY + 0.02f, frontZ - 0.17f),
+                new Vector3(0.24f, 0.24f, 0.06f), tile, false);
+            rosette.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
+
+            float pilasterX = footprint * 0.43f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox("VillagePersianFacadePilaster_" + side,
+                    position + new Vector3(side * pilasterX, bodyHeight * 0.50f, frontZ),
+                    new Vector3(0.18f, bodyHeight - 0.35f, 0.18f), tile);
+                QueueAndroidBox("VillagePersianFacadePilasterCap_" + side,
+                    position + new Vector3(side * pilasterX, bodyHeight - 0.12f, frontZ - 0.02f),
+                    new Vector3(0.34f, 0.18f, 0.22f), gold);
+            }
+
+            float lanternX = doorWidth * 0.5f + 0.52f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                QueueAndroidBox("VillagePersianLanternMount_" + side,
+                    position + new Vector3(side * lanternX, 2.16f, frontZ - 0.17f),
+                    new Vector3(0.12f, 0.38f, 0.12f), gold);
+                QueueAndroidBox("VillagePersianLanternGlass_" + side,
+                    position + new Vector3(side * lanternX, 2.16f, frontZ - 0.25f),
+                    new Vector3(0.17f, 0.22f, 0.13f), stone);
+            }
         }
 
         private void CreateAndroidPitchedRoof(

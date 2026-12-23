@@ -18,6 +18,7 @@ namespace PersiaWar.Unity2D5D
             Settings,
             HeroSelect,
             WeaponSelect,
+            WeaponArmory,
             DropMap,
             Match
         }
@@ -48,11 +49,11 @@ namespace PersiaWar.Unity2D5D
         private CameraFollow25D followCamera;
         private Camera activeCamera;
         private Camera androidRuntimeCamera;
-        private const float AndroidCameraPitch = 37f;
-        private const float AndroidCameraYaw = 32f;
-        private const float AndroidCameraDistance = 16.63f;
-        private const float AndroidCameraLookHeight = 0.90f;
-        private const float AndroidCameraLookAhead = 4.5f;
+        private const float AndroidCameraPitch = 46f;
+        private const float AndroidCameraYaw = 30f;
+        private const float AndroidCameraDistance = 14.0f;
+        private const float AndroidCameraLookHeight = 1.12f;
+        private const float AndroidCameraLookAhead = 2.6f;
         private EnemyChase[] minimapEnemies = new EnemyChase[0];
         private PickupItem[] minimapPickups = new PickupItem[0];
         private float nextMinimapRefresh;
@@ -174,6 +175,36 @@ namespace PersiaWar.Unity2D5D
             "SILK WARRIOR",
             "DESERT KNIGHT"
         };
+
+        private static readonly WeaponController.WeaponKind[] ArmoryWeapons =
+        {
+            WeaponController.WeaponKind.LightPistol,
+            WeaponController.WeaponKind.AssaultRifle,
+            WeaponController.WeaponKind.HeavyMachineGun,
+            WeaponController.WeaponKind.Axe,
+            WeaponController.WeaponKind.VoidRifle,
+            WeaponController.WeaponKind.AlienSword
+        };
+
+        private static readonly ModelKind[] ArmoryModels =
+        {
+            ModelKind.Pistol, ModelKind.AssaultRifle, ModelKind.HeavyMachineGun,
+            ModelKind.Axe, ModelKind.VoidRifle, ModelKind.AlienSword
+        };
+
+        private static readonly string[] ArmoryNames =
+        {
+            "PISTOL", "ASSAULT RIFLE", "HEAVY GUN",
+            "BATTLE AXE", "VOID RIFLE", "ALIEN SWORD"
+        };
+
+        private static readonly string[] ArmoryRoles =
+        {
+            "SIDEARM", "PRIMARY", "HEAVY",
+            "MELEE", "ENERGY", "MELEE"
+        };
+
+        private static readonly int[] ArmoryPrices = { 0, 0, 450, 550, 750, 850 };
 
         private void Awake()
         {
@@ -466,11 +497,14 @@ namespace PersiaWar.Unity2D5D
                 DrawTransitionErrorPanel();
                 return;
             }
+            if (mode != ScreenMode.Match)
+                DrawMenuBackdrop();
             switch (mode)
             {
                 case ScreenMode.MainMenu: DrawMainMenu(); break;
                 case ScreenMode.Profile: DrawProfileScreen(); break;
                 case ScreenMode.Store: DrawStoreScreen(); break;
+                case ScreenMode.WeaponArmory: DrawWeaponArmory(); break;
                 case ScreenMode.Settings: DrawSettingsScreen(); break;
                 case ScreenMode.HeroSelect:
                     if (stageNumber >= 2 && stageTwoShopOpen) DrawCharacterShop();
@@ -880,6 +914,8 @@ namespace PersiaWar.Unity2D5D
             storeCoins = PlayerPrefs.GetInt("PW.StoreCoins", 500);
             selectedProfileCosmetic = PlayerPrefs.GetInt("PW.ProfileCosmetic", 0);
             selectedStoreWeaponKind = PlayerPrefs.GetInt("PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
+            if (!IsArmoryWeaponOwned(GetArmoryIndex((WeaponController.WeaponKind)selectedStoreWeaponKind)))
+                selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
             soundEnabled = PlayerPrefs.GetInt("PW.SoundEnabled", 1) != 0;
             AudioListener.volume = soundEnabled ? 1f : 0f;
             if (!PlayerPrefs.HasKey("PW.CosmeticOwned.0"))
@@ -890,16 +926,22 @@ namespace PersiaWar.Unity2D5D
         private Rect GetLobbyButtonRect(int index)
         {
             float scale = GetUiScale();
-            float width = Mathf.Min(Screen.width * 0.42f, 520f * scale);
-            float heightLimit = Mathf.Max(24f, (Screen.height - 120f * scale) / 12f);
+            bool portrait = Screen.height > Screen.width;
+            float width = portrait
+                ? Mathf.Min(Screen.width * 0.88f, 560f * scale)
+                : Mathf.Min(Screen.width * 0.37f, 520f * scale);
+            float gap = Mathf.Min(10f * scale, portrait ? 12f : 8f);
+            float reservedTop = portrait ? Screen.height * 0.34f : 76f * scale;
+            float reservedBottom = portrait ? 48f * scale : 42f * scale;
+            float heightLimit = Mathf.Max(32f, (Screen.height - reservedTop - reservedBottom - gap * 4f) / 5f);
             float height = Mathf.Min(58f * scale, heightLimit);
-            float gapLimit = Mathf.Max(2f, (Screen.height - 100f * scale - height * 10f) / 9f);
-            float gap = Mathf.Min(10f * scale, gapLimit);
-            float totalHeight = height * 10f + gap * 9f;
-            float topLimit = Mathf.Max(54f * scale, Screen.height - totalHeight - 8f);
-            float top = Mathf.Clamp((Screen.height - totalHeight) * 0.48f, 54f * scale, topLimit);
-            float left = Mathf.Max(Screen.width * 0.52f, Screen.width - width - 28f);
-            left = Mathf.Min(left, Screen.width - width - 18f);
+            float totalHeight = height * 5f + gap * 4f;
+            float top = portrait
+                ? reservedTop
+                : Mathf.Max(54f * scale, (Screen.height - totalHeight) * 0.47f);
+            float left = portrait
+                ? (Screen.width - width) * 0.5f
+                : Mathf.Min(Screen.width - width - 18f, Mathf.Max(Screen.width * 0.52f, Screen.width - width - 28f));
             return new Rect(left, top + index * (height + gap), width, height);
         }
 
@@ -924,12 +966,29 @@ namespace PersiaWar.Unity2D5D
                 Vector2 point = new Vector2(touch.position.x, Screen.height - touch.position.y);
                 if (mode == ScreenMode.MainMenu)
                 {
-                    // Keep native touch hit-testing aligned with every visible menu button.
-                    for (int button = 0; button < 10; button++)
+                    // Native touch hit-testing mirrors the five visible command-menu actions.
+                    for (int button = 0; button < 5; button++)
                     {
                         if (!GetLobbyButtonRect(button).Contains(point)) continue;
                         suppressMenuButtonClicksFrame = Time.frameCount;
                         ActivateLobbyButton(button);
+                        return;
+                    }
+                }
+                else if (mode == ScreenMode.WeaponArmory)
+                {
+                    if (GetLobbyBackRect().Contains(point))
+                    {
+                        suppressMenuButtonClicksFrame = Time.frameCount;
+                        ModelPreview.ReleaseAll();
+                        mode = ScreenMode.MainMenu;
+                        return;
+                    }
+                    for (int weapon = 0; weapon < ArmoryWeapons.Length; weapon++)
+                    {
+                        if (!GetWeaponArmoryActionRect(weapon).Contains(point)) continue;
+                        suppressMenuButtonClicksFrame = Time.frameCount;
+                        PurchaseOrEquipArmoryWeapon(weapon);
                         return;
                     }
                 }
@@ -982,61 +1041,161 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        private void DrawMenuBackdrop()
+        {
+            float scale = GetUiScale();
+            Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            Fill(screen, new Color(0.012f, 0.035f, 0.060f, 1f));
+
+            // Restrained navy/teal panels and a narrow warm-metal horizon create
+            // a consistent command-centre identity across every lobby screen.
+            Fill(new Rect(0f, 0f, Screen.width, Screen.height * 0.16f),
+                new Color(0.035f, 0.105f, 0.16f, 0.92f));
+            Fill(new Rect(0f, Screen.height * 0.16f, Screen.width, 2f * scale),
+                new Color(0.80f, 0.59f, 0.25f, 0.85f));
+            Fill(new Rect(0f, Screen.height * 0.16f + 2f * scale,
+                Screen.width, Screen.height * 0.003f),
+                new Color(0.20f, 0.62f, 0.76f, 0.24f));
+
+            float sideWidth = Mathf.Max(10f * scale, Screen.width * 0.018f);
+            Fill(new Rect(0f, Screen.height * 0.16f, sideWidth, Screen.height * 0.72f),
+                new Color(0.10f, 0.34f, 0.48f, 0.12f));
+            Fill(new Rect(Screen.width - sideWidth, Screen.height * 0.16f,
+                sideWidth, Screen.height * 0.72f), new Color(0.10f, 0.34f, 0.48f, 0.12f));
+
+            float footerY = Screen.height * 0.88f;
+            Fill(new Rect(0f, footerY, Screen.width, Screen.height - footerY),
+                new Color(0.018f, 0.055f, 0.085f, 0.94f));
+            Fill(new Rect(Screen.width * 0.08f, footerY,
+                Screen.width * 0.84f, 1.5f * scale),
+                new Color(0.24f, 0.62f, 0.72f, 0.42f));
+        }
+
         private void DrawMainMenu()
         {
             string displayName = PlayerPrefs.GetString("PW.PlayerName", "Persian Warrior");
             int coins = PlayerPrefs.GetInt("PW.StoreCoins", 500);
-            Rect card = new Rect(Screen.width * 0.07f, Screen.height * 0.19f,
-                Screen.width * 0.28f, Screen.height * 0.60f);
-            Fill(card, new Color(0.025f, 0.055f, 0.085f, 0.88f));
-            Fill(new Rect(card.x, card.y, 6f, card.height), new Color(0.95f, 0.69f, 0.20f, 1f));
-            GUI.Label(new Rect(card.x + 18f, card.y + 18f, card.width - 36f, 42f), "PLAYER", menuHeaderStyle);
-            GUI.Label(new Rect(card.x + 18f, card.y + 76f, card.width - 36f, 48f), displayName, menuBodyStyle);
-            GUI.Label(new Rect(card.x + 18f, card.y + 132f, card.width - 36f, 32f), "ID  " + playerId, menuSmallStyle);
-            GUI.Label(new Rect(card.x + 18f, card.y + 184f, card.width - 36f, 38f), "TEST COINS  " + coins, menuBodyStyle);
-            GUI.Label(new Rect(card.x + 18f, card.y + card.height - 68f, card.width - 36f, 48f),
-                "OFFLINE PROFILE", menuSmallStyle);
+            bool portrait = Screen.height > Screen.width;
+            Rect card = portrait
+                ? new Rect(Screen.width * 0.06f, Screen.height * 0.075f, Screen.width * 0.88f, Screen.height * 0.205f)
+                : new Rect(Screen.width * 0.07f, Screen.height * 0.19f, Screen.width * 0.28f, Screen.height * 0.60f);
+            Fill(card, new Color(0.025f, 0.055f, 0.085f, 0.91f));
+            Fill(new Rect(card.x, card.y, 5f, card.height), new Color(0.95f, 0.69f, 0.20f, 1f));
 
-            GUI.Label(new Rect(Screen.width * 0.40f, Screen.height * 0.055f, Screen.width * 0.54f, 46f),
-                "CAMPAIGN  •  STAGE TEST ACCESS", menuBodyStyle);
+            if (portrait)
+            {
+                GUI.Label(new Rect(card.x + 14f, card.y + 8f, card.width - 28f, 30f), "PERSIA WAR  •  FIELD COMMAND", menuHeaderStyle);
+                GUI.Label(new Rect(card.x + 14f, card.y + 43f, card.width - 28f, 36f), displayName, menuBodyStyle);
+                GUI.Label(new Rect(card.x + 14f, card.y + 82f, card.width - 28f, 30f),
+                    "STAGE " + Mathf.Clamp(stageNumber, 1, 4) + "     •     " + coins + " COINS", menuSmallStyle);
+                GUI.Label(new Rect(card.x + 14f, card.y + 112f, card.width - 28f, 28f),
+                    "RANK  " + PlayerRankProgression.RankName + "   •   " +
+                    PlayerRankProgression.Experience + " XP", menuSmallStyle);
+            }
+            else
+            {
+                GUI.Label(new Rect(card.x + 18f, card.y + 18f, card.width - 36f, 42f), "PLAYER", menuHeaderStyle);
+                GUI.Label(new Rect(card.x + 18f, card.y + 76f, card.width - 36f, 48f), displayName, menuBodyStyle);
+                GUI.Label(new Rect(card.x + 18f, card.y + 132f, card.width - 36f, 32f), "ID  " + playerId, menuSmallStyle);
+                GUI.Label(new Rect(card.x + 18f, card.y + 184f, card.width - 36f, 38f), "COINS  " + coins, menuBodyStyle);
+                GUI.Label(new Rect(card.x + 18f, card.y + card.height - 68f, card.width - 36f, 48f),
+                    "RANK  " + PlayerRankProgression.RankName + "  •  " +
+                    PlayerRankProgression.Experience + " XP", menuSmallStyle);
+                GUI.Label(new Rect(Screen.width * 0.40f, Screen.height * 0.055f, Screen.width * 0.54f, 46f),
+                    "FIELD COMMAND  •  PERSIAN WAR", menuBodyStyle);
+            }
+
+            if (!portrait) DrawCommandHeroPanel(card);
+
             string[] labels =
             {
-                "PLAY / CONTINUE CAMPAIGN",
+                "PLAY  /  CONTINUE CAMPAIGN",
+                "CHARACTER SELECT",
+                "WEAPON ARMORY",
                 "PLAYER PROFILE",
-                "STORE / LOADOUT",
-                "SETTINGS",
-                "TEST STAGE 1",
-                "TEST STAGE 2",
-                "TEST STAGE 3",
-                "TEST STAGE 4",
-                "TEST CHAIN: STAGE 2 → 3 → 4",
-                "DEBUG COMPLETE THIS STAGE"
+                "SETTINGS"
             };
-
             for (int i = 0; i < labels.Length; i++)
             {
                 Rect button = GetLobbyButtonRect(i);
-                if (DrawFantasyButton(button, labels[i], i == 0 || i >= 4))
+                if (DrawFantasyButton(button, labels[i], i == 0 || i == 2))
                     ActivateLobbyButton(i);
             }
 
             if (!string.IsNullOrEmpty(lobbyNotice) && Time.unscaledTime < lobbyNoticeUntil)
             {
-                Rect lastButton = GetLobbyButtonRect(9);
+                Rect lastButton = GetLobbyButtonRect(4);
                 float scale = GetUiScale();
                 float noticeHeight = 34f * scale;
-                float noticeY = Mathf.Min(lastButton.yMax + 6f * scale, Screen.height - 58f * scale - noticeHeight);
-                Rect notice = new Rect(Screen.width * 0.52f, noticeY,
-                    Screen.width * 0.42f, noticeHeight);
+                float noticeY = Mathf.Min(lastButton.yMax + 6f * scale, Screen.height - 48f * scale - noticeHeight);
+                Rect notice = new Rect(lastButton.x, noticeY, lastButton.width, noticeHeight);
                 Fill(notice, new Color(0.025f, 0.06f, 0.09f, 0.95f));
                 GUI.Label(notice, lobbyNotice, menuSmallStyle);
             }
 
-            GUI.Label(new Rect(Screen.width * 0.40f, Screen.height - 68f, Screen.width * 0.54f, 24f),
-                "PERSIA WAR  •  UNITY EDITION", menuSmallStyle);
             GUI.Label(new Rect(12f, Screen.height - 34f, Screen.width - 24f, 24f),
-                GraphicsQualityProfile.BuildGfxStatusLine(), menuSmallStyle);
-            DrawPreviousRunDiagnostic();
+                "PERSIA WAR  •  CAMPAIGN COMMAND", menuSmallStyle);
+        }
+
+        private void DrawCommandHeroPanel(Rect playerCard)
+        {
+            float scale = GetUiScale();
+            Rect firstButton = GetLobbyButtonRect(0);
+            float left = playerCard.xMax + 14f * scale;
+            float right = firstButton.xMin - 14f * scale;
+            float width = Mathf.Max(150f * scale, right - left);
+            Rect panel = new Rect(left, Screen.height * 0.19f, width, Screen.height * 0.60f);
+
+            Fill(new Rect(panel.x + 5f * scale, panel.y + 7f * scale, panel.width, panel.height),
+                new Color(0f, 0f, 0f, 0.28f));
+            Fill(panel, new Color(0.025f, 0.075f, 0.105f, 0.94f));
+            Fill(new Rect(panel.x, panel.y, panel.width, 4f * scale),
+                new Color(0.18f, 0.84f, 0.91f, 0.96f));
+            Fill(new Rect(panel.x, panel.y + 4f * scale, 2f * scale, panel.height - 4f * scale),
+                new Color(0.78f, 0.58f, 0.24f, 0.78f));
+
+            GUI.Label(new Rect(panel.x + 10f * scale, panel.y + 9f * scale,
+                panel.width - 20f * scale, 26f * scale), "ACTIVE OPERATOR", menuSmallStyle);
+
+            float portraitHeight = panel.height * 0.43f;
+            Rect portrait = new Rect(panel.x + 8f * scale, panel.y + 32f * scale,
+                panel.width - 16f * scale, portraitHeight);
+            Fill(portrait, new Color(0.055f, 0.13f, 0.17f, 0.88f));
+            ModelPreview.DrawHero(portrait, selectedHero);
+            GUI.Label(new Rect(panel.x + 10f * scale, portrait.yMax + 2f * scale,
+                panel.width - 20f * scale, 30f * scale), HeroNames[Mathf.Clamp(selectedHero, 0, HeroNames.Length - 1)],
+                menuBodyStyle);
+
+            float rankY = portrait.yMax + 34f * scale;
+            GUI.Label(new Rect(panel.x + 10f * scale, rankY, panel.width - 20f * scale,
+                24f * scale), "RANK  " + PlayerRankProgression.RankName, menuSmallStyle);
+
+            Rect xpTrack = new Rect(panel.x + 10f * scale, rankY + 25f * scale,
+                panel.width - 20f * scale, 8f * scale);
+            Fill(xpTrack, new Color(0.10f, 0.16f, 0.20f, 1f));
+            Fill(new Rect(xpTrack.x, xpTrack.y, xpTrack.width * PlayerRankProgression.RankProgress,
+                xpTrack.height), new Color(0.22f, 0.84f, 0.88f, 1f));
+            GUI.Label(new Rect(panel.x + 10f * scale, xpTrack.yMax + 5f * scale,
+                panel.width - 20f * scale, 22f * scale),
+                PlayerRankProgression.Experience + " XP  /  " +
+                (PlayerRankProgression.RankIndex >= 7 ? "MAX RANK" : PlayerRankProgression.NextRankThreshold + " XP"),
+                menuSmallStyle);
+
+            float stageY = panel.yMax - 62f * scale;
+            Fill(new Rect(panel.x + 10f * scale, stageY - 7f * scale,
+                panel.width - 20f * scale, 1f * scale), new Color(0.26f, 0.48f, 0.56f, 0.55f));
+            GUI.Label(new Rect(panel.x + 10f * scale, stageY, panel.width - 20f * scale,
+                22f * scale), "CAMPAIGN PROGRESS", menuSmallStyle);
+            float pipGap = 7f * scale;
+            float pipWidth = (panel.width - 20f * scale - pipGap * 3f) / 4f;
+            for (int stage = 1; stage <= 4; stage++)
+            {
+                Rect pip = new Rect(panel.x + 10f * scale + (stage - 1) * (pipWidth + pipGap),
+                    stageY + 25f * scale, pipWidth, 7f * scale);
+                Fill(pip, stage <= Mathf.Clamp(stageNumber, 1, 4)
+                    ? new Color(0.82f, 0.61f, 0.25f, 1f)
+                    : new Color(0.16f, 0.25f, 0.30f, 1f));
+            }
         }
 
         private void ActivateLobbyButton(int index)
@@ -1046,15 +1205,17 @@ namespace PersiaWar.Unity2D5D
                 StartCampaignFromMenu();
                 return;
             }
-            if (index == 1) mode = ScreenMode.Profile;
-            else if (index == 2) mode = ScreenMode.Store;
-            else if (index == 3) mode = ScreenMode.Settings;
-            else if (index == 4) BeginStageTestEntry(1);
-            else if (index == 5) BeginStageTestEntry(2);
-            else if (index == 6) BeginStageTestEntry(3);
-            else if (index == 7) BeginStageTestEntry(4);
-            else if (index == 8) BeginStageChainTest();
-            else if (index == 9) DebugCompleteCurrentStage();
+            if (index == 1)
+            {
+                mode = ScreenMode.HeroSelect;
+                stageTwoShopOpen = false;
+            }
+            else if (index == 2)
+                mode = ScreenMode.WeaponArmory;
+            else if (index == 3)
+                mode = ScreenMode.Profile;
+            else if (index == 4)
+                mode = ScreenMode.Settings;
 
             StartupCheckpoint.Set("LobbyNavigation_" + mode);
         }
@@ -1846,7 +2007,8 @@ namespace PersiaWar.Unity2D5D
                 stageTwoLobbyPlayers = 1;
                 selectedStoreWeaponKind = PlayerPrefs.GetInt("PW.SelectedWeaponKind",
                     (int)WeaponController.WeaponKind.AssaultRifle);
-                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
+                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.Axe ||
+                    selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
                     selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
                 spawnWorld = Vector2.zero;
                 spawnChosen = false;
@@ -1958,19 +2120,58 @@ namespace PersiaWar.Unity2D5D
         private void DrawProfileScreen()
         {
             bool registrationPending = PlayerPrefs.GetInt("PW.RegistrationPending", 0) != 0;
-            float width = Mathf.Min(Screen.width - 64f, 760f);
-            Rect panel = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.19f, width, Screen.height * 0.58f);
-            Fill(panel, new Color(0.025f, 0.055f, 0.085f, 0.94f));
-            Fill(new Rect(panel.x, panel.y, panel.width, 6f), new Color(0.95f, 0.69f, 0.20f, 1f));
-            GUI.Label(new Rect(panel.x + 20f, panel.y + 18f, panel.width - 40f, 52f),
+            float scale = GetUiScale();
+            Rect safe = GetSafeGuiRect();
+            float width = Mathf.Min(safe.width - 48f * scale, 900f * scale);
+            float height = Mathf.Min(safe.height * 0.60f, 430f * scale);
+            float top = Mathf.Max(Screen.height * 0.16f, GetHeaderRect().yMax + 12f * scale);
+            top = Mathf.Min(top, safe.yMax - height - GetLobbyBackRect().height - 12f * scale);
+            Rect panel = new Rect(safe.x + (safe.width - width) * 0.5f, top, width, height);
+
+            Fill(panel, new Color(0.025f, 0.055f, 0.085f, 0.96f));
+            Fill(new Rect(panel.x, panel.y, panel.width, 5f * scale), new Color(0.95f, 0.69f, 0.20f, 1f));
+
+            // Keep each profile line on one row. The former 42px/24px menu styles
+            // wrapped at Android's high-DPI scale and clipped inside fixed-height labels.
+            GUI.Label(new Rect(panel.x + 22f * scale, panel.y + 16f * scale,
+                panel.width - 44f * scale, 42f * scale),
                 registrationPending ? "CREATE PLAYER PROFILE" : "PLAYER PROFILE", menuHeaderStyle);
-            GUI.Label(new Rect(panel.x + 32f, panel.y + 88f, panel.width - 64f, 36f), "DISPLAY NAME (MAX 20 CHARACTERS)", menuSmallStyle);
-            profileNameInput = GUI.TextField(new Rect(panel.x + 40f, panel.y + 132f, panel.width - 80f, 58f),
-                profileNameInput, 20);
-            GUI.Label(new Rect(panel.x + 32f, panel.y + 208f, panel.width - 64f, 34f), "PLAYER ID  " + playerId, menuSmallStyle);
-            GUI.Label(new Rect(panel.x + 32f, panel.y + 250f, panel.width - 64f, 34f),
-                "PROFILE COSMETIC  " + StoreCosmeticNames[Mathf.Clamp(selectedProfileCosmetic, 0, StoreCosmeticNames.Length - 1)],
-                menuSmallStyle);
+
+            GUI.Label(new Rect(panel.x + 32f * scale, panel.y + 76f * scale,
+                panel.width - 64f * scale, 26f * scale), "DISPLAY NAME  •  MAX 20 CHARACTERS", menuSmallStyle);
+
+            profileNameInput = GUI.TextField(new Rect(panel.x + 36f * scale, panel.y + 110f * scale,
+                panel.width - 72f * scale, 48f * scale), profileNameInput, 20);
+
+            GUI.Label(new Rect(panel.x + 32f * scale, panel.y + 172f * scale,
+                panel.width - 64f * scale, 28f * scale), "PLAYER ID  •  " + playerId, menuSmallStyle);
+
+            string outfitName = StoreCosmeticNames[Mathf.Clamp(selectedProfileCosmetic, 0, StoreCosmeticNames.Length - 1)];
+            GUI.Label(new Rect(panel.x + 32f * scale, panel.y + 208f * scale,
+                panel.width - 64f * scale, 28f * scale), "OUTFIT  •  " + outfitName, menuSmallStyle);
+
+            Rect rankCard = new Rect(panel.x + 26f * scale, panel.y + 246f * scale,
+                panel.width - 52f * scale, 104f * scale);
+            Fill(rankCard, new Color(0.045f, 0.105f, 0.145f, 0.98f));
+            Fill(new Rect(rankCard.x, rankCard.y, 4f * scale, rankCard.height),
+                new Color(0.96f, 0.70f, 0.22f, 1f));
+            GUI.Label(new Rect(rankCard.x + 16f * scale, rankCard.y + 8f * scale,
+                rankCard.width - 32f * scale, 26f * scale),
+                "PLAYER RANK  •  " + PlayerRankProgression.RankName, menuHeaderStyle);
+            GUI.Label(new Rect(rankCard.x + 16f * scale, rankCard.y + 38f * scale,
+                rankCard.width - 32f * scale, 22f * scale),
+                PlayerRankProgression.Experience + " XP   •   " +
+                PlayerRankProgression.TotalKills + " KILLS   •   " +
+                PlayerRankProgression.MatchesWon + "/" + PlayerRankProgression.MatchesPlayed + " WINS", menuSmallStyle);
+            Rect rankBar = new Rect(rankCard.x + 16f * scale, rankCard.y + 70f * scale,
+                rankCard.width - 32f * scale, 9f * scale);
+            Fill(rankBar, new Color(0.12f, 0.18f, 0.22f, 1f));
+            Fill(new Rect(rankBar.x, rankBar.y, rankBar.width * PlayerRankProgression.RankProgress, rankBar.height),
+                new Color(0.96f, 0.70f, 0.22f, 1f));
+            GUI.Label(new Rect(rankCard.x + 16f * scale, rankCard.y + 82f * scale,
+                rankCard.width - 32f * scale, 18f * scale),
+                PlayerRankProgression.ExperienceRemaining + " XP TO " + PlayerRankProgression.NextRankName, menuSmallStyle);
+
             if (DrawFantasyButton(GetLobbyBackRect(),
                 registrationPending ? "SAVE PROFILE & CONTINUE" : "SAVE & BACK"))
                 SaveProfileAndContinue();
@@ -2083,6 +2284,177 @@ namespace PersiaWar.Unity2D5D
                     PurchaseOrEquipCosmetic(i);
             }
             if (DrawFantasyButton(GetLobbyBackRect(), "BACK TO MENU"))
+            {
+                ModelPreview.ReleaseAll();
+                mode = ScreenMode.MainMenu;
+            }
+        }
+
+        private Rect GetWeaponArmoryPanelRect()
+        {
+            float scale = GetUiScale();
+            float width = Mathf.Min(Screen.width - 24f * scale, 1080f * scale);
+            float height = Mathf.Min(Screen.height - 24f * scale, 720f * scale);
+            return new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
+        }
+
+        private Rect GetWeaponArmoryCardRect(int index)
+        {
+            Rect panel = GetWeaponArmoryPanelRect();
+            float scale = GetUiScale();
+            float pad = 14f * scale;
+            float gapX = 9f * scale;
+            float gapY = 10f * scale;
+            float cardWidth = (panel.width - pad * 2f - gapX * 2f) / 3f;
+            float gridTop = panel.y + 92f * scale;
+            float footerTop = panel.yMax - 66f * scale;
+            float cardHeight = (footerTop - gridTop - gapY) * 0.5f;
+            return new Rect(panel.x + pad + (index % 3) * (cardWidth + gapX),
+                gridTop + (index / 3) * (cardHeight + gapY), cardWidth, cardHeight);
+        }
+
+        private Rect GetWeaponArmoryActionRect(int index)
+        {
+            Rect card = GetWeaponArmoryCardRect(index);
+            float scale = GetUiScale();
+            float height = Mathf.Min(32f * scale, card.height * 0.18f);
+            return new Rect(card.x + 7f * scale, card.yMax - height - 7f * scale,
+                card.width - 14f * scale, height);
+        }
+
+        private int GetArmoryIndex(WeaponController.WeaponKind kind)
+        {
+            for (int i = 0; i < ArmoryWeapons.Length; i++)
+                if (ArmoryWeapons[i] == kind) return i;
+            return 1;
+        }
+
+        private bool IsArmoryWeaponOwned(int index)
+        {
+            if (index < 2) return true;
+            if (PlayerPrefs.GetInt("PW.WeaponOwned." + index, 0) != 0) return true;
+            if (index == 4 && PlayerPrefs.GetInt("PW.Reward.VoidRifle", 0) != 0) return true;
+            if (index == 5 && PlayerPrefs.GetInt("PW.Reward.AlienSword", 0) != 0) return true;
+            return false;
+        }
+
+        private void PurchaseOrEquipArmoryWeapon(int index)
+        {
+            if (index < 0 || index >= ArmoryWeapons.Length) return;
+            bool owned = IsArmoryWeaponOwned(index);
+            if (!owned)
+            {
+                int price = ArmoryPrices[index];
+                storeCoins = PlayerPrefs.GetInt("PW.StoreCoins", 500);
+                if (storeCoins < price)
+                {
+                    ShowLobbyNotice("NOT ENOUGH COINS  •  PLAY CAMPAIGN TO EARN MORE");
+                    return;
+                }
+                storeCoins -= price;
+                PlayerPrefs.SetInt("PW.StoreCoins", storeCoins);
+                PlayerPrefs.SetInt("PW.WeaponOwned." + index, 1);
+                if (index == 4) PlayerPrefs.SetInt("PW.Reward.VoidRifle", 1);
+                if (index == 5) PlayerPrefs.SetInt("PW.Reward.AlienSword", 1);
+            }
+
+            selectedStoreWeaponKind = (int)ArmoryWeapons[index];
+            PlayerPrefs.SetInt("PW.SelectedWeaponKind", selectedStoreWeaponKind);
+            PlayerPrefs.Save();
+            ShowLobbyNotice(owned ? (ArmoryNames[index] + " EQUIPPED") : (ArmoryNames[index] + " UNLOCKED"));
+        }
+
+        private void DrawWeaponArmory()
+        {
+            Rect panel = GetWeaponArmoryPanelRect();
+            float scale = GetUiScale();
+            storeCoins = PlayerPrefs.GetInt("PW.StoreCoins", 500);
+            int selectedIndex = Mathf.Clamp(GetArmoryIndex((WeaponController.WeaponKind)selectedStoreWeaponKind), 0, ArmoryWeapons.Length - 1);
+            bool owned = IsArmoryWeaponOwned(selectedIndex);
+            bool equipped = selectedStoreWeaponKind == (int)ArmoryWeapons[selectedIndex];
+            Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.004f, 0.012f, 0.025f, 0.88f));
+            Fill(new Rect(panel.x + 5f * scale, panel.y + 7f * scale, panel.width, panel.height), new Color(0f, 0f, 0f, 0.38f));
+            Fill(panel, new Color(0.025f, 0.055f, 0.085f, 0.98f));
+            Fill(new Rect(panel.x, panel.y, panel.width, 5f * scale), new Color(0.20f, 0.86f, 0.94f, 1f));
+            GUI.Label(new Rect(panel.x + 16f * scale, panel.y + 8f * scale,
+                panel.width - 32f * scale, 42f * scale), "WEAPON ARMORY", menuHeaderStyle);
+            GUI.Label(new Rect(panel.x + 18f * scale, panel.y + 48f * scale,
+                panel.width - 36f * scale, 26f * scale), "SELECT • INSPECT • EQUIP", menuSmallStyle);
+            GUI.Label(new Rect(panel.xMax - 180f * scale, panel.y + 10f * scale,
+                164f * scale, 30f * scale), "COINS  " + storeCoins, menuBodyStyle);
+
+            bool landscape = Screen.width >= Screen.height;
+            float bodyTop = panel.y + 84f * scale;
+            float bodyBottom = panel.yMax - 76f * scale;
+            float bodyHeight = bodyBottom - bodyTop;
+            float previewWidth = landscape ? panel.width * 0.53f : panel.width * 0.88f;
+            float previewHeight = landscape ? bodyHeight * 0.92f : bodyHeight * 0.48f;
+            float previewX = landscape ? panel.x + 18f * scale : panel.x + (panel.width - previewWidth) * 0.5f;
+            float previewY = landscape ? bodyTop + (bodyHeight - previewHeight) * 0.5f : bodyTop + 2f * scale;
+            Rect previewPanel = new Rect(previewX, previewY, previewWidth, previewHeight);
+            Fill(previewPanel, new Color(0.045f, 0.11f, 0.15f, 0.94f));
+            Fill(new Rect(previewPanel.x, previewPanel.y, previewPanel.width, 4f * scale),
+                new Color(0.23f, 0.89f, 0.92f, 1f));
+            Rect modelRect = new Rect(previewPanel.x + 18f * scale, previewPanel.y + 14f * scale,
+                previewPanel.width - 36f * scale, previewPanel.height - 28f * scale);
+            ModelPreview.Draw(modelRect, ArmoryModels[selectedIndex]);
+
+            float arrowSize = Mathf.Clamp(58f * scale, 46f, 76f);
+            Rect prev = new Rect(previewPanel.x - arrowSize * 0.48f, previewPanel.center.y - arrowSize * 0.5f,
+                arrowSize, arrowSize);
+            Rect next = new Rect(previewPanel.xMax - arrowSize * 0.52f, previewPanel.center.y - arrowSize * 0.5f,
+                arrowSize, arrowSize);
+            if (DrawCarouselArrow(prev, "‹"))
+                selectedStoreWeaponKind = (int)ArmoryWeapons[(selectedIndex - 1 + ArmoryWeapons.Length) % ArmoryWeapons.Length];
+            if (DrawCarouselArrow(next, "›"))
+                selectedStoreWeaponKind = (int)ArmoryWeapons[(selectedIndex + 1) % ArmoryWeapons.Length];
+
+            float infoWidth = landscape ? panel.width * 0.34f : panel.width * 0.90f;
+            float infoHeight = landscape ? bodyHeight * 0.88f : bodyHeight * 0.40f;
+            float infoX = landscape ? panel.xMax - infoWidth - 18f * scale : panel.x + (panel.width - infoWidth) * 0.5f;
+            float infoY = landscape ? bodyTop + (bodyHeight - infoHeight) * 0.5f : previewPanel.yMax + 8f * scale;
+            Rect info = new Rect(infoX, infoY, infoWidth, infoHeight);
+            Fill(info, new Color(0.035f, 0.075f, 0.11f, 0.96f));
+            Fill(new Rect(info.x, info.y, info.width, 3f * scale), new Color(0.82f, 0.61f, 0.25f, 1f));
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 8f * scale, info.width - 24f * scale, 32f * scale),
+                ArmoryNames[selectedIndex], menuHeaderStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 42f * scale, info.width - 24f * scale, 22f * scale),
+                ArmoryRoles[selectedIndex] + "  •  " + (owned ? (equipped ? "EQUIPPED" : "OWNED") : "LOCKED"),
+                menuSmallStyle);
+
+            string[] statLabels = { "DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE" };
+            int[][] weaponStats =
+            {
+                new[] { 38, 42, 12, 48 }, new[] { 76, 78, 60, 82 },
+                new[] { 92, 54, 92, 86 }, new[] { 96, 18, 0, 12 },
+                new[] { 88, 72, 66, 94 }, new[] { 100, 12, 0, 8 }
+            };
+            float[] statY = { 78f, 118f, 158f, 198f };
+            for (int i = 0; i < statLabels.Length; i++)
+            {
+                float y = info.y + statY[i] * scale;
+                if (y + 20f * scale > info.yMax - 44f * scale) break;
+                GUI.Label(new Rect(info.x + 12f * scale, y, info.width * 0.36f, 20f * scale), statLabels[i], menuSmallStyle);
+                Rect track = new Rect(info.x + info.width * 0.40f, y + 6f * scale, info.width * 0.42f, 8f * scale);
+                Fill(track, new Color(0.10f, 0.17f, 0.21f, 1f));
+                Fill(new Rect(track.x, track.y, track.width * weaponStats[selectedIndex][i] / 100f, track.height),
+                    new Color(0.22f, 0.82f, 0.88f, 1f));
+            }
+            string price = owned ? (equipped ? "CURRENTLY EQUIPPED" : "AVAILABLE TO EQUIP") : ("UNLOCK FOR " + ArmoryPrices[selectedIndex] + " COINS");
+            GUI.Label(new Rect(info.x + 12f * scale, info.yMax - 32f * scale, info.width - 24f * scale, 24f * scale),
+                price, menuSmallStyle);
+
+            float actionWidth = landscape ? info.width : Mathf.Min(panel.width - 44f * scale, 420f * scale);
+            Rect actionRect = new Rect(landscape ? info.center.x - actionWidth * 0.5f : panel.center.x - actionWidth * 0.5f,
+                panel.yMax - 66f * scale, actionWidth, 42f * scale);
+            string action = equipped ? "EQUIPPED" : (owned ? "EQUIP WEAPON" : "UNLOCK WEAPON");
+            if (DrawFantasyButton(actionRect, action, equipped))
+                PurchaseOrEquipArmoryWeapon(selectedIndex);
+
+            if (!string.IsNullOrEmpty(lobbyNotice) && Time.unscaledTime < lobbyNoticeUntil)
+                GUI.Label(new Rect(panel.x + 12f * scale, panel.yMax - 24f * scale, panel.width - 24f * scale, 20f * scale),
+                    lobbyNotice, menuSmallStyle);
+            if (DrawFantasyButton(GetLobbyBackRect(), "BACK TO COMMAND", false))
             {
                 ModelPreview.ReleaseAll();
                 mode = ScreenMode.MainMenu;
@@ -2228,7 +2600,8 @@ namespace PersiaWar.Unity2D5D
                 spawnChosen = false;
                 selectedStoreWeaponKind = PlayerPrefs.GetInt(
                     "PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
-                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
+                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.Axe ||
+                    selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
                     selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
                 mode = ScreenMode.WeaponSelect;
                 StartupCheckpoint.Set("StageFourHeroSelected_OpenWeaponSelection");
@@ -2438,6 +2811,27 @@ namespace PersiaWar.Unity2D5D
                     continue;
 
                 Vector2 gui = new Vector2(touch.position.x, Screen.height - touch.position.y);
+                Rect safe = GetSafeGuiRect();
+                float carouselSize = Mathf.Clamp(58f * GetUiScale(), 46f, 76f);
+                float contentTop = GetHeroSelectCardsTop() - 8f * GetUiScale();
+                float contentBottom = safe.yMax - 68f * GetUiScale();
+                float previewWidth = Screen.width >= Screen.height ? safe.width * 0.46f : safe.width * 0.86f;
+                float previewX = Screen.width >= Screen.height ? safe.x + safe.width * 0.20f : safe.x + (safe.width - previewWidth) * 0.5f;
+                float previewHeight = Screen.width >= Screen.height ? (contentBottom - contentTop) * 0.94f : (contentBottom - contentTop) * 0.58f;
+                float previewY = Screen.width >= Screen.height ? contentTop + ((contentBottom - contentTop) - previewHeight) * 0.5f : contentTop + 4f * GetUiScale();
+                Rect previewPanel = new Rect(previewX, previewY, previewWidth, previewHeight);
+                Rect prevHero = new Rect(previewPanel.x - carouselSize * 0.52f, previewPanel.center.y - carouselSize * 0.5f, carouselSize, carouselSize);
+                Rect nextHero = new Rect(previewPanel.xMax - carouselSize * 0.48f, previewPanel.center.y - carouselSize * 0.5f, carouselSize, carouselSize);
+                if (prevHero.Contains(gui))
+                {
+                    selectedHero = (selectedHero - 1 + HeroNames.Length) % HeroNames.Length;
+                    return;
+                }
+                if (nextHero.Contains(gui))
+                {
+                    selectedHero = (selectedHero + 1) % HeroNames.Length;
+                    return;
+                }
                 if (stageNumber >= 2 && stageTwoShopOpen)
                 {
                     Rect shopBack = new Rect(Screen.width * 0.5f - 160f, Screen.height - 104f, 320f, 62f);
@@ -2474,7 +2868,7 @@ namespace PersiaWar.Unity2D5D
                     float continueWidth = Mathf.Min(420f, Screen.width - 64f - shopWidth - gapButtons);
                     float groupWidth = continueWidth + gapButtons + shopWidth;
                     float left = (Screen.width - groupWidth) * 0.5f;
-                    Rect continueRect = new Rect(left, Screen.height - 112f, continueWidth, 62f);
+                    Rect continueRect = new Rect(left, Screen.height - 82f, continueWidth, 64f);
                     Rect shopRect = new Rect(continueRect.xMax + gapButtons, continueRect.y, shopWidth, continueRect.height);
                     if (continueRect.Contains(gui))
                     {
@@ -2493,7 +2887,7 @@ namespace PersiaWar.Unity2D5D
                 }
                 else
                 {
-                    Rect continueRect = new Rect(Screen.width * 0.5f - 180f, Screen.height - 112f, 360f, 62f);
+                    Rect continueRect = new Rect(Screen.width * 0.5f - 210f, Screen.height - 82f, 420f, 64f);
                     if (continueRect.Contains(gui))
                     {
                         suppressMenuButtonClicksFrame = Time.frameCount;
@@ -2505,57 +2899,139 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        private bool DrawCarouselArrow(Rect rect, string glyph)
+        {
+            float scale = GetUiScale();
+            Fill(new Rect(rect.x + 3f * scale, rect.y + 4f * scale, rect.width, rect.height),
+                new Color(0f, 0f, 0f, 0.32f));
+            Fill(rect, new Color(0.045f, 0.15f, 0.19f, 0.96f));
+            Fill(new Rect(rect.x, rect.y, rect.width, 3f * scale),
+                new Color(0.22f, 0.86f, 0.92f, 1f));
+            return GUI.Button(rect, glyph, menuHeaderStyle);
+        }
+
         private void DrawHeroSelect()
         {
-            GUI.Label(new Rect(0f, 121f, Screen.width, 58f), stageNumber >= 2 ? "STAGE " + stageNumber + "  •  CHOOSE YOUR HERO" : "CHOOSE YOUR HERO", menuHeaderStyle);
-            string heroHint = stageNumber >= 2
-                ? (IsAnahitaUnlocked()
-                    ? "ARDESHIR OR RESCUED ANAHITA ARE AVAILABLE  •  OTHERS LOCKED"
-                    : "RESCUE ANAHITA IN STAGE 1 TO UNLOCK HER  •  OTHERS LOCKED")
-                : "ONLY ARDESHIR IS AVAILABLE  •  RESCUE ANAHITA FOR STAGE 2";
-            GUI.Label(new Rect(24f, 176f, Screen.width - 48f, 36f), heroHint, menuSmallStyle);
+            bool landscape = Screen.width >= Screen.height;
+            float scale = GetUiScale();
+            Rect safe = GetSafeGuiRect();
+            Rect header = GetHeaderRect();
+            float top = header.yMax + 8f * scale;
+            GUI.Label(new Rect(safe.x + 8f * scale, top, safe.width - 16f * scale, 42f * scale),
+                stageNumber >= 2 ? "STAGE " + stageNumber + "  •  SELECT YOUR OPERATOR" : "SELECT YOUR OPERATOR",
+                menuHeaderStyle);
 
-            for (int i = 0; i < HeroNames.Length; i++)
+            int count = HeroNames.Length;
+            selectedHero = Mathf.Clamp(selectedHero, 0, count - 1);
+            bool unlocked = IsHeroUnlocked(selectedHero);
+            float footerHeight = (landscape ? 54f : 66f) * scale;
+            float footerY = safe.yMax - footerHeight - 8f * scale;
+            float contentTop = top + 48f * scale;
+            float contentBottom = footerY - 12f * scale;
+            float contentHeight = Mathf.Max(150f * scale, contentBottom - contentTop);
+
+            // Premium full-body operator stage: the character owns the visual focus.
+            float previewWidth = landscape ? safe.width * 0.46f : safe.width * 0.86f;
+            float previewHeight = landscape ? contentHeight * 0.94f : contentHeight * 0.58f;
+            float previewX = landscape ? safe.x + safe.width * 0.20f : safe.x + (safe.width - previewWidth) * 0.5f;
+            float previewY = landscape ? contentTop + (contentHeight - previewHeight) * 0.5f : contentTop + 4f * scale;
+            Rect previewPanel = new Rect(previewX, previewY, previewWidth, previewHeight);
+            Fill(new Rect(previewPanel.x + 5f * scale, previewPanel.y + 7f * scale,
+                previewPanel.width, previewPanel.height), new Color(0f, 0f, 0f, 0.35f));
+            Fill(previewPanel, new Color(0.025f, 0.075f, 0.11f, 0.94f));
+            Fill(new Rect(previewPanel.x, previewPanel.y, previewPanel.width, 4f * scale),
+                new Color(0.22f, 0.88f, 0.93f, 1f));
+            Fill(new Rect(previewPanel.x, previewPanel.yMax - 3f * scale, previewPanel.width, 3f * scale),
+                new Color(0.82f, 0.61f, 0.25f, 0.9f));
+
+            float arrowSize = Mathf.Clamp(58f * scale, 46f, 76f);
+            Rect prev = new Rect(previewPanel.x - arrowSize * 0.52f,
+                previewPanel.center.y - arrowSize * 0.5f, arrowSize, arrowSize);
+            Rect next = new Rect(previewPanel.xMax - arrowSize * 0.48f,
+                previewPanel.center.y - arrowSize * 0.5f, arrowSize, arrowSize);
+            if (DrawCarouselArrow(prev, "‹") && count > 0)
+                selectedHero = (selectedHero - 1 + count) % count;
+            if (DrawCarouselArrow(next, "›") && count > 0)
+                selectedHero = (selectedHero + 1) % count;
+
+            Rect figure = new Rect(previewPanel.x + 18f * scale, previewPanel.y + 12f * scale,
+                previewPanel.width - 36f * scale, previewPanel.height - 24f * scale);
+            DrawHeroPortrait(figure, selectedHero);
+
+            // Operator intel panel.
+            float infoWidth = landscape ? safe.width * 0.27f : safe.width * 0.92f;
+            float infoHeight = landscape ? contentHeight * 0.82f : contentHeight * 0.30f;
+            float infoX = landscape ? safe.xMax - infoWidth - 12f * scale : safe.x + (safe.width - infoWidth) * 0.5f;
+            float infoY = landscape ? contentTop + (contentHeight - infoHeight) * 0.5f : previewPanel.yMax + 7f * scale;
+            Rect info = new Rect(infoX, infoY, infoWidth, infoHeight);
+            Fill(info, new Color(0.025f, 0.06f, 0.09f, 0.96f));
+            Fill(new Rect(info.x, info.y, info.width, 3f * scale), new Color(0.82f, 0.61f, 0.25f, 1f));
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 8f * scale,
+                info.width - 24f * scale, 24f * scale), "OPERATOR DOSSIER", menuSmallStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 34f * scale,
+                info.width - 24f * scale, 34f * scale), HeroNames[selectedHero], menuHeaderStyle);
+            GUI.Label(new Rect(info.x + 12f * scale, info.y + 69f * scale,
+                info.width - 24f * scale, 22f * scale),
+                unlocked ? (selectedHero == 0 ? "ROYAL COMMAND  •  ACTIVE" : "FIELD OPERATIVE  •  AVAILABLE") : "RESTRICTED OPERATIVE",
+                menuSmallStyle);
+
+            string[] statNames = { "POWER", "SPEED", "ARMOR", "TACTICS" };
+            int[][] statValues =
             {
-                Rect card = GetHeroCardRect(i);
-                bool unlocked = IsHeroUnlocked(i);
-                DrawHeroCard(card, i, i == selectedHero, unlocked);
-                if (GUI.Button(card, GUIContent.none, GUIStyle.none) && unlocked)
-                    selectedHero = i;
+                new[] { 92, 72, 88, 90 }, new[] { 66, 88, 58, 86 },
+                new[] { 82, 70, 84, 74 }, new[] { 68, 96, 62, 91 },
+                new[] { 78, 84, 70, 88 }, new[] { 94, 64, 96, 68 }
+            };
+            float statTop = info.y + 102f * scale;
+            float statGap = Mathf.Max(18f * scale, (info.height - 150f * scale) / 4f);
+            for (int i = 0; i < 4; i++)
+            {
+                float y = statTop + i * statGap;
+                GUI.Label(new Rect(info.x + 12f * scale, y, info.width * 0.34f, 20f * scale),
+                    statNames[i], menuSmallStyle);
+                Rect track = new Rect(info.x + info.width * 0.38f, y + 6f * scale,
+                    info.width * 0.50f, 8f * scale);
+                Fill(track, new Color(0.10f, 0.17f, 0.21f, 1f));
+                Fill(new Rect(track.x, track.y, track.width * statValues[selectedHero][i] / 100f, track.height),
+                    i == 0 ? new Color(0.91f, 0.61f, 0.23f, 1f) : new Color(0.20f, 0.82f, 0.88f, 1f));
+                GUI.Label(new Rect(track.xMax + 4f * scale, y, 28f * scale, 20f * scale),
+                    statValues[selectedHero][i].ToString(), menuSmallStyle);
             }
 
-            string continueLabel = stageNumber >= 2
-                ? (stageNumber == 3
-                    ? "CONTINUE TO TRANSPORT"
-                    : stageNumber == 4
-                        ? "CONTINUE TO WEAPON SELECT"
-                        : (selectedHero == stageTwoOriginalHero
-                            ? "KEEP CURRENT HERO  •  CONTINUE"
-                            : "USE SELECTED HERO  •  CONTINUE"))
-                : "SELECT SPAWN POINT";
+            string unlockState = unlocked ? "STATUS  •  READY FOR DEPLOYMENT"
+                : (selectedHero == 1 ? "UNLOCK  •  RESCUE IN STAGE 1" : "STATUS  •  LOCKED");
+            GUI.Label(new Rect(info.x + 12f * scale, info.yMax - 28f * scale,
+                info.width - 24f * scale, 22f * scale), unlockState, menuSmallStyle);
 
+            GUI.Label(new Rect(safe.x + 8f * scale, footerY - 24f * scale, safe.width - 16f * scale, 20f * scale),
+                (selectedHero + 1) + " / " + count + "   •   TAP ARROWS TO BROWSE OPERATORS",
+                menuSmallStyle);
+            string continueLabel = stageNumber >= 2
+                ? (stageNumber == 3 ? "CONTINUE TO TRANSPORT"
+                    : stageNumber == 4 ? "CONTINUE TO WEAPON SELECT"
+                    : (selectedHero == stageTwoOriginalHero ? "KEEP CURRENT HERO  •  CONTINUE" : "USE SELECTED HERO  •  CONTINUE"))
+                : "SELECT SPAWN POINT";
             if (stageNumber >= 2)
             {
-                float gapButtons = 12f;
-                float shopWidth = Mathf.Clamp(Screen.width * 0.16f, 150f, 230f);
-                float continueWidth = Mathf.Min(420f, Screen.width - 64f - shopWidth - gapButtons);
-                float groupWidth = continueWidth + gapButtons + shopWidth;
-                float left = (Screen.width - groupWidth) * 0.5f;
-                Rect continueRect = new Rect(left, Screen.height - 112f, continueWidth, 62f);
-                Rect shopRect = new Rect(continueRect.xMax + gapButtons, continueRect.y, shopWidth, continueRect.height);
-                if (DrawFantasyButton(continueRect, continueLabel, true))
+                float gap = 10f * scale;
+                float shopWidth = Mathf.Clamp(safe.width * 0.18f, 138f * scale, 220f * scale);
+                float continueWidth = Mathf.Max(150f * scale, safe.width - shopWidth - gap - 36f * scale);
+                float total = continueWidth + gap + shopWidth;
+                float x = safe.x + (safe.width - total) * 0.5f;
+                if (DrawFantasyButton(new Rect(x, footerY, continueWidth, footerHeight),
+                    unlocked ? continueLabel : "OPERATIVE LOCKED  •  COMPLETE REQUIRED OBJECTIVE", unlocked) && unlocked)
                     ContinueFromHeroSelection();
-                if (DrawFantasyButton(shopRect, "HERO SHOP  ✦", false))
+                if (DrawFantasyButton(new Rect(x + continueWidth + gap, footerY, shopWidth, footerHeight), "HERO SHOP", false))
                     stageTwoShopOpen = true;
             }
             else
             {
-                Rect continueRect = new Rect(Screen.width * 0.5f - 180f, Screen.height - 112f, 360f, 62f);
-                if (DrawFantasyButton(continueRect, continueLabel, true))
+                float buttonWidth = Mathf.Min(380f * scale, safe.width - 36f * scale);
+                if (DrawFantasyButton(new Rect(safe.center.x - buttonWidth * 0.5f, footerY, buttonWidth, footerHeight),
+                    unlocked ? continueLabel : "OPERATIVE LOCKED  •  COMPLETE REQUIRED OBJECTIVE", unlocked) && unlocked)
                     EnterDropMap();
             }
         }
-
         private void DrawCharacterShop()
         {
             Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.01f, 0.025f, 0.05f, 0.86f));
@@ -2590,8 +3066,11 @@ namespace PersiaWar.Unity2D5D
         {
             if (index == 0)
                 return true;
-
-            // Anahita is deliberately the second card from the left.
+            // Anahita remains a story rescue reward. Three additional 3D hero
+            // archetypes are now selectable from the start: Pars Guard, Royal Scout
+            // and Silk Warrior. Desert Knight remains a later unlock.
+            if (index >= 2 && index <= 4)
+                return true;
             return index == 1 && stageNumber >= 2 && IsAnahitaUnlocked();
         }
 
@@ -2603,8 +3082,8 @@ namespace PersiaWar.Unity2D5D
 
             if (gameBootstrap.TryRescueVillageGirl(player.transform.position))
             {
+                PlayerRankProgression.AddExperienceOnce("PW.StageOneRescueRankReward", 100);
                 girlRescueNoticeUntil = Time.unscaledTime + 4.5f;
-
             }
         }
 
@@ -2627,60 +3106,79 @@ namespace PersiaWar.Unity2D5D
 
         private void DrawHeroCard(Rect rect, int index, bool selected, bool unlocked)
         {
-            Color panel = selected ? new Color(0.18f, 0.31f, 0.40f, 0.98f) : new Color(0.035f, 0.065f, 0.10f, 0.96f);
-            Fill(rect, selected ? new Color(1f, 0.75f, 0.22f, 1f) : new Color(0.30f, 0.35f, 0.42f, 1f));
-            Fill(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, rect.height - 6f), panel);
-            Fill(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, 5f), selected ? new Color(0.98f, 0.70f, 0.16f) : new Color(0.20f, 0.28f, 0.36f));
+            float scale = GetUiScale();
+            Color panel = selected
+                ? new Color(0.16f, 0.31f, 0.43f, 0.98f)
+                : new Color(0.045f, 0.09f, 0.14f, 0.96f);
+            Fill(rect, selected ? new Color(1f, 0.75f, 0.22f, 1f) : new Color(0.36f, 0.48f, 0.58f, 1f));
+            Fill(new Rect(rect.x + 3f * scale, rect.y + 3f * scale,
+                rect.width - 6f * scale, rect.height - 6f * scale), panel);
+            Fill(new Rect(rect.x + 3f * scale, rect.y + 3f * scale,
+                rect.width - 6f * scale, 5f * scale),
+                selected ? new Color(0.98f, 0.70f, 0.16f) : new Color(0.30f, 0.43f, 0.55f));
 
-            bool compact = rect.height < 150f;
-            float nameOffset = compact ? 40f : 82f;
-            float stateOffset = compact ? 20f : 48f;
-            Rect figure = new Rect(rect.x + rect.width * 0.08f, rect.y + 8f,
-                rect.width * 0.84f, Mathf.Max(44f, rect.height - nameOffset - 14f));
+            bool compact = rect.height < 160f * scale;
+            float nameOffset = (compact ? 36f : 58f) * scale;
+            float stateOffset = (compact ? 18f : 30f) * scale;
+            Rect figure = new Rect(rect.x + rect.width * 0.04f, rect.y + 6f * scale,
+                rect.width * 0.92f, Mathf.Max(38f * scale, rect.height - nameOffset - 12f * scale));
             DrawHeroPortrait(figure, index);
 
-            GUI.Label(new Rect(rect.x + 5f, rect.yMax - nameOffset, rect.width - 10f,
-                compact ? 19f : 32f), HeroNames[index], menuSmallStyle);
+            float nameHeight = (compact ? 17f : 25f) * scale;
+            float stateHeight = (compact ? 16f : 23f) * scale;
+            GUI.Label(new Rect(rect.x + 5f * scale, rect.yMax - nameOffset,
+                rect.width - 10f * scale, nameHeight), HeroNames[index], menuSmallStyle);
+
             string state = selected && unlocked ? "✦ SELECTED ✦" : (unlocked ? "TAP TO SELECT" : "LOCKED");
-            GUI.Label(new Rect(rect.x + 5f, rect.yMax - stateOffset, rect.width - 10f,
-                compact ? 18f : 28f), state, menuSmallStyle);
+            GUI.Label(new Rect(rect.x + 5f * scale, rect.yMax - stateOffset,
+                rect.width - 10f * scale, stateHeight), state, menuSmallStyle);
 
             if (!unlocked)
             {
-                Fill(rect, new Color(0.015f, 0.025f, 0.04f, 0.58f));
-                GUI.Label(new Rect(rect.x + 6f, rect.center.y - 12f, rect.width - 12f, 34f),
-                    "LOCKED", menuButtonStyle);
+                Fill(rect, new Color(0.015f, 0.025f, 0.04f, 0.18f));
+                GUI.Label(new Rect(rect.x + 6f * scale, rect.center.y - 12f * scale,
+                    rect.width - 12f * scale, 28f * scale), "LOCKED", menuButtonStyle);
                 string hint = index == 5 ? "RESCUE IN STAGE 1" : "COMING SOON";
-                GUI.Label(new Rect(rect.x + 6f, rect.center.y + 21f, rect.width - 12f, 34f),
-                    hint, menuSmallStyle);
+                GUI.Label(new Rect(rect.x + 6f * scale, rect.center.y + 18f * scale,
+                    rect.width - 12f * scale, 24f * scale), hint, menuSmallStyle);
             }
         }
 
         private Rect GetHeroCardRect(int index)
         {
-            // Three columns/two rows on narrow portrait phones give each face room
-            // to remain visible and keep large, reliable native touch targets.
-            if (Screen.height > Screen.width * 1.18f)
-            {
-                const int columns = 3;
-                const float gap = 10f;
-                float totalWidth = Mathf.Min(Screen.width - 28f, 600f);
-                float cardWidth = (totalWidth - gap * (columns - 1)) / columns;
-                float startX = (Screen.width - totalWidth) * 0.5f;
-                float cardHeight = Mathf.Clamp((Screen.height - 420f) * 0.20f, 120f, 250f);
-                const float top = 218f;
-                return new Rect(
-                    startX + (index % columns) * (cardWidth + gap),
-                    top + (index / columns) * (cardHeight + gap),
-                    cardWidth, cardHeight);
-            }
+            bool portrait = Screen.height > Screen.width * 1.18f;
+            int columns = portrait ? 2 : 3;
+            int rows = portrait ? 3 : 2;
+            float scale = GetUiScale();
+            Rect safe = GetSafeGuiRect();
+            float gap = (portrait ? 12f : 10f) * scale;
+            float sideMargin = (portrait ? 22f : 18f) * scale;
 
-            const float horizontalGap = 14f;
-            float total = Mathf.Min(Screen.width - 44f, 1120f);
-            float itemWidth = (total - horizontalGap * (HeroNames.Length - 1)) / HeroNames.Length;
-            float left = (Screen.width - total) * 0.5f;
-            float height = Mathf.Max(170f, Mathf.Min(310f, Screen.height - 360f));
-            return new Rect(left + index * (itemWidth + horizontalGap), 230f, itemWidth, height);
+            float top = GetHeroSelectCardsTop();
+            float footerHeight = (portrait ? 62f : 48f) * scale;
+            float footerBottom = 10f * scale;
+            float bottom = safe.yMax - footerHeight - footerBottom;
+            float totalWidth = Mathf.Max(0f, safe.width - sideMargin * 2f);
+            float cardWidth = (totalWidth - gap * (columns - 1)) / columns;
+            float cardHeight = Mathf.Max(82f * scale,
+                (bottom - top - gap * (rows - 1)) / rows);
+            float startX = safe.x + (safe.width - totalWidth) * 0.5f;
+            return new Rect(
+                startX + (index % columns) * (cardWidth + gap),
+                top + (index / columns) * (cardHeight + gap),
+                cardWidth,
+                cardHeight);
+        }
+
+        private float GetHeroSelectCardsTop()
+        {
+            float scale = GetUiScale();
+            Rect header = GetHeaderRect();
+            float titleTop = header.yMax + 8f * scale;
+            float titleHeight = 40f * scale;
+            float hintTop = titleTop + titleHeight + 2f * scale;
+            float hintHeight = 26f * scale;
+            return hintTop + hintHeight + 8f * scale;
         }
 
         private void EnsureHeroPortraitDisc()
@@ -3324,12 +3822,14 @@ namespace PersiaWar.Unity2D5D
             // This project has no online-session backend yet. Be explicit: the first
             // slot is the local player and remaining slots are local AI competitors.
             // A real human online count requires a server/networking service.
-            yield return new WaitForSecondsRealtime(7f);
+            // Show the roster animation, but do not hold the player in a
+            // sixteen-second artificial lobby before the offline match can begin.
+            yield return new WaitForSecondsRealtime(1.5f);
             while (stageTwoLobbyPlayers < 10)
             {
                 stageTwoLobbyPlayers++;
                 StartupCheckpoint.Set("StageTwoLobbyRoster_" + stageTwoLobbyPlayers);
-                yield return new WaitForSecondsRealtime(1f);
+                yield return new WaitForSecondsRealtime(0.25f);
             }
 
             stageTwoLobbyReady = true;
@@ -3778,24 +4278,20 @@ namespace PersiaWar.Unity2D5D
                 yield break;
             }
 
-            // Stage one keeps its original three firearms. Stage two additionally
-            // enables the axe, Void Rifle and Alien Sword when the local profile owns them.
+            // The armory selection is applied in every campaign stage. Stage two's
+            // progression still temporarily enables all six models; in Stage 1 the
+            // WeaponController checks the local ownership flags before equipping premium gear.
             player.Weapon?.SetAxeEnabledForMatch(stageNumber >= 2);
-            if (stageNumber >= 2 && player.Weapon != null)
+            if (player.Weapon != null)
             {
                 WeaponController.WeaponKind selectedKind = (WeaponController.WeaponKind)
                     PlayerPrefs.GetInt("PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
-                bool ownsVoidRifle = PlayerPrefs.GetInt("PW.Reward.VoidRifle", 0) != 0;
-                bool ownsAlienSword = PlayerPrefs.GetInt("PW.Reward.AlienSword", 0) != 0;
-                if (selectedKind == WeaponController.WeaponKind.VoidRifle && !ownsVoidRifle)
-                    selectedKind = WeaponController.WeaponKind.AssaultRifle;
-                if (selectedKind == WeaponController.WeaponKind.AlienSword && !ownsAlienSword)
+                if (!IsArmoryWeaponOwned(GetArmoryIndex(selectedKind)))
                     selectedKind = WeaponController.WeaponKind.AssaultRifle;
 
-                // Stage 4 opens with ranged combat inside the mothership. If a prior
-                // store choice left the melee-only alien sword selected, guarantee a
-                // firearm for the first encounter; the player can still swap later.
-                if (stageNumber == 4 && selectedKind == WeaponController.WeaponKind.AlienSword)
+                // Stage 4 opens with ranged combat inside the mothership.
+                if (stageNumber == 4 && (selectedKind == WeaponController.WeaponKind.Axe ||
+                    selectedKind == WeaponController.WeaponKind.AlienSword))
                     selectedKind = WeaponController.WeaponKind.AssaultRifle;
 
                 player.Weapon.SelectWeapon(selectedKind);
@@ -3902,7 +4398,7 @@ namespace PersiaWar.Unity2D5D
             camera.tag = "MainCamera";
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.15f, 0.16f, 0.17f, 1f);
-            camera.fieldOfView = 50f;
+            camera.fieldOfView = 52f;
             camera.nearClipPlane = 0.1f;
             camera.farClipPlane = 240f;
             camera.allowHDR = false;
@@ -4514,16 +5010,16 @@ namespace PersiaWar.Unity2D5D
 
             menuHeaderStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(42f * scale),
+                fontSize = Mathf.RoundToInt(32f * scale),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
+                wordWrap = false
             };
             menuHeaderStyle.normal.textColor = new Color(1f, 0.88f, 0.58f, 1f);
 
             menuBodyStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(25f * scale),
+                fontSize = Mathf.RoundToInt(22f * scale),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true
@@ -4532,16 +5028,16 @@ namespace PersiaWar.Unity2D5D
 
             menuSmallStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(24f * scale),
+                fontSize = Mathf.RoundToInt(18f * scale),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
+                wordWrap = false
             };
             menuSmallStyle.normal.textColor = new Color(0.91f, 0.94f, 0.98f, 1f);
 
             menuButtonStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(30f * scale),
+                fontSize = Mathf.RoundToInt(24f * scale),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true,

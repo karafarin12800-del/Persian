@@ -67,21 +67,25 @@ namespace PersiaWar.Unity2D5D
             obj.transform.rotation = rotation;
             obj.transform.localScale = scale;
 
-            GameObject mesh = ModelLibrary.Spawn(
-                ModelKind.Bullet, obj.transform, Vector3.zero, Quaternion.identity, 1f);
-            if (mesh == null)
+            // Use a dedicated 3D tracer on Android. The old ModelLibrary bullet
+            // was too thin at the gameplay camera distance and could read as a flat
+            // speck; this capsule has a clear forward axis and a bright shared material.
+            GameObject mesh = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            mesh.name = "Visible3DProjectileTracer";
+            mesh.transform.SetParent(obj.transform, false);
+            mesh.transform.localPosition = Vector3.zero;
+            mesh.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            mesh.transform.localScale = new Vector3(0.42f, 1.55f, 0.42f);
+            Renderer projectileRenderer = mesh.GetComponent<Renderer>();
+            if (projectileRenderer != null)
             {
-                GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                fallback.name = "ProjectileMeshFallback";
-                fallback.transform.SetParent(obj.transform, false);
-                fallback.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                fallback.transform.localScale = new Vector3(0.045f, 0.18f, 0.045f);
-                Renderer fallbackRenderer = fallback.GetComponent<Renderer>();
-                if (fallbackRenderer != null)
-                    fallbackRenderer.sharedMaterial = RuntimeMaterialFactory.Create(objectName + "Material", tint);
-                Collider fallbackCollider = fallback.GetComponent<Collider>();
-                if (fallbackCollider != null) Object.Destroy(fallbackCollider);
+                Material projectileMaterial = RuntimeMaterialFactory.Create(objectName + "TracerMaterial", tint);
+                projectileRenderer.sharedMaterial = projectileMaterial;
+                projectileRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                projectileRenderer.receiveShadows = false;
             }
+            Collider meshCollider = mesh.GetComponent<Collider>();
+            if (meshCollider != null) Object.Destroy(meshCollider);
 
             SphereCollider projectileCollider = obj.AddComponent<SphereCollider>();
             projectileCollider.isTrigger = true;
@@ -92,10 +96,10 @@ namespace PersiaWar.Unity2D5D
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
             TrailRenderer trail = obj.AddComponent<TrailRenderer>();
-            trail.time = 0.08f;
+            trail.time = 0.14f;
             trail.minVertexDistance = 0.03f;
-            trail.startWidth = Mathf.Max(0.035f, scale.x * 0.55f);
-            trail.endWidth = 0f;
+            trail.startWidth = Mathf.Max(0.065f, scale.x * 0.72f);
+            trail.endWidth = Mathf.Max(0.008f, scale.x * 0.08f);
             trail.material = RuntimeMaterialFactory.Create(objectName + "TrailMaterial", tint);
             trail.startColor = tint;
             trail.endColor = new Color(tint.r, tint.g, tint.b, 0f);

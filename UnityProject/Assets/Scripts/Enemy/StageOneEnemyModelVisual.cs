@@ -68,8 +68,36 @@ namespace PersiaWar.Unity2D5D
             if (sceneRoot == null)
                 return;
 
+            Renderer[] visibleRenderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            bool hasVisibleRenderer = false;
+            if (visibleRenderers != null)
+            {
+                for (int i = 0; i < visibleRenderers.Length; i++)
+                {
+                    Renderer renderer = visibleRenderers[i];
+                    if (renderer != null && renderer.enabled &&
+                        renderer.gameObject.activeInHierarchy &&
+                        renderer.bounds.size.sqrMagnitude > 0.0001f)
+                    {
+                        hasVisibleRenderer = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasVisibleRenderer)
+            {
+                const string reason = "imported enemy GLB has no active visible renderers; retaining the procedural 3D fallback.";
+                failed = true;
+                Destroy(sceneRoot);
+                Debug.LogWarning("PERSIA_STAGE1_ENEMY: " + AssetKey + " " + reason);
+                ModelFailed?.Invoke(reason);
+                return;
+            }
+
             legacyAnimation = animation;
             FitToHeight(sceneRoot, GetTargetHeight(AssetKey));
+            ApplyAlienFactionPalette(sceneRoot);
             sceneRoot.name = "PW_Imported_" + AssetKey;
 
             WeaponMount = FindSocket(sceneRoot.transform, "WeaponSocket", "RightHand", "mixamorig:RightHand");
@@ -101,6 +129,80 @@ namespace PersiaWar.Unity2D5D
             StartupCheckpoint.Set("StageOneImportedEnemy_" + AssetKey + "_Ready");
             SetLocomotion(false, false, 1f);
             ModelReady?.Invoke();
+        }
+
+        private void ApplyAlienFactionPalette(GameObject sceneRoot)
+        {
+            if (sceneRoot == null)
+                return;
+
+            // Tint multiplies the imported albedo instead of replacing it. This keeps
+            // the atlas/paint wear visible. Mechanical archetypes receive a true metal
+            // response (high metallic + smoothness); the organic humanoid stays matte.
+            Color tint;
+            Color emission;
+            float metallic;
+            float smoothness;
+            switch (AssetKey)
+            {
+                case "EnemyEyeDrone":
+                    tint = new Color(0.66f, 0.78f, 0.88f);   // brushed blue-steel
+                    emission = new Color(0.08f, 0.62f, 0.88f);
+                    metallic = 0.96f;
+                    smoothness = 0.78f;
+                    break;
+                case "EnemyQuadShell":
+                    tint = new Color(0.58f, 0.68f, 0.72f);   // graphite / titanium
+                    emission = new Color(0.08f, 0.42f, 0.50f);
+                    metallic = 0.98f;
+                    smoothness = 0.72f;
+                    break;
+                case "BossTrilobite":
+                    tint = new Color(0.70f, 0.58f, 0.78f);   // dark violet bio-metal
+                    emission = new Color(0.34f, 0.12f, 0.62f);
+                    metallic = 0.82f;
+                    smoothness = 0.64f;
+                    break;
+                default:
+                    tint = new Color(0.82f, 0.94f, 0.72f);   // muted living-armor green
+                    emission = new Color(0.10f, 0.22f, 0.08f);
+                    metallic = 0.12f;
+                    smoothness = 0.30f;
+                    break;
+            }
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null)
+                    continue;
+
+                Material[] materials = renderer.sharedMaterials;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null || !material.HasProperty("_Color"))
+                        continue;
+
+                    block.Clear();
+                    renderer.GetPropertyBlock(block, m);
+                    Color baseColor = material.GetColor("_Color");
+                    block.SetColor("_Color", new Color(
+                        baseColor.r * tint.r,
+                        baseColor.g * tint.g,
+                        baseColor.b * tint.b,
+                        baseColor.a));
+                    if (material.HasProperty("_Metallic"))
+                        block.SetFloat("_Metallic", metallic);
+                    if (material.HasProperty("_Glossiness"))
+                        block.SetFloat("_Glossiness", smoothness);
+                    if (material.HasProperty("_EmissionColor"))
+                        block.SetColor("_EmissionColor", emission * 0.08f);
+                    renderer.SetPropertyBlock(block, m);
+                }
+            }
         }
 
         private static float GetTargetHeight(string assetKey)
