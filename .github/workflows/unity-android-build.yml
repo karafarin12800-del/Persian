@@ -442,7 +442,7 @@ jobs:
           assert 'new Color(0.23f, 0.34f, 0.17f)' in bootstrap, 'Stage 1 Android grass must keep the new natural olive-green colour grade.'
           assert 'i % 5 == 0 ? 5.8f' in bootstrap and 'PersianFacadeTile_Left' in bootstrap and 'PersianFacadeTile_Right' in bootstrap, 'Stage 1 homes must include varied taller facades and Persian tile pilasters.'
           assert 'new Color(0.52f, 0.54f, 0.57f)' in bootstrap, 'Android asphalt must remain light gray.'
-          assert 'MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy"' in bootstrap and 'VehicleAlloyHub' in bootstrap and 'VehicleFrontHeadlamp_' in bootstrap and 'glassRemoved=true' in bootstrap, 'Stage 1 vehicles must include metallic alloy wheels, lighting and glazed windows.'
+          assert 'MakeStageOneMobilePbrMaterial("VehicleBrushedAlloy"' in bootstrap and 'VehicleAlloyHub' in bootstrap and 'VehicleFrontHeadlamp_' in bootstrap and 'glassRemoved=true' in bootstrap, 'Stage 1 vehicles must include metallic alloy wheels, lighting and glass-free bodywork.'
           assert 'BuildAndroidStreetFurniture();' in bootstrap and 'PW_TrafficSignPanel' in bootstrap and 'PW_BenchSeat' in bootstrap and 'PW_StreetBinBody' in bootstrap, 'Stage 1 must include batched road signs, benches and street bins.'
 
           enemy_ai = Path('UnityProject/Assets/Scripts/Enemy/EnemyChase.cs').read_text(encoding='utf-8')
@@ -520,8 +520,8 @@ jobs:
           assert 'UpdateMountedWeaponPose();' in weapon_source and 'weaponMount.InverseTransformDirection(worldForward)' in weapon_source, 'Initial weapon grip direction must be recalculated as the player heading changes after spawn.'
           assert 'weaponMount.InverseTransformDirection(transform.forward)' in weapon_source and 'Quaternion.LookRotation(localForward.normalized' in weapon_source, 'Rifle barrel must align to the character forward direction in hand space.'
           vehicle_finish = bootstrap[bootstrap.index('private void ApplyImportedVehicleFinish('):bootstrap.index('private void AddProceduralVehicleRubberWheels(')]
-          assert 'AddProceduralVehicleGlass(sceneRoot, assetKey)' in vehicle_finish and 'PersiaWarAndroidFade' in bootstrap and 'PW_TranslucentBlueAutomotiveGlass_' in bootstrap and 'FrontWindshield' in bootstrap, 'Vehicles without tagged glass meshes must receive visible translucent blue window geometry.'
-          assert 'glassNode' in vehicle_finish and 'nodeName.Contains("windscreen")' in vehicle_finish and 'new Color(0.012f, 0.032f, 0.048f, 1f)' in vehicle_finish, 'Imported cars must tint glass using both mesh-node and material names.'
+          assert 'renderer.enabled = false;' in vehicle_finish and 'glassRemoved=true' in bootstrap and 'AddProceduralVehicleGlass(sceneRoot, assetKey)' not in vehicle_finish, 'Vehicle glazing must be removed rather than rendered as floating panes.'
+          assert 'nodeName.Contains("window")' in vehicle_finish and 'renderer.enabled = false;' in vehicle_finish, 'Imported vehicle window meshes must be hidden.'
           assert 'ApplyImportedVehicleFinish(sceneRoot, vehicleStyle, assetKey);' in bootstrap and 'bodyPaints' in bootstrap and 'materialName.Contains("rubber")' in bootstrap and 'AddProceduralVehicleRubberWheels(sceneRoot, assetKey);' in bootstrap and 'PW_BlackRubberTyre_' in bootstrap, 'Imported vehicles must receive individual body paint and visible black tyres even when GLB wheel materials are not named.'
           assert 'DrawMenuBackdrop();' in camera_flow and 'command-centre identity' in camera_flow and 'Screen.height * 0.88f' in camera_flow, 'All lobby menus must share the new dark navy/teal command-centre visual system.'
           assert 'CreateStageTwoDirtTexture()' in bootstrap and 'stageTwoRequested ? 26f : 1f' in bootstrap and 'PW_StageTwo_DetailedEarth' in bootstrap, 'Stage 2 ground must use a tiled detailed earth texture instead of flat brown.'
