@@ -2777,12 +2777,20 @@ namespace PersiaWar.Unity2D5D
                 Fill(new Rect(card.x, card.y, 4f * scale, card.height),
                     selected ? new Color(0.25f, 0.94f, 0.49f, 1f)
                     : new Color(0.36f, 0.46f, 0.52f, 0.8f));
-                GUI.Label(new Rect(card.x + 8f * scale, card.y + 8f * scale,
-                    card.width - 16f * scale, 36f * scale), CampaignWeaponLabels[i], menuBodyStyle);
-                string status = !available ? "LOCKED / NOT AN ENTRY WEAPON"
+                GUI.Label(new Rect(card.x + 8f * scale, card.y + 6f * scale,
+                    card.width - 16f * scale, 30f * scale), CampaignWeaponLabels[i], menuBodyStyle);
+
+                // The Stage 4 selector previously rendered text-only cards. Draw the
+                // same cached 3D weapon models used by the Armory so every choice has
+                // a visible, consistent preview, including locked reward weapons.
+                Rect modelRect = new Rect(card.x + 14f * scale, card.y + 35f * scale,
+                    card.width - 28f * scale, Mathf.Max(36f * scale, card.height - 75f * scale));
+                ModelPreview.Draw(modelRect, ArmoryModels[i]);
+
+                string status = !available ? "LOCKED"
                     : selected ? "SELECTED" : "TAP TO SELECT";
-                GUI.Label(new Rect(card.x + 8f * scale, card.y + 46f * scale,
-                    card.width - 16f * scale, 28f * scale), status, menuSmallStyle);
+                GUI.Label(new Rect(card.x + 8f * scale, card.yMax - 27f * scale,
+                    card.width - 16f * scale, 22f * scale), status, menuSmallStyle);
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none) && available)
                     SelectCampaignWeapon(i);
             }
