@@ -86,11 +86,8 @@ namespace PersiaWar.Unity2D5D
             movementLockUntil = Time.time + Mathf.Max(0f, spawnMovementLockSeconds);
 
             EnsureStablePhysics();
-            EnsurePlayerVisual();
+            EnsurePlayerVisual(heroIndex);
             EnsureGameplayComponents();
-            visual = GetComponentInChildren<StylizedCharacterVisual>(true);
-            if (visual != null)
-                visual.ConfigurePlayerHero(heroIndex);
             StartupCheckpoint.Set("PlayerPreparedForMatch");
         }
 
@@ -362,10 +359,26 @@ namespace PersiaWar.Unity2D5D
             if (grenadeController == null) grenadeController = gameObject.AddComponent<GrenadeController>();
         }
 
-        private void EnsurePlayerVisual()
+        private void EnsurePlayerVisual(int heroIndex = -1)
         {
+            // Match startup can happen before Start() on an activated player root.
+            // Persist the explicit match selection before Attach() reads PlayerPrefs,
+            // so its initial Configure call cannot silently replace the chosen hero
+            // with King (index 0).
+            int requestedHeroIndex = heroIndex >= 0
+                ? heroIndex
+                : PlayerPrefs.GetInt("PW.SelectedHero", 0);
+            requestedHeroIndex = Mathf.Clamp(requestedHeroIndex, 0, 5);
+
+            if (heroIndex >= 0 && PlayerPrefs.GetInt("PW.SelectedHero", 0) != requestedHeroIndex)
+            {
+                PlayerPrefs.SetInt("PW.SelectedHero", requestedHeroIndex);
+                PlayerPrefs.Save();
+            }
+
             visual = StylizedCharacterVisual.Attach(transform, true, 1);
-            visual.ConfigurePlayerHero(0);
+            visual.ConfigurePlayerHero(requestedHeroIndex);
+            StartupCheckpoint.Set("PlayerVisualHeroSelected_" + requestedHeroIndex);
         }
     }
 }
