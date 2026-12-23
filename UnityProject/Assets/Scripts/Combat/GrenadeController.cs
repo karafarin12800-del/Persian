@@ -63,7 +63,7 @@ namespace PersiaWar.Unity2D5D
                 {
                     float t = Mathf.Clamp01(elapsed / fuse);
                     grenade.transform.position = Vector3.Lerp(origin, target, t);
-                    grenade.transform.localScale = Vector3.one * (0.18f + 0.06f * Mathf.Sin(t * Mathf.PI));
+                    grenade.transform.localScale = Vector3.one * (1.0f + 0.12f * Mathf.Sin(t * Mathf.PI));
                 }
                 yield return null;
             }
@@ -116,23 +116,28 @@ namespace PersiaWar.Unity2D5D
 
         private static GameObject CreateRuntimeGrenade(Vector3 position)
         {
-#if UNITY_ANDROID
-            return AndroidSafeRuntimeFactory.CreateMarker(
-                "RuntimeGrenade",
-                position,
-                Vector3.one * 0.18f,
-                new Color(0.32f, 0.90f, 0.28f),
-                false);
-#else
-            GameObject grenade = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            // Use the detailed 3D fragmentation grenade on every platform.
+            // The old Android fallback was a flat SpriteRenderer marker.
+            GameObject grenade = ModelLibrary.Spawn(
+                ModelKind.Grenade, null, Vector3.zero, Quaternion.identity, 1f);
+            if (grenade == null)
+            {
+                grenade = new GameObject("RuntimeGrenade");
+                GameObject fallbackMesh = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                fallbackMesh.name = "GrenadeBodyFallback";
+                fallbackMesh.transform.SetParent(grenade.transform, false);
+                fallbackMesh.transform.localScale = Vector3.one * 0.20f;
+                Renderer fallbackRenderer = fallbackMesh.GetComponent<Renderer>();
+                if (fallbackRenderer != null)
+                    fallbackRenderer.sharedMaterial = RuntimeMaterialFactory.Create(
+                        "RuntimeGrenadeFallback", new Color(0.32f, 0.42f, 0.18f));
+                Collider fallbackCollider = fallbackMesh.GetComponent<Collider>();
+                if (fallbackCollider != null) Destroy(fallbackCollider);
+            }
             grenade.name = "RuntimeGrenade";
             grenade.transform.position = position;
-            grenade.transform.localScale = Vector3.one * 0.2f;
-
-            Collider collider = grenade.GetComponent<Collider>();
-            if (collider != null) Destroy(collider);
+            grenade.transform.localScale = Vector3.one;
             return grenade;
-#endif
         }
     }
 }

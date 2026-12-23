@@ -289,16 +289,35 @@ namespace PersiaWar.Unity2D5D
                         if (texture != null && to.HasProperty("_MainTex"))
                             to.SetTexture("_MainTex", texture);
 
+                        // glTF PBR stores its authored colour in baseColorFactor.
+                        // Some import shaders also expose a default white _Color; reading
+                        // that first erased the actual palette and made imported enemies,
+                        // trees and buildings appear chalk-white on Android.
                         Color tint = Color.white;
-                        if (from.HasProperty("_Color"))
-                            tint = from.GetColor("_Color");
+                        if (from.HasProperty("_BaseColorFactor"))
+                            tint = from.GetColor("_BaseColorFactor");
                         else if (from.HasProperty("_BaseColor"))
                             tint = from.GetColor("_BaseColor");
-                        else if (from.HasProperty("_BaseColorFactor"))
-                            tint = from.GetColor("_BaseColorFactor");
+                        else if (from.HasProperty("_Color"))
+                            tint = from.GetColor("_Color");
 
                         if (to.HasProperty("_Color"))
                             to.SetColor("_Color", tint);
+
+                        // Preserve the GLB metal/roughness response in the bundled mobile
+                        // shader instead of flattening every surface to the same diffuse look.
+                        float metallic = from.HasProperty("_Metallic")
+                            ? Mathf.Clamp01(from.GetFloat("_Metallic")) : 0f;
+                        float smoothness = 0.28f;
+                        if (from.HasProperty("_Glossiness"))
+                            smoothness = Mathf.Clamp01(from.GetFloat("_Glossiness"));
+                        else if (from.HasProperty("_Roughness"))
+                            smoothness = 1f - Mathf.Clamp01(from.GetFloat("_Roughness"));
+                        if (to.HasProperty("_Metallic"))
+                            to.SetFloat("_Metallic", metallic);
+                        if (to.HasProperty("_Glossiness"))
+                            to.SetFloat("_Glossiness", smoothness);
+
                         if (to.HasProperty("_EmissionColor") && from.HasProperty("_EmissionColor"))
                             to.SetColor("_EmissionColor", from.GetColor("_EmissionColor"));
                     }

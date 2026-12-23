@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -14,6 +15,9 @@ namespace PersiaWar.Unity2D5D
 
         private readonly Dictionary<string, int> kills = new Dictionary<string, int>();
         private readonly List<GameObject> bots = new List<GameObject>();
+        private Coroutine arenaBuildRoutine;
+        private EnemyChase[] cachedEnemies = System.Array.Empty<EnemyChase>();
+        private float nextEnemyRefreshTime;
         private Transform localPlayer;
         private bool finished;
 
@@ -33,25 +37,37 @@ namespace PersiaWar.Unity2D5D
 
         public void BeginArena(Transform player, int botCount)
         {
+            if (arenaBuildRoutine != null)
+                StopCoroutine(arenaBuildRoutine);
+            arenaBuildRoutine = StartCoroutine(BeginArenaRoutine(player, botCount));
+        }
+
+        private IEnumerator BeginArenaRoutine(Transform player, int botCount)
+        {
             ClearBots();
             kills.Clear();
+            cachedEnemies = System.Array.Empty<EnemyChase>();
+            nextEnemyRefreshTime = 0f;
             finished = false;
             LastLocalRank = 0;
             localPlayer = player;
             kills["YOU"] = 0;
             botCount = Mathf.Clamp(botCount, 0, 9);
+            EnemyChase[] spawnEnemies = FindObjectsByType<EnemyChase>(FindObjectsSortMode.None);
+            cachedEnemies = spawnEnemies;
+            nextEnemyRefreshTime = Time.time + 0.35f;
 
             for (int i = 0; i < botCount; i++)
             {
-                Vector3 position = FindBotSpawn(i, botCount);
+                Vector3 position = FindBotSpawn(i, botCount, spawnEnemies);
                 GameObject bot = new GameObject("StageTwo_AI_Competitor_" + (i + 1).ToString("00"));
                 bot.transform.position = position;
                 bot.transform.localScale = Vector3.one;
 
-                // Use the same six selectable hero designs as the local player instead
-                // of unrelated capsule/helmet placeholders. Each offline competitor
-                // selects one hero silhouette and applies its matching player palette.
-                int heroChoice = Random.Range(0, 6);
+                // AI competitors use the procedural hero variants. The playable
+                // imported Ardeshir GLB is memory-heavy and is reserved for the user.
+                // One competitor per frame keeps Android mesh/material creation bounded.
+                int heroChoice = Random.Range(1, 6);
                 StylizedCharacterVisual visual = StylizedCharacterVisual.Attach(bot.transform, true, 1);
                 if (visual != null)
                     visual.ConfigurePlayerHero(heroChoice);
@@ -60,12 +76,15 @@ namespace PersiaWar.Unity2D5D
                 brain.Configure(this, i + 1);
                 bots.Add(bot);
                 kills[brain.CompetitorId] = 0;
+
+                yield return null;
             }
 
+            arenaBuildRoutine = null;
             StartupCheckpoint.Set("StageTwoArenaBotsReady");
         }
 
-        private Vector3 FindBotSpawn(int index, int total)
+        private Vector3 FindBotSpawn(int index, int total, EnemyChase[] enemies)
         {
             // Assign each competitor a distinct map cell, then validate spacing from
             // the local player, existing competitors, aliens and solid world objects.
@@ -76,23 +95,23 @@ namespace PersiaWar.Unity2D5D
             float cellWidth = 168f / columns;
             float cellDepth = 168f / rows;
 
-            for (int attempt = 0; attempt < 48; attempt++)
+            for (int attempt = 0; attempt < 24; attempt++)
             {
                 Vector3 candidate = new Vector3(
                     -84f + (column + Random.Range(0.12f, 0.88f)) * cellWidth,
                     0f,
                     -84f + (row + Random.Range(0.12f, 0.88f)) * cellDepth);
-                if (IsBotSpawnClear(candidate, 14f, 10f, 8f))
+                if (IsBotSpawnClear(candidate, 14f, 10f, 8f, enemies))
                     return candidate;
             }
 
             // If the assigned cell is blocked or too close to the player, search
             // other map-wide positions without collapsing the lobby into one cluster.
-            for (int attempt = 0; attempt < 100; attempt++)
+            for (int attempt = 0; attempt < 48; attempt++)
             {
                 Vector3 candidate = new Vector3(
                     Random.Range(-82f, 82f), 0f, Random.Range(-82f, 82f));
-                if (IsBotSpawnClear(candidate, 14f, 10f, 8f))
+                if (IsBotSpawnClear(candidate, 14f, 10f, 8f, enemies))
                     return candidate;
             }
 
@@ -105,7 +124,7 @@ namespace PersiaWar.Unity2D5D
         }
 
         private bool IsBotSpawnClear(Vector3 candidate, float playerSpacing,
-            float competitorSpacing, float enemySpacing)
+            float competitorSpacing, float enemySpacing, EnemyChase[] enemies)
         {
             if (Physics.CheckSphere(candidate + Vector3.up, 0.45f, ~0,
                 QueryTriggerInteraction.Ignore))
@@ -122,8 +141,7 @@ namespace PersiaWar.Unity2D5D
                     return false;
             }
 
-            EnemyChase[] enemies = FindObjectsByType<EnemyChase>(FindObjectsSortMode.None);
-            for (int i = 0; i < enemies.Length; i++)
+            for (int i = 0; enemies != null && i < enemies.Length; i++)
             {
                 if (enemies[i] != null &&
                     Vector3.Distance(candidate, enemies[i].transform.position) < enemySpacing)
@@ -161,6 +179,33 @@ namespace PersiaWar.Unity2D5D
             if (string.IsNullOrEmpty(id)) return;
             if (!kills.ContainsKey(id)) kills[id] = 0;
             kills[id]++;
+        }
+
+        public EnemyChase FindNearestEnemy(Vector3 position, float maxDistance)
+        {
+            if (Time.time >= nextEnemyRefreshTime || cachedEnemies == null)
+            {
+                cachedEnemies = FindObjectsByType<EnemyChase>(FindObjectsSortMode.None);
+                nextEnemyRefreshTime = Time.time + 0.35f;
+            }
+
+            float nearestDistance = maxDistance * maxDistance;
+            EnemyChase nearest = null;
+            for (int i = 0; i < cachedEnemies.Length; i++)
+            {
+                EnemyChase candidate = cachedEnemies[i];
+                if (candidate == null || !candidate.isActiveAndEnabled)
+                    continue;
+
+                float distance = (candidate.transform.position - position).sqrMagnitude;
+                if (distance >= nearestDistance)
+                    continue;
+
+                nearestDistance = distance;
+                nearest = candidate;
+            }
+
+            return nearest;
         }
 
         public string GetLeaderboardText()
@@ -214,11 +259,18 @@ namespace PersiaWar.Unity2D5D
 
         public void ResetForStageChange()
         {
+            if (arenaBuildRoutine != null)
+            {
+                StopCoroutine(arenaBuildRoutine);
+                arenaBuildRoutine = null;
+            }
             ClearBots();
             kills.Clear();
             finished = false;
             LastLocalRank = 0;
             localPlayer = null;
+            cachedEnemies = System.Array.Empty<EnemyChase>();
+            nextEnemyRefreshTime = 0f;
         }
 
         private void ClearBots()

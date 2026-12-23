@@ -115,17 +115,28 @@ namespace PersiaWar.Unity2D5D
                 else
                     visual.Configure(false, archetype);
             }
-            if (transform.name.StartsWith("Enemy_W", System.StringComparison.Ordinal))
-                EnsureStageOneImportedEnemyVisual();
+            if (IsAlienEnemyName(transform.name))
+                EnsureSharedImportedAlienVisual();
             EnsureEnemyWeaponVisual();
             RemoveLegacyEnemyRangeIndicator();
         }
 
-        private void EnsureStageOneImportedEnemyVisual()
+        private static bool IsAlienEnemyName(string objectName)
         {
-            Renderer placeholder = GetComponent<Renderer>();
-            if (placeholder != null)
-                placeholder.enabled = false;
+            if (string.IsNullOrEmpty(objectName))
+                return false;
+
+            return objectName.StartsWith("Enemy_W", System.StringComparison.Ordinal) ||
+                   objectName.StartsWith("Alien_W", System.StringComparison.Ordinal) ||
+                   objectName.StartsWith("S3_Alien", System.StringComparison.Ordinal) ||
+                   objectName.StartsWith("S4_AlienTrooper_", System.StringComparison.Ordinal);
+        }
+
+        private void EnsureSharedImportedAlienVisual()
+        {
+            Renderer placeholderRenderer = GetComponent<Renderer>();
+            if (placeholderRenderer != null)
+                placeholderRenderer.enabled = false;
 
             if (importedStageOneModel == null)
             {
@@ -189,21 +200,17 @@ namespace PersiaWar.Unity2D5D
             bool stageTwoAlien = objectName.StartsWith("Alien_W", System.StringComparison.Ordinal);
             if (libraryCharacterRig != null) return;
 
-            CharacterStyle style;
-            if (stageOneAlien)
-                style = archetype == 1 ? CharacterStyle.AlienScout
-                    : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter;
-            else if (stageFourAlien)
-                style = CharacterStyle.AlienTrooper;
-            else if (stageThreeAlien)
-                style = archetype == 1 ? CharacterStyle.AlienScout
-                    : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter;
-            else if (stageTwoAlien)
-                style = archetype == 1 ? CharacterStyle.StageTwoAlienScout
-                    : archetype == 2 ? CharacterStyle.StageTwoAlienBrute : CharacterStyle.StageTwoAlienElite;
-            else
-                style = archetype == 1 ? CharacterStyle.Soldier
-                    : archetype == 2 ? CharacterStyle.RoyalScout : CharacterStyle.DesertKnight;
+            bool alienEnemy = stageOneAlien || stageTwoAlien || stageThreeAlien || stageFourAlien;
+            // Every campaign stage now uses the same three alien silhouettes and materials.
+            // StageOneEnemyModelVisual then replaces this safe procedural fallback with
+            // the same imported GLB faction models when the asset load succeeds.
+            CharacterStyle style = stageFourAlien
+                ? CharacterStyle.AlienTrooper
+                : alienEnemy
+                    ? (archetype == 1 ? CharacterStyle.AlienScout
+                        : archetype == 2 ? CharacterStyle.AlienBrute : CharacterStyle.AlienHunter)
+                    : (archetype == 1 ? CharacterStyle.Soldier
+                        : archetype == 2 ? CharacterStyle.RoyalScout : CharacterStyle.DesertKnight);
 
             // Enemy models receive world lighting and shadows but do not cast their
             // own realtime shadows in large waves, avoiding a large GPU shadow cost.
@@ -216,14 +223,6 @@ namespace PersiaWar.Unity2D5D
                 visual.gameObject.SetActive(false);
             if (stageOneAlien)
                 AttachStageOneHoverboard(created.transform, archetype);
-            if (stageTwoAlien)
-            {
-                // Stage 2's old capsule was only a placeholder body. Keep its
-                // collider/TargetHealth on the root, but hide the placeholder renderer.
-                Renderer placeholderRenderer = GetComponent<Renderer>();
-                if (placeholderRenderer != null)
-                    placeholderRenderer.enabled = false;
-            }
             libraryCharacterPositionInitialized = false;
         }
 
@@ -671,6 +670,17 @@ namespace PersiaWar.Unity2D5D
 
         private void UpdatePursuitMovement(Vector3 direction, float distance, bool hasLineOfSight)
         {
+            // Keep enemies from stacking into one another while converging on the player.
+            // A short-range separation force creates readable spacing without changing
+            // their target, attack range, or obstacle navigation.
+            Vector3 separation = CalculateCrowdSeparation();
+            if (separation.sqrMagnitude > 0.0001f)
+            {
+                Vector3 combined = direction + separation * 1.35f;
+                combined.y = 0f;
+                if (combined.sqrMagnitude > 0.0001f)
+                    direction = combined.normalized;
+            }
             if (navigationWaypointCount > 0 &&
                 HorizontalDistance(target.position, navigationTargetSnapshot) > 3f)
                 ClearNavigationPath();
@@ -717,6 +727,45 @@ namespace PersiaWar.Unity2D5D
 
             if (Time.time >= nextNavigationPlanTime)
                 PlanLocalRoute(direction, distance, hasLineOfSight);
+        }
+
+        private Vector3 CalculateCrowdSeparation()
+        {
+            const float separationRadius = 2.35f;
+            const float preferredGap = 1.65f;
+            int count = Physics.OverlapSphereNonAlloc(
+                transform.position + Vector3.up * 0.65f,
+                separationRadius,
+                movementHits,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            Vector3 force = Vector3.zero;
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = movementHits[i];
+                if (hit == null) continue;
+                EnemyChase other = hit.GetComponentInParent<EnemyChase>();
+                if (other == null || other == this || !other.isActiveAndEnabled) continue;
+
+                Vector3 away = transform.position - other.transform.position;
+                away.y = 0f;
+                float sqrDistance = away.sqrMagnitude;
+                if (sqrDistance < 0.0001f)
+                {
+                    // Stable, opposing lateral offsets prevent exact-position deadlocks.
+                    away = Vector3.Cross(Vector3.up, transform.forward);
+                    if ((GetInstanceID() & 1) != 0) away = -away;
+                    sqrDistance = away.sqrMagnitude;
+                }
+
+                float separation = Mathf.Sqrt(sqrDistance);
+                if (separation >= preferredGap) continue;
+                float strength = (preferredGap - separation) / preferredGap;
+                force += away.normalized * strength;
+            }
+
+            return force.sqrMagnitude > 1f ? force.normalized : force;
         }
 
         private void PlanLocalRoute(Vector3 direction, float distance, bool hasLineOfSight)

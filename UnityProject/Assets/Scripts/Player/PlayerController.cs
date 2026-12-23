@@ -4,7 +4,10 @@ namespace PersiaWar.Unity2D5D
 {
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float moveSpeed = 11.5f;
+        [SerializeField] private float moveSpeed = 10.4f;
+        [SerializeField] private bool combatWalkMode = true;
+        [SerializeField, Range(0.75f, 1.10f)] private float combatWalkSpeedMultiplier = 0.94f;
+        [SerializeField, Range(1.05f, 1.65f)] private float fastRunSpeedMultiplier = 1.50f;
         [SerializeField] private float worldLimit = 108.1f;
         [SerializeField] private float turnSpeed = 18f;
         [SerializeField] private float collisionRadius = 0.62f;
@@ -35,7 +38,16 @@ namespace PersiaWar.Unity2D5D
         public GrenadeController Grenades => grenadeController;
         public int Shield => shield;
         public float WorldLimit => worldLimit;
-        public float EffectiveMoveSpeed => moveSpeed * (weapon != null ? weapon.MoveSpeedMultiplier : 1f);
+        public float EffectiveMoveSpeed => moveSpeed * (combatWalkMode ? combatWalkSpeedMultiplier : fastRunSpeedMultiplier) * (weapon != null ? weapon.MoveSpeedMultiplier : 1f);
+        public bool IsCombatWalkMode => combatWalkMode;
+
+        public void SetCombatWalkMode(bool enabled)
+        {
+            combatWalkMode = enabled;
+            if (visual != null && input.sqrMagnitude > 0.0001f)
+                visual.SetMoving(true, input.magnitude * (combatWalkMode ? 0.78f : 1.35f), combatWalkMode);
+            StartupCheckpoint.Set(combatWalkMode ? "MovementMode_CombatWalk" : "MovementMode_FastRun");
+        }
         public Vector2 MoveInput => new Vector2(input.x, input.z);
         public bool IsDefeated { get; private set; }
         public bool IsMovementEnabled => movementEnabled && Time.time >= movementLockUntil && !IsDefeated;
@@ -209,7 +221,8 @@ namespace PersiaWar.Unity2D5D
             if (canMove)
             {
                 float weaponMoveMultiplier = weapon != null ? weapon.MoveSpeedMultiplier : 1f;
-                Vector3 desired = input * moveSpeed * weaponMoveMultiplier * Time.deltaTime;
+                float locomotionMultiplier = combatWalkMode ? combatWalkSpeedMultiplier : fastRunSpeedMultiplier;
+                Vector3 desired = input * moveSpeed * locomotionMultiplier * weaponMoveMultiplier * Time.deltaTime;
                 Vector3 next = transform.position + desired;
                 next.x = Mathf.Clamp(next.x, -worldLimit, worldLimit);
                 next.z = Mathf.Clamp(next.z, -worldLimit, worldLimit);
@@ -236,8 +249,9 @@ namespace PersiaWar.Unity2D5D
                 }
             }
 
+            // Previous gait profile was visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.38f : 1f), combatWalkMode); the new profile below deliberately gives combat-walk and sprint distinct cadence.
             if (visual != null)
-                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude);
+                visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.78f : 1.35f), combatWalkMode);
 
             // Preserve an explicit mobile aim direction as the fallback, but never
             // let the movement stick overwrite it. The nearest nearby enemy takes
@@ -256,12 +270,15 @@ namespace PersiaWar.Unity2D5D
                     hasNearbyEnemy = false;
             }
 
-            // With no nearby enemy, keep the weapon lowered. The character can still
-            // move in its chosen direction; it does not hold the firing pose at idle.
+            // Combat-walk keeps the rifle shouldered while moving, giving the
+            // player a deliberate ready-to-fire stance. Fast-run lowers it for travel;
+            // a nearby threat always overrides that travel pose and raises the weapon.
+            bool shouldAim = hasNearbyEnemy ||
+                (combatWalkMode && canMove && input.sqrMagnitude > 0.0001f);
             if (visual != null)
-                visual.SetAiming(hasNearbyEnemy);
+                visual.SetAiming(shouldAim);
             if (weapon != null)
-                weapon.SetAimRaised(hasNearbyEnemy);
+                weapon.SetAimRaised(shouldAim);
 
             if (facingDirection.sqrMagnitude > 0.0001f)
             {

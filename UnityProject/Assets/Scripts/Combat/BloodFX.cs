@@ -84,8 +84,14 @@ namespace PersiaWar.Unity2D5D
         {
             if (string.IsNullOrEmpty(objectName)) return BloodStyle.Red;
             string n = objectName.ToLowerInvariant();
-            if (n.Contains("craft") || n.Contains("hover") || n.Contains("drone")) return BloodStyle.Scorch;
-            if (n.Contains("alien") || n.StartsWith("s3_") || n.StartsWith("s4_")) return BloodStyle.AlienGoo;
+            // All hostile alien units use the same blue ichor, regardless of stage.
+            // Enemy_W is Stage 1, Alien_W is Stage 2, and S3_/S4_ are later-stage units.
+            if (n.Contains("alien") || n.StartsWith("enemy_w") ||
+                n.StartsWith("s3_") || n.StartsWith("s4_"))
+                return BloodStyle.AlienGoo;
+            // Non-alien vehicles/hovercraft retain their dark mechanical impact effect.
+            if (n.Contains("craft") || n.Contains("hover") || n.Contains("drone"))
+                return BloodStyle.Scorch;
             return BloodStyle.Red;
         }
 
@@ -241,7 +247,7 @@ namespace PersiaWar.Unity2D5D
             switch (style)
             {
                 case BloodStyle.AlienGoo:
-                    return new Color32(Clamp8(70f * shade), Clamp8(235f * shade), Clamp8(90f * shade), 235);
+                    return new Color32(Clamp8(24f * shade), Clamp8(132f * shade), Clamp8(255f * shade), 235);
                 case BloodStyle.Scorch:
                     return new Color32(Clamp8(18f * shade), Clamp8(16f * shade), Clamp8(15f * shade), 215);
                 case BloodStyle.Energy:

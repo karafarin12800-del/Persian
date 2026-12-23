@@ -41,3 +41,23 @@ The original GLB models and texture files are bundled into the application; ther
 ### Additional tree variation
 - Quaternius Textured LowPoly Trees — tree round, broad-canopy tree and pine GLBs: https://quaternius.itch.io/textured-lowpoly-trees
 - License: CC0. The three lightweight GLBs are bundled locally in StreamingAssets and shared across the eight Stage 1 tree roots; existing occlusion and collision roots are preserved.
+
+
+## Mint CC0 realistic vehicle models
+
+- Source: Mint free 3D vehicle library — https://mint.gg/
+- License: **CC0 1.0**, including commercial use; attribution is not required.
+- Five static standard glTF 2.0 GLB vehicle meshes are bundled locally in `UnityProject/Assets/StreamingAssets/PersianWarStageOne/`:
+  - 1990s Family Sedan
+  - Silver Luxury SUV
+  - Electric Pickup Truck
+  - Electric Delivery Van
+  - Supercar
+- Each selected model is approximately 18,600–19,950 triangles and includes three embedded texture images. The files are ordinary GLB/glTF 2.0, without Meshopt, KTX2 or Draco required extensions.
+- Source model pages:
+  - Sedan: https://mint.gg/3d-model/9d427c92b969bace14d6a8feaa822a13d56051478535ccf874cef4186a0c63f4
+  - SUV: https://mint.gg/3d-model/38b3b149411ead610c080575f6fa452e3200ccd548353f73524442b7cd57876b
+  - Pickup: https://mint.gg/3d-model/bf70f50f6a764a89d4dfcd3c117e847947750f05ed20ff01c21bbf51b8b43371
+  - Van: https://mint.gg/3d-model/c9af9356c88f4cb9d93891d597ad6efbbbce039c4082e62d17492d604bbe9a80
+  - Supercar: https://mint.gg/3d-model/aaf9f259c48b347ee9a6cd24e5f0cbcd5926c8b4fe7af542b1937079cbb38166
+- These are static environment props (not drivable vehicles); the meshes are loaded offline through the existing glTFast 6.14.1 runtime. They do not require new Unity packages or runtime network access.

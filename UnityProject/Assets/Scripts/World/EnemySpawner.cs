@@ -196,12 +196,14 @@ namespace PersiaWar.Unity2D5D
                     return;
                 }
 
-                // Wave spawning still respects all remaining bodies for spacing;
-                // only the final victory check ignores already-defeated corpses.
-                if (wave < 5 && enemies.Length <= 6 && !spawning)
+                // A new wave must not overlap the previous wave. The old <= 6
+                // threshold advanced the wave counter while several aliens were still
+                // alive, allowing all five waves (and the evacuation ship) to arrive
+                // much earlier than the intended full arena match.
+                if (wave < 5 && enemies.Length == 0 && !spawning)
                 {
                     spawning = true;
-                    Invoke(nameof(SpawnNextWave), 1f);
+                    Invoke(nameof(SpawnNextWave), Mathf.Max(2.5f, nextWaveDelay));
                 }
                 return;
             }
