@@ -2342,7 +2342,7 @@ namespace PersiaWar.Unity2D5D
                     Color tint = rubber
                         ? new Color(0.045f, 0.052f, 0.062f, 1f)
                         : glass
-                            ? new Color(0.012f, 0.032f, 0.048f, 1f)
+                            ? bodyPaint
                             : darkTrim
                                 ? new Color(0.10f, 0.12f, 0.14f, 1f)
                                 : alloy
@@ -2358,11 +2358,9 @@ namespace PersiaWar.Unity2D5D
                     if (material.HasProperty("_BaseColorFactor"))
                         material.SetColor("_BaseColorFactor", tint);
                     if (material.HasProperty("_Metallic"))
-                        material.SetFloat("_Metallic", rubber ? 0.01f : (glass ? 0.24f : (alloy ? 0.78f : 0.62f)));
+                        material.SetFloat("_Metallic", rubber ? 0.01f : (alloy ? 0.78f : 0.62f));
                     if (material.HasProperty("_Glossiness"))
-                        material.SetFloat("_Glossiness", rubber ? 0.16f : (glass ? 0.90f : (alloy ? 0.76f : 0.68f)));
-                    if (material.HasProperty("_Smoothness") && glass)
-                        material.SetFloat("_Smoothness", 0.90f);
+                        material.SetFloat("_Glossiness", rubber ? 0.16f : (alloy ? 0.76f : 0.68f));
                     materialCount++;
                 }
                 renderers[r].materials = materials;
