@@ -46,9 +46,7 @@ namespace PersiaWar.Unity2D5D
             public float lastRender;
             public float angle;
             public bool boundsReady;
-            public RiggedSoldierPreviewModel importedModel;
-            public GameObject fallbackModel;
-            public bool importedModelShown;
+            public CharacterRig heroRig;
             public bool hasRendered;
         }
 
@@ -86,10 +84,7 @@ namespace PersiaWar.Unity2D5D
             HeroEntry entry = preview.FindOrCreateHero(Mathf.Clamp(heroIndex, 0, 5), 256);
             if (entry == null) return;
             entry.lastRequest = Time.unscaledTime;
-            // IMGUI may request the portrait before LateUpdate has had a chance to
-            // render the newly-created RenderTexture. Render the guaranteed coloured
-            // 3D fallback immediately on the first paint so the hero card is never
-            // an empty rectangle while asynchronous GLB loading is in progress.
+            // Render the same custom 3D hero mesh used by the live player.
             if (entry.texture != null && !entry.hasRendered && preview.previewCamera != null)
             {
                 preview.RenderHeroEntry(entry);
@@ -217,164 +212,25 @@ namespace PersiaWar.Unity2D5D
             entry.pivot.transform.SetParent(rig, false);
             entry.pivot.transform.localPosition = new Vector3(100f + heroEntries.Count * 5f, 0f, 30f);
 
-            // Every selectable operator now uses a distinct rigged, animated soldier
-            // model from the same CC-BY 4.0 set. Shared scale and skeleton keep the
-            // carousel visually consistent instead of mixing one imported soldier
-            // with five unrelated procedural silhouettes.
-            string[] soldierFiles =
+            // The six preview cards and the in-game operator now use the same
+            // CharacterModelFactory mapping. No generic soldier GLB can replace
+            // the dedicated Ardeshir/Anahita/Pars Guard/Scout/Warrior/Knight models.
+            CharacterStyle style = CharacterModelFactory.GetPlayableHeroStyle(index);
+            entry.heroRig = CharacterModelFactory.Create(style, entry.pivot.transform, Vector3.zero, 1f);
+            if (entry.heroRig != null)
             {
-                "InfantrySoldier.glb",   // KING ARDESHIR
-                "CombatMedic.glb",       // ANAHITA
-                "TankCrewman.glb",       // PARS GUARD
-                "JungleScout.glb",       // ROYAL SCOUT
-                "NavySailor.glb",        // SILK WARRIOR
-                "DesertSoldier.glb"      // DESERT KNIGHT
-            };
-            entry.importedModel = entry.pivot.AddComponent<RiggedSoldierPreviewModel>();
-            entry.importedModel.BeginLoad(entry.pivot.transform, soldierFiles[Mathf.Clamp(index, 0, soldierFiles.Length - 1)]);
-
-            // Always create a self-contained coloured 3D operator from Unity
-            // primitives first. This does not depend on GLTFast, StreamingAssets,
-            // CharacterModelFactory shaders or imported animation clips, so a menu
-            // can never degrade to an empty black viewport on Android.
-            entry.fallbackModel = CreateGuaranteedPreviewOperator(entry.pivot.transform, index);
-            if (entry.fallbackModel != null)
-            {
-                SetLayerRecursive(entry.fallbackModel, PreviewLayer);
+                entry.heroRig.SetLocomotion(0f, true);
+                SetLayerRecursive(entry.pivot, PreviewLayer);
                 SetHeroBounds(entry);
             }
+            else
+            {
+                Debug.LogError("PersiaWar: failed to create selected hero preview for index " + index);
+            }
+
             entry.lastRequest = Time.unscaledTime;
             heroEntries.Add(entry);
             return entry;
-        }
-
-        private static Material PreviewMaterial(string name, Color color)
-        {
-            Material material = RuntimeMaterialFactory.Create(name, color);
-            if (material != null) return material;
-            Shader shader = Shader.Find("Unlit/Color");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-            return shader != null ? new Material(shader) { color = color, name = name } : null;
-        }
-
-        private static GameObject AddPreviewPart(Transform parent, string name, PrimitiveType primitive,
-            Vector3 position, Vector3 scale, Quaternion rotation, Material material)
-        {
-            GameObject part = GameObject.CreatePrimitive(primitive);
-            part.name = name;
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = position;
-            part.transform.localRotation = rotation;
-            part.transform.localScale = scale;
-            Collider collider = part.GetComponent<Collider>();
-            if (collider != null) UnityEngine.Object.Destroy(collider);
-            Renderer renderer = part.GetComponent<Renderer>();
-            if (renderer != null)
-            {
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-                renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            }
-            part.layer = PreviewLayer;
-            return part;
-        }
-
-        private static GameObject CreateGuaranteedPreviewOperator(Transform parent, int index)
-        {
-            if (parent == null) return null;
-
-            // Build this preview fallback from independent Unity meshes rather than
-            // CharacterModelFactory. That factory can return a rig whose materials
-            // are valid in gameplay but invisible in the isolated menu camera.
-            // The six bundled GLBs above replace this full-body fallback only after
-            // their import has produced real visible renderers.
-            // This guarantees a coloured 3D operator even while an asset is loading.
-            Color[] fabrics =
-            {
-                new Color(0.075f, 0.16f, 0.12f), new Color(0.10f, 0.16f, 0.25f),
-                new Color(0.48f, 0.34f, 0.18f), new Color(0.12f, 0.25f, 0.16f),
-                new Color(0.22f, 0.12f, 0.16f), new Color(0.30f, 0.27f, 0.20f)
-            };
-            Color fabric = fabrics[Mathf.Clamp(index, 0, fabrics.Length - 1)];
-            Material cloth = PreviewMaterial("PW_OperatorPreview_Cloth_" + index, fabric);
-            Material armor = PreviewMaterial("PW_OperatorPreview_Armor_" + index,
-                Color.Lerp(fabric, new Color(0.045f, 0.065f, 0.075f), 0.45f));
-            Material skin = PreviewMaterial("PW_OperatorPreview_Skin", new Color(0.66f, 0.43f, 0.31f));
-            Material metal = PreviewMaterial("PW_OperatorPreview_Metal", new Color(0.42f, 0.48f, 0.52f));
-            Material boots = PreviewMaterial("PW_OperatorPreview_Boots", new Color(0.055f, 0.045f, 0.035f));
-            Material visor = PreviewMaterial("PW_OperatorPreview_Visor", new Color(0.025f, 0.075f, 0.095f));
-
-            GameObject root = new GameObject("PW_Visible3DOperatorFallback_" + index);
-            root.transform.SetParent(parent, false);
-            root.transform.localPosition = Vector3.zero;
-            root.transform.localRotation = Quaternion.identity;
-            root.transform.localScale = Vector3.one;
-
-            AddPreviewPart(root.transform, "Torso", PrimitiveType.Cube,
-                new Vector3(0f, 0.99f, 0f), new Vector3(0.52f, 0.62f, 0.30f), Quaternion.identity, cloth);
-            AddPreviewPart(root.transform, "BallisticVest", PrimitiveType.Cube,
-                new Vector3(0f, 1.02f, 0.165f), new Vector3(0.43f, 0.48f, 0.09f), Quaternion.identity, armor);
-            AddPreviewPart(root.transform, "ChestPlate", PrimitiveType.Cube,
-                new Vector3(0f, 1.13f, 0.222f), new Vector3(0.27f, 0.25f, 0.025f), Quaternion.identity, metal);
-            AddPreviewPart(root.transform, "Neck", PrimitiveType.Cylinder,
-                new Vector3(0f, 1.34f, 0f), new Vector3(0.13f, 0.10f, 0.13f), Quaternion.identity, skin);
-            AddPreviewPart(root.transform, "Head", PrimitiveType.Sphere,
-                new Vector3(0f, 1.51f, 0f), new Vector3(0.255f, 0.30f, 0.24f), Quaternion.identity, skin);
-            AddPreviewPart(root.transform, "Helmet", PrimitiveType.Sphere,
-                new Vector3(0f, 1.64f, 0f), new Vector3(0.31f, 0.22f, 0.29f), Quaternion.identity, armor);
-            AddPreviewPart(root.transform, "Visor", PrimitiveType.Cube,
-                new Vector3(0f, 1.55f, 0.218f), new Vector3(0.30f, 0.07f, 0.025f), Quaternion.identity, visor);
-
-            AddPreviewPart(root.transform, "LeftShoulder", PrimitiveType.Sphere,
-                new Vector3(-0.34f, 1.20f, 0f), new Vector3(0.22f, 0.19f, 0.22f), Quaternion.identity, armor);
-            AddPreviewPart(root.transform, "RightShoulder", PrimitiveType.Sphere,
-                new Vector3(0.34f, 1.20f, 0f), new Vector3(0.22f, 0.19f, 0.22f), Quaternion.identity, armor);
-            AddPreviewPart(root.transform, "LeftArm", PrimitiveType.Capsule,
-                new Vector3(-0.39f, 0.97f, 0.02f), new Vector3(0.13f, 0.32f, 0.13f),
-                Quaternion.Euler(0f, 0f, -13f), cloth);
-            AddPreviewPart(root.transform, "RightArm", PrimitiveType.Capsule,
-                new Vector3(0.39f, 0.97f, 0.02f), new Vector3(0.13f, 0.32f, 0.13f),
-                Quaternion.Euler(0f, 0f, 13f), cloth);
-            AddPreviewPart(root.transform, "LeftForearm", PrimitiveType.Capsule,
-                new Vector3(-0.45f, 0.72f, 0.10f), new Vector3(0.115f, 0.25f, 0.12f),
-                Quaternion.Euler(0f, 0f, -7f), armor);
-            AddPreviewPart(root.transform, "RightForearm", PrimitiveType.Capsule,
-                new Vector3(0.45f, 0.72f, 0.10f), new Vector3(0.115f, 0.25f, 0.12f),
-                Quaternion.Euler(0f, 0f, 7f), armor);
-            AddPreviewPart(root.transform, "LeftHand", PrimitiveType.Sphere,
-                new Vector3(-0.45f, 0.56f, 0.12f), new Vector3(0.13f, 0.13f, 0.13f), Quaternion.identity, skin);
-            AddPreviewPart(root.transform, "RightHand", PrimitiveType.Sphere,
-                new Vector3(0.45f, 0.56f, 0.12f), new Vector3(0.13f, 0.13f, 0.13f), Quaternion.identity, skin);
-
-            AddPreviewPart(root.transform, "Belt", PrimitiveType.Cube,
-                new Vector3(0f, 0.72f, 0.015f), new Vector3(0.50f, 0.10f, 0.34f), Quaternion.identity, boots);
-            AddPreviewPart(root.transform, "LeftPouch", PrimitiveType.Cube,
-                new Vector3(-0.19f, 0.83f, 0.20f), new Vector3(0.12f, 0.16f, 0.09f), Quaternion.identity, armor);
-            AddPreviewPart(root.transform, "RightPouch", PrimitiveType.Cube,
-                new Vector3(0.19f, 0.83f, 0.20f), new Vector3(0.12f, 0.16f, 0.09f), Quaternion.identity, armor);
-
-            AddPreviewPart(root.transform, "LeftLeg", PrimitiveType.Capsule,
-                new Vector3(-0.15f, 0.34f, 0f), new Vector3(0.16f, 0.34f, 0.17f), Quaternion.identity, cloth);
-            AddPreviewPart(root.transform, "RightLeg", PrimitiveType.Capsule,
-                new Vector3(0.15f, 0.34f, 0f), new Vector3(0.16f, 0.34f, 0.17f), Quaternion.identity, cloth);
-            AddPreviewPart(root.transform, "LeftBoot", PrimitiveType.Cube,
-                new Vector3(-0.15f, 0.07f, 0.075f), new Vector3(0.24f, 0.13f, 0.36f), Quaternion.identity, boots);
-            AddPreviewPart(root.transform, "RightBoot", PrimitiveType.Cube,
-                new Vector3(0.15f, 0.07f, 0.075f), new Vector3(0.24f, 0.13f, 0.36f), Quaternion.identity, boots);
-
-            // A readable rifle silhouette on the operator preview ties the weapon
-            // selection pose together and distinguishes the six operator cards.
-            AddPreviewPart(root.transform, "PreviewRifleReceiver", PrimitiveType.Cube,
-                new Vector3(0.24f, 0.91f, 0.28f), new Vector3(0.075f, 0.075f, 0.42f),
-                Quaternion.Euler(0f, 0f, -8f), metal);
-            AddPreviewPart(root.transform, "PreviewRifleBarrel", PrimitiveType.Cylinder,
-                new Vector3(0.24f, 0.91f, 0.53f), new Vector3(0.025f, 0.19f, 0.025f),
-                Quaternion.Euler(90f, 0f, 0f), metal);
-
-            SetLayerRecursive(root, PreviewLayer);
-            return root;
         }
 
         private static void SetLayerRecursive(GameObject root, int layer)
@@ -481,30 +337,8 @@ namespace PersiaWar.Unity2D5D
 
         private void RenderHeroEntry(HeroEntry entry)
         {
-            bool importedReady = entry.importedModel != null &&
-                entry.importedModel.IsReady && !entry.importedModel.Failed;
-            if (entry.importedModel != null && entry.importedModel.Failed)
-            {
-                Debug.LogWarning("PERSIA HERO PREVIEW: imported operator failed; using the visible 3D fallback.");
-                entry.importedModel = null;
-            }
-
-            if (importedReady && !entry.importedModelShown)
-            {
-                if (entry.fallbackModel != null)
-                {
-                    entry.fallbackModel.SetActive(false);
-                    Destroy(entry.fallbackModel);
-                    entry.fallbackModel = null;
-                }
-                entry.importedModelShown = true;
-                entry.boundsReady = false;
-                SetLayerRecursive(entry.pivot, PreviewLayer);
-            }
-            else if (!importedReady && entry.fallbackModel != null)
-            {
-                entry.fallbackModel.SetActive(true);
-            }
+            if (entry == null || entry.pivot == null || previewCamera == null)
+                return;
 
             if (!entry.boundsReady)
             {
@@ -522,10 +356,6 @@ namespace PersiaWar.Unity2D5D
             previewCamera.orthographicSize = Mathf.Clamp(entry.radius * 1.08f, 1.10f, 2.25f);
             previewCamera.targetTexture = entry.texture;
 
-            // Preview renders can run while the battlefield has a night/dark ambient
-            // profile active. The Standard character shader then loses its fill light
-            // and produces black silhouettes. Override only for this synchronous
-            // off-screen render, then restore the live game's ambient settings.
             UnityEngine.Rendering.AmbientMode previousAmbientMode = RenderSettings.ambientMode;
             Color previousAmbientLight = RenderSettings.ambientLight;
             float previousAmbientIntensity = RenderSettings.ambientIntensity;
