@@ -285,24 +285,12 @@ namespace PersiaWar.Unity2D5D
         {
             if (parent == null) return null;
 
-            CharacterStyle fallbackStyle = index == 0 ? CharacterStyle.HeroArdeshir
-                : index == 1 ? CharacterStyle.HeroAnahita
-                : index == 2 ? CharacterStyle.Soldier
-                : index == 3 ? CharacterStyle.RoyalScout
-                : index == 4 ? CharacterStyle.SilkWarrior : CharacterStyle.DesertKnight;
-            CharacterRig nativeFallback = CharacterModelFactory.Create(
-                fallbackStyle, parent, Vector3.zero, 1f, false, true);
-            if (nativeFallback != null)
-            {
-                nativeFallback.weaponEquipped = true;
-                nativeFallback.twoHandedWeapon = true;
-                nativeFallback.aiming = true;
-                nativeFallback.moveSpeed01 = 0f;
-                return nativeFallback.gameObject;
-            }
-
-            // Final safety net: never leave the portrait RenderTexture empty even if
-            // the standard character factory cannot create a model on a low-tier device.
+            // Build this preview fallback from independent Unity meshes rather than
+            // CharacterModelFactory. That factory can return a rig whose materials
+            // are valid in gameplay but invisible in the isolated menu camera.
+            // The six bundled GLBs above replace this full-body fallback only after
+            // their import has produced real visible renderers.
+            // This guarantees a coloured 3D operator even while an asset is loading.
             Color[] fabrics =
             {
                 new Color(0.075f, 0.16f, 0.12f), new Color(0.10f, 0.16f, 0.25f),

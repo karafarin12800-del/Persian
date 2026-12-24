@@ -520,21 +520,60 @@ namespace PersiaWar.Unity2D5D
             Transform model = root.Find(modelName);
             if (model == null)
             {
+                // Remove only stale library models. Keep the built-in weapon parts
+                // enabled until a replacement mesh has actually been created.
                 for (int i = root.childCount - 1; i >= 0; i--)
                 {
                     Transform child = root.GetChild(i);
                     if (child != null && child.name.StartsWith("PW_"))
                         Destroy(child.gameObject);
                 }
-                model = ModelLibrary.AttachWeapon(root, kind, true, Vector3.zero, Quaternion.identity, 1f)?.transform;
+                GameObject spawned = ModelLibrary.Spawn(kind, root, Vector3.zero, Quaternion.identity, 1f);
+                model = spawned != null ? spawned.transform : null;
             }
 
-            if (model == null) return;
-            model.gameObject.SetActive(true);
-            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-                if (renderers[i] != null)
-                    renderers[i].enabled = renderers[i].transform == model || renderers[i].transform.IsChildOf(model);
+            if (model != null)
+            {
+                Renderer[] modelRenderers = model.GetComponentsInChildren<Renderer>(true);
+                bool hasUsableRenderer = false;
+                for (int i = 0; i < modelRenderers.Length; i++)
+                {
+                    if (modelRenderers[i] == null) continue;
+                    modelRenderers[i].enabled = true;
+                    hasUsableRenderer = true;
+                }
+                if (!hasUsableRenderer)
+                {
+                    Destroy(model.gameObject);
+                    model = null;
+                }
+            }
+
+            Renderer[] rootRenderers = root.GetComponentsInChildren<Renderer>(true);
+            if (model != null)
+            {
+                model.gameObject.SetActive(true);
+                for (int i = 0; i < rootRenderers.Length; i++)
+                {
+                    Renderer renderer = rootRenderers[i];
+                    if (renderer == null) continue;
+                    renderer.enabled = renderer.transform == model || renderer.transform.IsChildOf(model);
+                }
+                StartupCheckpoint.Set("WeaponLibraryMeshVisible_" + CurrentWeaponName);
+                return;
+            }
+
+            // Missing/unsupported mesh must never make the player's hands empty.
+            // These coloured fallback pieces are also switched by the active profile,
+            // so pistol/rifle/heavy and melee silhouettes still visibly change.
+            for (int i = 0; i < rootRenderers.Length; i++)
+            {
+                Renderer fallbackRenderer = rootRenderers[i];
+                if (fallbackRenderer == null) continue;
+                if (!fallbackRenderer.transform.name.StartsWith("PW_"))
+                    fallbackRenderer.enabled = true;
+            }
+            StartupCheckpoint.Set("WeaponProceduralFallbackVisible_" + CurrentWeaponName);
         }
 
         private void SetWeaponPart(string partName, bool visible, Vector3 localPosition, Vector3 localScale)

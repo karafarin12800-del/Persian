@@ -606,6 +606,7 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         if (sceneCamera == null) sceneCamera = Camera.main;
         CameraFollow25D cameraFollow = FindFirstObjectByType<CameraFollow25D>();
         if (cameraFollow != null) cameraFollow.enabled = false;
+        StageFourCameraShake.Reset(sceneCamera);
 
         // Do not cut straight to an outside shot: first show the character
         // automatically moving down the corridor and entering the little shuttle.
@@ -753,21 +754,16 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
                 escapeShuttle.rotation = Quaternion.Slerp(shuttleDockedRotation, shuttleStartRotation, detach);
             }
             if (sceneCamera != null)
-            {
-                // Never point the camera back into the interior during detachment.
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(wideLook);
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 22f, 65f), 0.16f);
             yield return null;
         }
 
         // The shuttle remains intact and the camera stays close enough to read its shape.
         Vector3 shuttleEnd = new Vector3(225f, 82f, 260f);
         if (sceneCamera != null)
-        {
-            sceneCamera.transform.position = wideCamera;
-            sceneCamera.transform.LookAt(wideLook);
-        }
+            FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                new Vector3(0f, 28f, 65f), 0.22f);
 
         float elapsed = 0f;
         const float shuttleFlightDuration = 5.0f;
@@ -781,11 +777,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
                 escapeShuttle.rotation = Quaternion.Slerp(shuttleStartRotation, shuttleEndRotation, flight);
             }
             if (sceneCamera != null)
-            {
-                // Lock the exterior establishing shot for the entire shuttle flight.
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(wideLook);
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return null;
         }
 
@@ -821,10 +814,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             if (chargeIndex < plantedBombs.Count && plantedBombs[chargeIndex] != null)
                 Destroy(plantedBombs[chargeIndex]);
             if (sceneCamera != null)
-            {
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(new Vector3(0f, 22f, 65f));
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return new WaitForSeconds(0.4f);
         }
 
@@ -836,10 +827,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             CreateBlast("S4_MothershipSecondaryDetonation_" + (secondaryIndex + 1),
                 new Vector3(0f, 34f, 10f), 4.5f, false);
             if (sceneCamera != null)
-            {
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(new Vector3(0f, 28f, 0f));
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return new WaitForSeconds(0.09f);
         }
 
@@ -852,10 +841,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         {
             coreHold += Time.deltaTime;
             if (sceneCamera != null)
-            {
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(new Vector3(0f, 28f, 0f));
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return null;
         }
         HideMothershipAfterFinalExplosion(coreBlast);
@@ -900,6 +887,22 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             flow.CompleteStageFourEscapeToMainMenu();
         else
             message = "STAGE 4 COMPLETE";
+    }
+
+    private void FrameMothershipAndShuttle(Camera camera, Vector3 referenceCamera,
+        Vector3 referenceLook, Vector3 mothershipFocus, float shuttleBlend)
+    {
+        if (camera == null) return;
+
+        Vector3 focus = mothershipFocus;
+        if (escapeShuttle != null && escapeShuttle.gameObject.activeInHierarchy)
+            focus = Vector3.Lerp(mothershipFocus, escapeShuttle.position, Mathf.Clamp01(shuttleBlend));
+
+        // Preserve the established wide-shot distance while shifting its focal point
+        // between the mothership and the shuttle, keeping both visible during detonation.
+        Vector3 cameraOffset = referenceCamera - referenceLook;
+        camera.transform.position = focus + cameraOffset;
+        camera.transform.LookAt(focus);
     }
 
     private Transform[] DetachShuttleIntoSixSections()
