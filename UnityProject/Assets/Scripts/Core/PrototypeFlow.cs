@@ -2007,8 +2007,7 @@ namespace PersiaWar.Unity2D5D
                 stageTwoLobbyPlayers = 1;
                 selectedStoreWeaponKind = PlayerPrefs.GetInt("PW.SelectedWeaponKind",
                     (int)WeaponController.WeaponKind.AssaultRifle);
-                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.Axe ||
-                    selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
+                if (!IsCampaignWeaponAvailable((WeaponController.WeaponKind)selectedStoreWeaponKind))
                     selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
                 spawnWorld = Vector2.zero;
                 spawnChosen = false;
@@ -2600,8 +2599,7 @@ namespace PersiaWar.Unity2D5D
                 spawnChosen = false;
                 selectedStoreWeaponKind = PlayerPrefs.GetInt(
                     "PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
-                if (selectedStoreWeaponKind == (int)WeaponController.WeaponKind.Axe ||
-                    selectedStoreWeaponKind == (int)WeaponController.WeaponKind.AlienSword)
+                if (!IsCampaignWeaponAvailable((WeaponController.WeaponKind)selectedStoreWeaponKind))
                     selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
                 mode = ScreenMode.WeaponSelect;
                 StartupCheckpoint.Set("StageFourHeroSelected_OpenWeaponSelection");
@@ -2633,11 +2631,19 @@ namespace PersiaWar.Unity2D5D
 
         private bool IsCampaignWeaponAvailable(WeaponController.WeaponKind kind)
         {
-            if (kind == WeaponController.WeaponKind.VoidRifle)
-                return PlayerPrefs.GetInt("PW.Reward.VoidRifle", 0) != 0;
-            if (kind == WeaponController.WeaponKind.AlienSword)
-                return PlayerPrefs.GetInt("PW.Reward.AlienSword", 0) != 0;
-            return true;
+            // Stage 4's first interior encounter requires a ranged loadout. Keep
+            // melee cards visible but locked there so the selector cannot promise
+            // an axe/sword that the match setup would later replace with a rifle.
+            if (stageNumber == 4 &&
+                (kind == WeaponController.WeaponKind.Axe || kind == WeaponController.WeaponKind.AlienSword))
+                return false;
+
+            // The story grants the axe during Stages 2-3. Outside that grant,
+            // premium weapons must pass the same ownership check as WeaponController.
+            if (kind == WeaponController.WeaponKind.Axe && stageNumber >= 2)
+                return true;
+
+            return IsArmoryWeaponOwned(GetArmoryIndex(kind));
         }
 
         private Rect GetWeaponSelectPanelRect()
@@ -2695,9 +2701,8 @@ namespace PersiaWar.Unity2D5D
             if (index < 0 || index >= CampaignWeaponChoices.Length) return;
             WeaponController.WeaponKind kind = CampaignWeaponChoices[index];
             if (!IsCampaignWeaponAvailable(kind)) return;
-            // Stage 4 opens with ranged combat. The owned sword remains available in-match,
-            // but is not offered as the sole weapon for the entry encounter.
-            if (stageNumber == 4 && kind == WeaponController.WeaponKind.AlienSword) return;
+            // Selection is accepted only when the same ownership/stage rule used
+            // by match activation can equip the exact chosen weapon.
             selectedStoreWeaponKind = (int)kind;
             StartupCheckpoint.Set("CampaignWeaponSelected_" + kind);
         }
@@ -2707,8 +2712,9 @@ namespace PersiaWar.Unity2D5D
             if (stageNumber != 4 || startingMatch) return;
             WeaponController.WeaponKind kind =
                 (WeaponController.WeaponKind)selectedStoreWeaponKind;
-            if (!IsCampaignWeaponAvailable(kind) || kind == WeaponController.WeaponKind.AlienSword)
+            if (!IsCampaignWeaponAvailable(kind))
                 kind = WeaponController.WeaponKind.AssaultRifle;
+            selectedStoreWeaponKind = (int)kind;
             PlayerPrefs.SetInt("PW.SelectedWeaponKind", (int)kind);
             PlayerPrefs.Save();
             spawnWorld = Vector2.zero;
@@ -2768,8 +2774,7 @@ namespace PersiaWar.Unity2D5D
             {
                 Rect card = GetWeaponSelectCardRect(i);
                 WeaponController.WeaponKind kind = CampaignWeaponChoices[i];
-                bool available = IsCampaignWeaponAvailable(kind) &&
-                    !(stageNumber == 4 && kind == WeaponController.WeaponKind.AlienSword);
+                bool available = IsCampaignWeaponAvailable(kind);
                 bool selected = selectedStoreWeaponKind == (int)kind;
                 Fill(card, selected
                     ? new Color(0.08f, 0.28f, 0.24f, 0.98f)
@@ -4294,15 +4299,15 @@ namespace PersiaWar.Unity2D5D
             {
                 WeaponController.WeaponKind selectedKind = (WeaponController.WeaponKind)
                     PlayerPrefs.GetInt("PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
-                if (!IsArmoryWeaponOwned(GetArmoryIndex(selectedKind)))
-                    selectedKind = WeaponController.WeaponKind.AssaultRifle;
-
-                // Stage 4 opens with ranged combat inside the mothership.
-                if (stageNumber == 4 && (selectedKind == WeaponController.WeaponKind.Axe ||
-                    selectedKind == WeaponController.WeaponKind.AlienSword))
+                if (!IsCampaignWeaponAvailable(selectedKind))
                     selectedKind = WeaponController.WeaponKind.AssaultRifle;
 
                 player.Weapon.SelectWeapon(selectedKind);
+                if (player.Weapon.CurrentWeapon == selectedKind)
+                    StartupCheckpoint.Set("CampaignWeaponEquipVerified_" + player.Weapon.CurrentWeaponName);
+                else
+                    StartupCheckpoint.Set("CampaignWeaponEquipMismatch_Selected_" + selectedKind +
+                        "_Actual_" + player.Weapon.CurrentWeapon);
             }
 
             StartupCheckpoint.Set("PlayerPreparedForMatch");

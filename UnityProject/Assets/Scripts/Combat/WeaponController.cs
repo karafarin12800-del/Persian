@@ -166,7 +166,12 @@ namespace PersiaWar.Unity2D5D
         {
             SaveFirearmAmmoState();
             if (!CanUseWeapon(selectedWeapon))
-                selectedWeapon = WeaponKind.AssaultRifle;
+            {
+                StartupCheckpoint.Set("WeaponSelectionRejected_" + selectedWeapon);
+                Debug.LogWarning("PERSIA_WEAPON: rejected unavailable loadout " + selectedWeapon +
+                    "; retaining " + weaponKind + " instead of silently substituting another weapon.");
+                return;
+            }
 
             bool changed = weaponKind != selectedWeapon || axeEquippedAsMelee != (selectedWeapon == WeaponKind.Axe);
             weaponKind = selectedWeapon;
@@ -176,6 +181,7 @@ namespace PersiaWar.Unity2D5D
             ApplyWeaponProfile(true);
             RefreshWeaponVisual();
             UpdateRangeIndicator();
+            StartupCheckpoint.Set("WeaponVisualEquipped_" + CurrentWeaponName);
 
             if (changed)
                 StartupCheckpoint.Set("WeaponSwitched_" + CurrentWeaponName);

@@ -360,7 +360,8 @@ namespace PersiaWar.Unity2D5D
                 mobileCharacterRig.aiming = false;
             }
             importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-            importedTacticalSoldier.BeginLoad(mobileModelRoot);
+            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[0]);
+            StartupCheckpoint.Set("AndroidSelectedHeroGLBRequested_" + HeroModelFiles[0]);
             if (sprite != null) sprite.enabled = mobileCharacterRig == null;
             if (shadowSprite != null) shadowSprite.enabled = mobileCharacterRig == null;
             StartupCheckpoint.Set("AndroidTacticalSoldierRequested");
@@ -451,6 +452,7 @@ namespace PersiaWar.Unity2D5D
             {
                 importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
                 importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex]);
+                StartupCheckpoint.Set("AndroidSelectedHeroGLBRequested_" + HeroModelFiles[heroIndex]);
             }
             if (sprite != null) sprite.enabled = mobileCharacterRig == null;
             if (shadowSprite != null) shadowSprite.enabled = mobileCharacterRig == null;

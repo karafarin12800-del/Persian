@@ -269,6 +269,8 @@ namespace PersiaWar.Unity2D5D
             if (ownerVisual != null)
                 ownerVisual.NotifyImportedCharacterReady();
             StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
+            if (!string.IsNullOrEmpty(externalFileName))
+                StartupCheckpoint.Set("AndroidSelectedHeroGLBReady_" + externalFileName);
         }
 
         private static void NormalizeImportedModelHeight(GameObject root, float targetHeight)
@@ -729,6 +731,8 @@ private static Texture2D CreateDetailTexture(string materialName)
         {
             Failed = true;
             loadRoutine = null;
+            if (!string.IsNullOrEmpty(externalFileName))
+                StartupCheckpoint.Set("AndroidSelectedHeroGLBFailed_" + externalFileName);
             Debug.LogWarning("PersiaWar: imported tactical soldier unavailable; keep the existing hero presentation. " + reason);
             if (modelSceneRoot != null)
             {
