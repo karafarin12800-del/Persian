@@ -250,27 +250,27 @@ namespace PersiaWar.Unity2D5D
             if (visual != null)
                 visual.SetMoving(canMove && input.sqrMagnitude > 0.0001f, input.magnitude * (combatWalkMode ? 0.78f : 1.35f), combatWalkMode);
 
-            // Preserve an explicit mobile aim direction as the fallback, but never
-            // let the movement stick overwrite it. The nearest nearby enemy takes
-            // priority so strafing/backpedalling keeps the character facing the threat.
+            // Auto-facing is allowed only for the target whose muzzle-to-body ray
+            // is unobstructed. NearestNearbyTarget is informational only: it can be
+            // behind a wall, tree, vehicle or any other solid object.
             Vector3 facingDirection = hasAimDirection ? aimDirection : input;
-            TargetHealth nearbyTarget = aim != null ? aim.NearestNearbyTarget : null;
-            bool hasNearbyEnemy = nearbyTarget != null &&
-                nearbyTarget.isActiveAndEnabled && nearbyTarget.CurrentHealth > 0;
-            if (hasNearbyEnemy)
+            TargetHealth visibleTarget = aim != null ? aim.CurrentTarget : null;
+            bool hasVisibleEnemy = visibleTarget != null &&
+                visibleTarget.isActiveAndEnabled && visibleTarget.CurrentHealth > 0;
+            if (hasVisibleEnemy)
             {
-                Vector3 targetDirection = nearbyTarget.transform.position - transform.position;
+                Vector3 targetDirection = visibleTarget.transform.position - transform.position;
                 targetDirection.y = 0f;
                 if (targetDirection.sqrMagnitude > 0.0001f)
                     facingDirection = targetDirection.normalized;
                 else
-                    hasNearbyEnemy = false;
+                    hasVisibleEnemy = false;
             }
 
             // Combat-walk keeps the rifle shouldered while moving, giving the
             // player a deliberate ready-to-fire stance. Fast-run lowers it for travel;
             // a nearby threat always overrides that travel pose and raises the weapon.
-            bool shouldAim = hasNearbyEnemy ||
+            bool shouldAim = hasVisibleEnemy ||
                 (combatWalkMode && canMove && input.sqrMagnitude > 0.0001f);
             if (visual != null)
                 visual.SetAiming(shouldAim);
