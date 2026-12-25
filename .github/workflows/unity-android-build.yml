@@ -575,7 +575,7 @@ jobs:
           arena_manager = (root / 'Combat/StageTwoArenaManager.cs').read_text(encoding='utf-8')
           arena_bot = (root / 'Combat/StageTwoBotCompetitor.cs').read_text(encoding='utf-8')
 
-          assert 'BeginArenaRoutine(' in arena_manager and 'yield return null;' in arena_manager and 'Random.Range(1, 6)' in arena_manager, 'Stage 2 AI competitors must build gradually and avoid loading the heavy playable soldier model.'
+          assert 'BeginArenaRoutine(' in arena_manager and 'yield return null;' in arena_manager and 'int competitorArchetype = 1 + (i % 3);' in arena_manager and 'bot.transform, false, competitorArchetype' in arena_manager and 'ConfigurePlayerHero(heroChoice)' not in arena_manager, 'Stage 2 AI competitors must build gradually with lightweight non-player rigs, not heavy imported playable soldier models.'
           assert 'FindNearestEnemy(' in arena_manager and 'cachedEnemies' in arena_manager and 'Physics.RaycastNonAlloc' in arena_bot, 'Stage 2 bots must share a bounded enemy snapshot and use non-allocating line-of-sight checks.'
 
           assert 'WeaponController.GetEffectiveRangeForKind(DroppedWeaponKind)' in enemy, 'Enemy weapon range must match player range by weapon kind.'
