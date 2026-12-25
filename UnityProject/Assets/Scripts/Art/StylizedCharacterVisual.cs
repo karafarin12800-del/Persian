@@ -103,6 +103,33 @@ namespace PersiaWar.Unity2D5D
             return visual;
         }
 
+        /// <summary>
+        /// Creates a full player-grade imported soldier for a Stage 2 competitor.
+        /// This bypasses Configure(false, ...) so the competitor never receives the
+        /// reduced enemy silhouette, while selecting a distinct authored hero model.
+        /// </summary>
+        public static StylizedCharacterVisual AttachPlayerHero(Transform owner, int heroIndex)
+        {
+            if (owner == null)
+                return null;
+
+            const string objectName = "PlayerVisual";
+            Transform existing = owner.Find(objectName);
+            StylizedCharacterVisual visual = existing != null
+                ? existing.GetComponent<StylizedCharacterVisual>()
+                : null;
+
+            if (visual == null)
+            {
+                GameObject root = new GameObject(objectName);
+                root.transform.SetParent(owner, false);
+                visual = root.AddComponent<StylizedCharacterVisual>();
+            }
+
+            visual.ConfigurePlayerHero(heroIndex);
+            return visual;
+        }
+
         public void Configure(bool isPlayer, int characterArchetype)
         {
             playerCharacter = isPlayer;
@@ -127,6 +154,7 @@ namespace PersiaWar.Unity2D5D
 
             EnsurePresentation();
             LoadCharacterSprite();
+            ApplyScale();
 
             int index = Mathf.Clamp(heroIndex, 0, 5);
             Color[] variants =
