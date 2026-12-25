@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using System.IO;
@@ -36,6 +37,25 @@ namespace PersiaWar.Unity2D5D
         private bool usingEmbeddedRigFallback;
         private float modelScaleMultiplier = 1f;
 
+        private static readonly Dictionary<string, SharedRigTemplate> SharedRigTemplates =
+            new Dictionary<string, SharedRigTemplate>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> RejectedExternalFiles =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static GameObject sharedRigCacheRoot;
+        private static bool sharedLoadInProgress;
+
+        private bool ownsSharedLoadSlot;
+        private string activeCacheKey;
+
+        private sealed class SharedRigTemplate
+        {
+            public GameObject Root;
+            public int[] WeaponMountPath;
+            // Keep the importer alive for the lifetime of the shared meshes and textures.
+            public GltfImport Import;
+        }
+
+
         public void BeginLoad(Transform parent)
         {
             BeginLoad(parent, null);
@@ -54,6 +74,27 @@ namespace PersiaWar.Unity2D5D
 
         private IEnumerator LoadModel(Transform parent)
         {
+            // One import at a time prevents nine simultaneous GLTFast allocations.
+            // Repeated hero types clone a validated shared hierarchy and reuse its
+            // meshes, materials, textures and animation clips.
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName) &&
+                RejectedExternalFiles.Contains(externalFileName))
+                usingEmbeddedRigFallback = true;
+
+            activeCacheKey = BuildCacheKey();
+            while (sharedLoadInProgress)
+                yield return null;
+
+            if (SharedRigTemplates.TryGetValue(activeCacheKey, out SharedRigTemplate cachedTemplate))
+            {
+                if (!BindSharedRig(cachedTemplate, parent))
+                    Fail("The cached tactical soldier hierarchy could not be cloned or its hand socket was missing.");
+                yield break;
+            }
+
+            sharedLoadInProgress = true;
+            ownsSharedLoadSlot = true;
+
             byte[] glbBytes = null;
             if (!string.IsNullOrEmpty(externalFileName) && !usingEmbeddedRigFallback)
             {
@@ -338,14 +379,125 @@ namespace PersiaWar.Unity2D5D
                 renderers[i].receiveShadows = true;
             }
 
+            // Move the first validated import into a persistent hidden template and
+            // instantiate an independent animated skeleton for this participant.
+            // Skinned meshes, textures, materials and animation clips remain shared.
+            int[] weaponMountPath = BuildChildIndexPath(modelSceneRoot.transform, WeaponMount);
+            if (weaponMountPath == null)
+            {
+                Fail("The imported soldier weapon mount is outside its scene hierarchy.");
+                yield break;
+            }
+
+            GameObject cacheRoot = EnsureSharedRigCacheRoot();
+            modelSceneRoot.transform.SetParent(cacheRoot.transform, false);
+            SharedRigTemplate template = new SharedRigTemplate
+            {
+                Root = modelSceneRoot,
+                WeaponMountPath = weaponMountPath,
+                Import = gltfImport
+            };
+            SharedRigTemplates[activeCacheKey] = template;
+            gltfImport = null; // owned by the shared cache; do not dispose it per player
+            modelSceneRoot = null;
+            WeaponMount = null;
+            legacyAnimation = null;
+            ReleaseSharedLoadSlot();
+
+            if (!BindSharedRig(template, parent))
+            {
+                Fail("The imported soldier template could not create a playable character instance.");
+                yield break;
+            }
+        }
+
+        private string BuildCacheKey()
+        {
+            string modelKey = usingEmbeddedRigFallback || string.IsNullOrEmpty(externalFileName)
+                ? "embedded-soldier"
+                : externalFileName;
+            return modelKey + "|" + Mathf.RoundToInt(modelScaleMultiplier * 100f);
+        }
+
+        private static GameObject EnsureSharedRigCacheRoot()
+        {
+            if (sharedRigCacheRoot == null)
+            {
+                sharedRigCacheRoot = new GameObject("PersiaWar_SharedSoldierRigCache");
+                DontDestroyOnLoad(sharedRigCacheRoot);
+                sharedRigCacheRoot.SetActive(false);
+            }
+            return sharedRigCacheRoot;
+        }
+
+        private void ReleaseSharedLoadSlot()
+        {
+            if (!ownsSharedLoadSlot)
+                return;
+            ownsSharedLoadSlot = false;
+            sharedLoadInProgress = false;
+        }
+
+        private static int[] BuildChildIndexPath(Transform root, Transform target)
+        {
+            if (root == null || target == null)
+                return null;
+
+            List<int> indices = new List<int>();
+            Transform current = target;
+            while (current != null && current != root)
+            {
+                indices.Insert(0, current.GetSiblingIndex());
+                current = current.parent;
+            }
+            if (current != root)
+                return null;
+            return indices.ToArray();
+        }
+
+        private static Transform ResolveChildIndexPath(Transform root, int[] indices)
+        {
+            if (root == null || indices == null)
+                return null;
+            Transform current = root;
+            for (int i = 0; i < indices.Length; i++)
+            {
+                int childIndex = indices[i];
+                if (childIndex < 0 || childIndex >= current.childCount)
+                    return null;
+                current = current.GetChild(childIndex);
+            }
+            return current;
+        }
+
+        private bool BindSharedRig(SharedRigTemplate template, Transform parent)
+        {
+            if (template == null || template.Root == null || parent == null)
+                return false;
+
+            modelSceneRoot = Instantiate(template.Root, parent, false);
+            modelSceneRoot.name = "ImportedTacticalSoldierScene";
+            WeaponMount = ResolveChildIndexPath(modelSceneRoot.transform, template.WeaponMountPath);
+            legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
+            if (WeaponMount == null)
+            {
+                Destroy(modelSceneRoot);
+                modelSceneRoot = null;
+                legacyAnimation = null;
+                return false;
+            }
+
             IsReady = true;
+            Failed = false;
             loadRoutine = null;
             StartupCheckpoint.Set("PlayerWeaponHandMountReady_" + WeaponMount.name);
+            StartupCheckpoint.Set("AndroidSharedTacticalSoldierInstanceReady");
             PlayLoop("idle");
+
             StylizedCharacterVisual ownerVisual = GetComponentInParent<StylizedCharacterVisual>();
             if (ownerVisual != null)
                 ownerVisual.NotifyImportedCharacterReady();
-            StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
+
             if (!string.IsNullOrEmpty(externalFileName))
             {
                 if (usingEmbeddedRigFallback)
@@ -353,6 +505,7 @@ namespace PersiaWar.Unity2D5D
                 else
                     StartupCheckpoint.Set("AndroidSelectedHeroGLBReady_" + externalFileName);
             }
+            return true;
         }
 
         private static Transform FindPalmOrWristDescendant(Transform armRoot)
@@ -849,6 +1002,10 @@ private static Texture2D CreateDetailTexture(string materialName)
 
         private void Fail(string reason)
         {
+            ReleaseSharedLoadSlot();
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName))
+                RejectedExternalFiles.Add(externalFileName);
+
             Debug.LogWarning("PersiaWar: selected external hero model rejected. " + reason);
             if (modelSceneRoot != null)
             {
@@ -884,6 +1041,7 @@ private static Texture2D CreateDetailTexture(string materialName)
 
         private void OnDestroy()
         {
+            ReleaseSharedLoadSlot();
             if (gltfImport != null)
             {
                 gltfImport.Dispose();
