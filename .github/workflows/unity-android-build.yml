@@ -219,7 +219,9 @@ jobs:
           assert 'PlayerWeaponPalmSocketResolved_' in tactical_soldier and 'WeaponPickupVisualRebound_' in weapon_source and 'PlayerHeldWeaponVisible_' in weapon_source, 'Weapon code must resolve a palm socket, rebind on pickup, and verify an active held-weapon renderer.'
 
           stage_two_arena = Path('UnityProject/Assets/Scripts/Combat/StageTwoArenaManager.cs').read_text(encoding='utf-8')
-          assert 'StylizedCharacterVisual.Attach(' in stage_two_arena and 'bot.transform, false, competitorArchetype' in stage_two_arena and 'ConfigurePlayerHero(heroChoice)' not in stage_two_arena, 'Stage 2 AI competitors must use lightweight non-player visuals instead of importing nine player GLBs.'
+          assert 'StylizedCharacterVisual.AttachPlayerHero(' in stage_two_arena and 'int botHeroIndex = i % 6;' in stage_two_arena and 'EnsureDetailedMobilePlayerCharacter(index)' in visual, 'Stage 2 rivals must use the same detailed imported 3D hero system as the local player.'
+          active_map = Path('app/src/main/java/com/persiawar2d/AdvancedThreeDRenderer.java').read_text(encoding='utf-8')
+          assert 'ArrayList<Park> parks' in active_map and 'for (Park park : parks)' in active_map and 'for (Tree tree : trees)' in active_map and '(worldX + 35f) * scale' in active_map and 'road.width * .5f' in active_map, 'Tactical map must use the live world geometry, exact square-world coordinates, park plots, trees and road widths.'
           aim_source = Path('UnityProject/Assets/Scripts/Combat/NearestTargetAim.cs').read_text(encoding='utf-8')
           assert 'IsPathClear(origin, GetAimPoint(candidate), candidate)' in aim_source and 'expectedTarget == null || hitTarget == expectedTarget' in aim_source and 'if (!Physics.Raycast' in aim_source, 'Aim target acquisition must require the first solid ray hit to be the exact intended enemy.'
           facing_start = player_controller.index('// Auto-facing is allowed only')
@@ -575,7 +577,8 @@ jobs:
           arena_manager = (root / 'Combat/StageTwoArenaManager.cs').read_text(encoding='utf-8')
           arena_bot = (root / 'Combat/StageTwoBotCompetitor.cs').read_text(encoding='utf-8')
 
-          assert 'BeginArenaRoutine(' in arena_manager and 'yield return null;' in arena_manager and 'int competitorArchetype = 1 + (i % 3);' in arena_manager and 'bot.transform, false, competitorArchetype' in arena_manager and 'ConfigurePlayerHero(heroChoice)' not in arena_manager, 'Stage 2 AI competitors must build gradually with lightweight non-player rigs, not heavy imported playable soldier models.'
+          assert 'BeginArenaRoutine(' in arena_manager and 'yield return null;' in arena_manager and 'int botHeroIndex = i % 6;' in arena_manager and 'StylizedCharacterVisual.AttachPlayerHero(' in arena_manager and 'Mathf.Clamp(botCount, 0, 9)' in arena_manager and 'bot.transform, false, competitorArchetype' not in arena_manager, 'Stage 2 must retain up to nine full player-grade competitors and build them incrementally.'
+          assert 'SharedRigTemplates' in tactical_soldier and 'while (sharedLoadInProgress)' in tactical_soldier and 'Instantiate(template.Root, parent, false)' in tactical_soldier, 'Full player soldier models must reuse a serialized shared rig cache instead of importing nine duplicate GLBs.'
           assert 'FindNearestEnemy(' in arena_manager and 'cachedEnemies' in arena_manager and 'Physics.RaycastNonAlloc' in arena_bot, 'Stage 2 bots must share a bounded enemy snapshot and use non-allocating line-of-sight checks.'
 
           assert 'WeaponController.GetEffectiveRangeForKind(DroppedWeaponKind)' in enemy, 'Enemy weapon range must match player range by weapon kind.'
