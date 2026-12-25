@@ -60,6 +60,7 @@ namespace PersiaWar.Unity2D5D
         private float recoilAmount;
         private Quaternion mountedGunGripRotation = Quaternion.identity;
         private bool aimRaised;
+        private bool awaitingImportedCharacter;
         private LineRenderer rangeRing;
         private const int RangeRingSegments = 64;
         private const float LightPistolRange = 7.5f;
@@ -408,6 +409,13 @@ namespace PersiaWar.Unity2D5D
         private void RefreshWeaponVisual()
         {
             if (gunRoot == null) return;
+            if (awaitingImportedCharacter && weaponMount == null)
+            {
+                gunRoot.gameObject.SetActive(false);
+                if (axeRoot != null) axeRoot.gameObject.SetActive(false);
+                if (swordRoot != null) swordRoot.gameObject.SetActive(false);
+                return;
+            }
 
             bool pistol = weaponKind == WeaponKind.LightPistol;
             bool heavy = weaponKind == WeaponKind.HeavyMachineGun;
@@ -439,14 +447,19 @@ namespace PersiaWar.Unity2D5D
                 }
                 else swordSwingTimer = 0f;
             }
-            gunRoot.localScale = Vector3.one * (heavy ? 1.08f : 1f);
+            // Make the held firearm legible from the Android isometric camera.
+            // Imported hero meshes are larger now, so scale the weapon silhouette
+            // modestly as well without letting the muzzle detach from the hand.
+            gunRoot.localScale = Vector3.one * (pistol ? 1.28f : (heavy ? 1.42f : 1.50f));
+            if (axeRoot != null) axeRoot.localScale = Vector3.one * 1.45f;
+            if (swordRoot != null) swordRoot.localScale = Vector3.one * 1.45f;
             // The weapon origin is its grip. Offset it slightly inside the palm and
             // vary the carry angle by weapon class; the right-hand bone drives the
             // socket while two-handed profiles keep the left hand on the foregrip.
             gunRestLocalPosition = weaponMount != null
-                ? (pistol ? new Vector3(0.006f, -0.006f, 0.020f)
-                    : (heavy ? new Vector3(0f, -0.018f, 0.048f)
-                        : new Vector3(0f, -0.012f, 0.038f)))
+                ? (pistol ? new Vector3(0.008f, -0.012f, 0.055f)
+                    : (heavy ? new Vector3(0f, -0.028f, 0.095f)
+                        : new Vector3(0f, -0.020f, 0.082f)))
                 : (pistol
                     ? new Vector3(0.24f, 0.93f, 0.33f)
                     : (heavy
@@ -815,6 +828,22 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        public void SetAwaitingImportedCharacter(bool awaiting)
+        {
+            awaitingImportedCharacter = awaiting;
+            if (awaiting)
+            {
+                // Do not display a floating gun beside the 2D loading portrait.
+                if (gunRoot != null) gunRoot.gameObject.SetActive(false);
+                if (axeRoot != null) axeRoot.gameObject.SetActive(false);
+                if (swordRoot != null) swordRoot.gameObject.SetActive(false);
+            }
+            else
+            {
+                RefreshWeaponVisual();
+            }
+        }
+
         public void RebindCharacterWeaponMount()
         {
             weaponMount = null;
@@ -836,13 +865,23 @@ namespace PersiaWar.Unity2D5D
             if (weaponMount != null)
                 return;
 
-            // Prefer the real imported operator's animated hand over any stale
-            // procedural CharacterRig left by the initial player prefab. This keeps
-            // the first weapon equipped at spawn on the same socket used after pickup.
+            // Prefer the real imported operator's animated hand. Until that rig is
+            // ready, hide all weapon roots rather than showing a gun floating at the
+            // player's world origin or attached to the removed procedural body.
             StylizedCharacterVisual importedVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
+            if (importedVisual != null && !importedVisual.UsesImportedCharacterModel &&
+                GetComponent<PlayerController>() != null)
+            {
+                awaitingImportedCharacter = true;
+                if (gunRoot != null) gunRoot.gameObject.SetActive(false);
+                if (axeRoot != null) axeRoot.gameObject.SetActive(false);
+                if (swordRoot != null) swordRoot.gameObject.SetActive(false);
+                return;
+            }
             if (importedVisual != null && importedVisual.UsesImportedCharacterModel &&
                 importedVisual.WeaponMount != null)
             {
+                awaitingImportedCharacter = false;
                 characterRig = null;
                 weaponMount = importedVisual.WeaponMount;
                 AttachWeaponRootsToMount();
