@@ -160,7 +160,13 @@ namespace PersiaWar.Unity2D5D
             // The weapon component is created before the asynchronous soldier GLB
             // finishes importing. Rebind immediately when the real hand bone exists
             // instead of leaving the rifle attached to the player root.
-            WeaponController weaponController = GetComponentInParent<WeaponController>();
+            // Resolve the player's own controller first. With imported previews and
+            // nested model roots, a broad parent lookup could otherwise rebind a stale
+            // weapon component; the live PlayerController is the authority for the rig.
+            PlayerController ownerPlayer = GetComponentInParent<PlayerController>();
+            WeaponController weaponController = ownerPlayer != null
+                ? ownerPlayer.Weapon
+                : GetComponentInParent<WeaponController>();
             if (weaponController != null)
                 weaponController.RebindCharacterWeaponMount();
 
@@ -367,7 +373,7 @@ namespace PersiaWar.Unity2D5D
                 weaponController.SetAwaitingImportedCharacter(true);
 
             importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex], 1.73f);
+            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex], 1.64f);
             StartupCheckpoint.Set("AndroidLegacyProceduralPlayerRigSkipped");
             StartupCheckpoint.Set("AndroidSelectedHeroGLBRequested_" + HeroModelFiles[heroIndex]);
         }
