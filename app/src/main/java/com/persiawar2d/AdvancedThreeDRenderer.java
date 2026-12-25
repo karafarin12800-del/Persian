@@ -666,7 +666,7 @@ public final class AdvancedThreeDRenderer implements GLSurfaceView.Renderer {
             float x2 = mapX(innerL, sx, building.x + building.w * .5f);
             float y2 = mapY(innerT, sz, building.z + building.d * .5f);
             int[] facades = {0xFFB88A5C, 0xFFA77B53, 0xFFC19A6A, 0xFF99714F};
-            p.setColor(facades[Math.floorMod(building.style, facades.length)]);
+            p.setColor(facades[(building.style % facades.length)]);
             c.drawRect(x1, y1, x2, y2, p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1f);
