@@ -576,6 +576,8 @@ jobs:
           flow = (root / 'Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           arena_manager = (root / 'Combat/StageTwoArenaManager.cs').read_text(encoding='utf-8')
           arena_bot = (root / 'Combat/StageTwoBotCompetitor.cs').read_text(encoding='utf-8')
+          tactical_soldier = (root / 'Art/TacticalSoldierRuntimeModel.cs').read_text(encoding='utf-8')
+          visual = (root / 'Art/StylizedCharacterVisual.cs').read_text(encoding='utf-8')
 
           assert 'BeginArenaRoutine(' in arena_manager and 'yield return null;' in arena_manager and 'int botHeroIndex = i % 6;' in arena_manager and 'StylizedCharacterVisual.AttachPlayerHero(' in arena_manager and 'Mathf.Clamp(botCount, 0, 9)' in arena_manager and 'bot.transform, false, competitorArchetype' not in arena_manager, 'Stage 2 must retain up to nine full player-grade competitors and build them incrementally.'
           assert 'SharedRigTemplates' in tactical_soldier and 'while (sharedLoadInProgress)' in tactical_soldier and 'Instantiate(template.Root, parent, false)' in tactical_soldier, 'Full player soldier models must reuse a serialized shared rig cache instead of importing nine duplicate GLBs.'
