@@ -786,6 +786,9 @@ private static Texture2D CreateDetailTexture(string materialName)
             loadRoutine = null;
             if (!string.IsNullOrEmpty(externalFileName))
                 StartupCheckpoint.Set("AndroidSelectedHeroGLBFailed_" + externalFileName);
+            StylizedCharacterVisual ownerVisual = GetComponentInParent<StylizedCharacterVisual>();
+            if (ownerVisual != null)
+                ownerVisual.NotifyImportedCharacterFailed();
             Debug.LogError("PersiaWar: both external hero and embedded animated soldier failed. " + reason);
         }
 
