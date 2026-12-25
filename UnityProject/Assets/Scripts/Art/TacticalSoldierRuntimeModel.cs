@@ -32,6 +32,8 @@ namespace PersiaWar.Unity2D5D
         private GameObject modelSceneRoot;
         private Coroutine loadRoutine;
         private string externalFileName;
+        private Transform loadParent;
+        private bool usingEmbeddedRigFallback;
 
         public void BeginLoad(Transform parent)
         {
@@ -43,13 +45,15 @@ namespace PersiaWar.Unity2D5D
             if (loadRoutine != null || IsReady || Failed || parent == null)
                 return;
             externalFileName = soldierFileName;
+            loadParent = parent;
+            usingEmbeddedRigFallback = false;
             loadRoutine = StartCoroutine(LoadModel(parent));
         }
 
         private IEnumerator LoadModel(Transform parent)
         {
             byte[] glbBytes = null;
-            if (!string.IsNullOrEmpty(externalFileName))
+            if (!string.IsNullOrEmpty(externalFileName) && !usingEmbeddedRigFallback)
             {
                 string url = Path.Combine(Application.streamingAssetsPath, "PersianCharacters/" + externalFileName);
                 using (UnityWebRequest request = UnityWebRequest.Get(url))
@@ -162,6 +166,27 @@ namespace PersiaWar.Unity2D5D
                 Fail("Imported GLB has no active visible renderer bounds.");
                 yield break;
             }
+
+            // The six StreamingAssets downloads are only acceptable as the playable
+            // hero when they contain a genuine skinned humanoid rig. A static low-poly
+            // mesh or a renderer with only a handful of bones is not a valid operator:
+            // fall back to the original bundled animated soldier instead of showing
+            // the rectangular procedural placeholder as the final player character.
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName))
+            {
+                SkinnedMeshRenderer[] skinnedMeshes = modelSceneRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                int maxBoneCount = 0;
+                for (int i = 0; i < skinnedMeshes.Length; i++)
+                    if (skinnedMeshes[i] != null && skinnedMeshes[i].bones != null)
+                        maxBoneCount = Mathf.Max(maxBoneCount, skinnedMeshes[i].bones.Length);
+                if (skinnedMeshes.Length == 0 || maxBoneCount < 15)
+                {
+                    Fail("Selected hero GLB is not a sufficiently rigged skinned humanoid (skinned renderers: " +
+                        skinnedMeshes.Length + ", max bones: " + maxBoneCount + ").");
+                    yield break;
+                }
+            }
+
             NormalizeImportedModelHeight(modelSceneRoot, 1.72f);
 
             legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
@@ -270,7 +295,12 @@ namespace PersiaWar.Unity2D5D
                 ownerVisual.NotifyImportedCharacterReady();
             StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
             if (!string.IsNullOrEmpty(externalFileName))
-                StartupCheckpoint.Set("AndroidSelectedHeroGLBReady_" + externalFileName);
+            {
+                if (usingEmbeddedRigFallback)
+                    StartupCheckpoint.Set("AndroidSelectedHeroEmbeddedRigReady_" + externalFileName);
+                else
+                    StartupCheckpoint.Set("AndroidSelectedHeroGLBReady_" + externalFileName);
+            }
         }
 
         private static void NormalizeImportedModelHeight(GameObject root, float targetHeight)
@@ -729,11 +759,7 @@ private static Texture2D CreateDetailTexture(string materialName)
 
         private void Fail(string reason)
         {
-            Failed = true;
-            loadRoutine = null;
-            if (!string.IsNullOrEmpty(externalFileName))
-                StartupCheckpoint.Set("AndroidSelectedHeroGLBFailed_" + externalFileName);
-            Debug.LogWarning("PersiaWar: imported tactical soldier unavailable; keep the existing hero presentation. " + reason);
+            Debug.LogWarning("PersiaWar: selected external hero model rejected. " + reason);
             if (modelSceneRoot != null)
             {
                 Destroy(modelSceneRoot);
@@ -744,6 +770,23 @@ private static Texture2D CreateDetailTexture(string materialName)
                 gltfImport.Dispose();
                 gltfImport = null;
             }
+
+            // Never leave the player on the box-built CharacterModelFactory stand-in
+            // merely because an external asset is missing or not truly rigged. Retry
+            // with the original animated soldier embedded in Resources/SoldierChunks.
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName) && loadParent != null)
+            {
+                usingEmbeddedRigFallback = true;
+                StartupCheckpoint.Set("AndroidSelectedHeroEmbeddedRigFallbackRequested_" + externalFileName);
+                loadRoutine = StartCoroutine(LoadModel(loadParent));
+                return;
+            }
+
+            Failed = true;
+            loadRoutine = null;
+            if (!string.IsNullOrEmpty(externalFileName))
+                StartupCheckpoint.Set("AndroidSelectedHeroGLBFailed_" + externalFileName);
+            Debug.LogError("PersiaWar: both external hero and embedded animated soldier failed. " + reason);
         }
 
         private void OnDestroy()
