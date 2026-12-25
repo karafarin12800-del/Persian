@@ -220,8 +220,10 @@ jobs:
 
           stage_two_arena = Path('UnityProject/Assets/Scripts/Combat/StageTwoArenaManager.cs').read_text(encoding='utf-8')
           assert 'StylizedCharacterVisual.AttachPlayerHero(' in stage_two_arena and 'int botHeroIndex = i % 6;' in stage_two_arena and 'EnsureDetailedMobilePlayerCharacter(index)' in visual, 'Stage 2 rivals must use the same detailed imported 3D hero system as the local player.'
-          active_map = Path('app/src/main/java/com/persiawar2d/AdvancedThreeDRenderer.java').read_text(encoding='utf-8')
-          assert 'ArrayList<Park> parks' in active_map and 'for (Park park : parks)' in active_map and 'for (Tree tree : trees)' in active_map and '(worldX + 35f) * scale' in active_map and 'road.width * .5f' in active_map, 'Tactical map must use the live world geometry, exact square-world coordinates, park plots, trees and road widths.'
+          stage_two_hud = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
+          stage_two_world = Path('UnityProject/Assets/Scripts/Core/GameBootstrap.cs').read_text(encoding='utf-8')
+          assert 'DrawStageTwoVillageWorldMap(rect, gameBootstrap)' in stage_two_hud and 'DrawStageTwoVillageFallbackMap(rect)' in stage_two_hud and 'DrawStageTwoMapSegment(' in stage_two_hud, 'Stage 2 live HUD map must use a world-aligned geometry renderer with a landing-screen fallback.'
+          assert 'StageTwoMapBuildingCenters' in stage_two_world and 'StageTwoMapRoadStarts' in stage_two_world and 'StageTwoMapGardenCenters' in stage_two_world and 'StageTwoMapFieldCenters' in stage_two_world and 'StageTwoMapTreePositions' in stage_two_world, 'Stage 2 map data must come from the actual generated building, road, garden, field and tree positions.'
           aim_source = Path('UnityProject/Assets/Scripts/Combat/NearestTargetAim.cs').read_text(encoding='utf-8')
           assert 'IsPathClear(origin, GetAimPoint(candidate), candidate)' in aim_source and 'expectedTarget == null || hitTarget == expectedTarget' in aim_source and 'if (!Physics.Raycast' in aim_source, 'Aim target acquisition must require the first solid ray hit to be the exact intended enemy.'
           facing_start = player_controller.index('// Auto-facing is allowed only')
