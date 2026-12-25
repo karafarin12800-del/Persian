@@ -69,6 +69,8 @@ namespace PersiaWar.Unity2D5D
         // 0 = village cluster, 1 = mirrored village, 2 = rotated village.
         private int stageTwoLayoutVariant;
         private bool startingMatch;
+        private bool weaponSelectionConfirmedForNextMatch;
+        private ScreenMode weaponSelectionReturnMode = ScreenMode.HeroSelect;
         private bool stageTwoLobbyRunning;
         private bool stageTwoLobbyReady;
         private int stageTwoLobbyPlayers = 1;
@@ -2534,32 +2536,40 @@ namespace PersiaWar.Unity2D5D
 
             if (stageNumber == 3)
             {
-                // Stage 3 has its own transport-arrival cinematic and authored landing.
-                // Retain the canonical entry coordinate; never ask the player to pick a map point.
+                // Stage 3 keeps its authored transport arrival and landing point.
                 spawnWorld = new Vector2(0f, -97f);
                 spawnChosen = true;
-                mode = ScreenMode.MainMenu;
                 StartupCheckpoint.Set("StageThreeHeroSelection_FixedTransportEntry");
-                StartMatch();
+                OpenCampaignWeaponSelection(ScreenMode.HeroSelect);
                 return;
             }
 
             if (stageNumber == 4)
             {
-                // Stage 4's arrival sequence positions the pilot inside the mothership.
-                // Keep its authored landing; no drop-map step is needed.
+                // Stage 4 keeps its authored mothership landing; only the loadout step
+                // is shared with the other campaign stages.
                 spawnWorld = Vector2.zero;
                 spawnChosen = false;
-                selectedStoreWeaponKind = PlayerPrefs.GetInt(
-                    "PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
-                if (!IsCampaignWeaponAvailable((WeaponController.WeaponKind)selectedStoreWeaponKind))
-                    selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
-                mode = ScreenMode.WeaponSelect;
-                StartupCheckpoint.Set("StageFourHeroSelected_OpenWeaponSelection");
+                OpenCampaignWeaponSelection(ScreenMode.HeroSelect);
                 return;
             }
 
             EnterDropMap();
+        }
+
+        private void OpenCampaignWeaponSelection(ScreenMode returnMode)
+        {
+            selectedStoreWeaponKind = PlayerPrefs.GetInt(
+                "PW.SelectedWeaponKind", (int)WeaponController.WeaponKind.AssaultRifle);
+            WeaponController.WeaponKind savedKind =
+                (WeaponController.WeaponKind)selectedStoreWeaponKind;
+            if (!IsCampaignWeaponAvailable(savedKind))
+                selectedStoreWeaponKind = (int)WeaponController.WeaponKind.AssaultRifle;
+
+            weaponSelectionReturnMode = returnMode;
+            weaponSelectionConfirmedForNextMatch = false;
+            mode = ScreenMode.WeaponSelect;
+            StartupCheckpoint.Set("Stage" + stageNumber + "_OpenCampaignWeaponSelection");
         }
 
         private static readonly WeaponController.WeaponKind[] CampaignWeaponChoices =
@@ -2662,18 +2672,31 @@ namespace PersiaWar.Unity2D5D
 
         private void StartStageFourWithSelectedLoadout()
         {
-            if (stageNumber != 4 || startingMatch) return;
+            // This is now the shared loadout confirmation path for every campaign
+            // stage. Keep the existing method name so older menu callbacks remain valid.
+            if (startingMatch || weaponSelectionConfirmedForNextMatch) return;
             WeaponController.WeaponKind kind =
                 (WeaponController.WeaponKind)selectedStoreWeaponKind;
             if (!IsCampaignWeaponAvailable(kind))
                 kind = WeaponController.WeaponKind.AssaultRifle;
+
             selectedStoreWeaponKind = (int)kind;
             PlayerPrefs.SetInt("PW.SelectedWeaponKind", (int)kind);
             PlayerPrefs.Save();
-            spawnWorld = Vector2.zero;
-            spawnChosen = true;
+
+            // Only Stage 4 overrides the spawn point; every other stage preserves
+            // the authored landing/drop point already selected by its own flow.
+            if (stageNumber == 4)
+            {
+                spawnWorld = Vector2.zero;
+                spawnChosen = true;
+            }
+
+            weaponSelectionConfirmedForNextMatch = true;
             mode = ScreenMode.MainMenu;
-            StartupCheckpoint.Set("StageFourLoadoutConfirmed_StartAtAuthoredEntry");
+            StartupCheckpoint.Set(stageNumber == 4
+                ? "StageFourLoadoutConfirmed_StartAtAuthoredEntry"
+                : "Stage" + stageNumber + "_LoadoutConfirmed_StartMatch");
             StartMatch();
         }
 
@@ -2694,8 +2717,8 @@ namespace PersiaWar.Unity2D5D
                 if (GetWeaponSelectBackRect().Contains(gui))
                 {
                     suppressMenuButtonClicksFrame = Time.frameCount;
-                    mode = ScreenMode.HeroSelect;
-                    StartupCheckpoint.Set("StageFourWeaponSelection_BackToHero");
+                    mode = weaponSelectionReturnMode;
+                    StartupCheckpoint.Set("Stage" + stageNumber + "_WeaponSelection_Back");
                     return;
                 }
                 for (int weapon = 0; weapon < CampaignWeaponChoices.Length; weapon++)
@@ -2718,10 +2741,11 @@ namespace PersiaWar.Unity2D5D
             Fill(panel, new Color(0.025f, 0.055f, 0.085f, 0.98f));
             Fill(new Rect(panel.x, panel.y, panel.width, 5f * scale), new Color(0.25f, 0.92f, 0.45f, 1f));
             GUI.Label(new Rect(panel.x + 18f * scale, panel.y + 12f * scale,
-                panel.width - 36f * scale, 42f * scale), "STAGE 4  •  SELECT YOUR WEAPON", menuHeaderStyle);
+                panel.width - 36f * scale, 42f * scale),
+                "STAGE " + stageNumber + "  •  SELECT YOUR WEAPON", menuHeaderStyle);
             GUI.Label(new Rect(panel.x + 18f * scale, panel.y + 54f * scale,
                 panel.width - 36f * scale, 28f * scale),
-                "Choose an owned weapon. The mothership arrival and landing stay unchanged.", menuSmallStyle);
+                "Choose an owned weapon. It will be equipped when this mission begins.", menuSmallStyle);
 
             for (int i = 0; i < CampaignWeaponChoices.Length; i++)
             {
@@ -2759,10 +2783,10 @@ namespace PersiaWar.Unity2D5D
                     System.Array.IndexOf(CampaignWeaponChoices, (WeaponController.WeaponKind)selectedStoreWeaponKind),
                     0, CampaignWeaponLabels.Length - 1)], menuSmallStyle);
 
-            if (DrawFantasyButton(GetWeaponSelectStartRect(), "START STAGE 4  ⚔", true))
+            if (DrawFantasyButton(GetWeaponSelectStartRect(), "START STAGE " + stageNumber + "  ⚔", true))
                 StartStageFourWithSelectedLoadout();
-            if (DrawFantasyButton(GetWeaponSelectBackRect(), "BACK TO PLAYER", false))
-                mode = ScreenMode.HeroSelect;
+            if (DrawFantasyButton(GetWeaponSelectBackRect(), "BACK", false))
+                mode = weaponSelectionReturnMode;
         }
 
         private void HandleHeroSelectTouches()
@@ -4094,6 +4118,15 @@ namespace PersiaWar.Unity2D5D
                 return;
             }
 
+            // Every campaign deployment now passes through the same loadout picker
+            // used successfully at Stage 4. A confirmed Stage 2 selection survives
+            // the simulated lobby and is consumed only when the match actually starts.
+            if (!weaponSelectionConfirmedForNextMatch)
+            {
+                OpenCampaignWeaponSelection(mode);
+                return;
+            }
+
             matchPaused = false;
             Time.timeScale = 1f;
             if (stageNumber == 2 && !stageTwoLobbyReady)
@@ -4101,6 +4134,8 @@ namespace PersiaWar.Unity2D5D
                 StartCoroutine(RunStageTwoLobby());
                 return;
             }
+
+            weaponSelectionConfirmedForNextMatch = false;
             StartCoroutine(BeginMatchSafely());
         }
 
