@@ -475,10 +475,16 @@ namespace PersiaWar.Unity2D5D
             // is normalized in world space first, then converted back to hand-local
             // scale so the hand does not inherit the hero's 1.73x enlargement.
             float handScale = GetWeaponHandScale();
-            float worldWeaponScale = pistol ? 0.68f : (heavy ? 0.62f : 0.60f);
+            // The Stage 4 imported-hero grip was the visual reference. The previous
+            // 0.60-0.68 world-scale cap made every other rifle look undersized in that
+            // same palm. Increase all firearm profiles together, keeping a modestly
+            // larger heavy receiver and scaling the melee props to match.
+            float worldWeaponScale = pistol ? 0.79f : (heavy ? 0.82f : 0.78f);
             gunRoot.localScale = Vector3.one * (worldWeaponScale / handScale);
-            if (axeRoot != null) axeRoot.localScale = Vector3.one * (0.72f / handScale);
-            if (swordRoot != null) swordRoot.localScale = Vector3.one * (0.72f / handScale);
+            if (axeRoot != null) axeRoot.localScale = Vector3.one * (0.84f / handScale);
+            if (swordRoot != null) swordRoot.localScale = Vector3.one * (0.84f / handScale);
+            StartupCheckpoint.Set("HeldWeaponWorldScale_" + weaponKind + "_" +
+                worldWeaponScale.ToString("0.00"));
 
             // ModelLibrary's authored rifle/pistol grip coordinates are known. Place
             // those coordinates over the centre of the right palm; previously the
