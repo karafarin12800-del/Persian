@@ -6,8 +6,7 @@ namespace PersiaWar.Unity2D5D
     /// <summary>
     /// Stage 1 visual-only environment asset pass. It preserves the authored house
     /// footprints/doors and all tree collision/occlusion colliders while upgrading
-    /// visible tree meshes and adding three Kenney residential houses plus two
-    /// Quaternius landmark buildings on unused blocks.
+    /// visible tree meshes and adding only the selected residential house assets.
     /// </summary>
     public sealed class StageOneImportedWorldAssets : MonoBehaviour
     {
@@ -34,7 +33,6 @@ namespace PersiaWar.Unity2D5D
             // colliders, minimap landmarks and interactive house interiors first.
             yield return null;
             ReplaceTreeMeshes();
-            SpawnLandmarkBuildings();
             SpawnResidentialHouses();
         }
 
@@ -160,52 +158,6 @@ namespace PersiaWar.Unity2D5D
             }
 
             StartupCheckpoint.Set("StageOneTreePaletteReady_" + assetKey + "_" + variant);
-        }
-
-        private void SpawnLandmarkBuildings()
-        {
-            // These are intentionally empty block centers in the original 30-house
-            // layout. Existing houses, doors, rescue room, loot positions and their
-            // collision footprints are not moved or replaced.
-            Vector3[] landmarks =
-            {
-                new Vector3(-7f, 0f, -79f),
-                new Vector3(-31f, 0f, -31f)
-            };
-
-            for (int i = 0; i < landmarks.Length; i++)
-            {
-                Vector3 position = landmarks[i];
-                position.y = bootstrap.GetStageOneVisualGroundHeight(position.x, position.z);
-
-                GameObject landmark = new GameObject("PW_ImportedDowntownLandmark_" + (i + 1));
-                landmark.transform.SetParent(worldRoot, false);
-                landmark.transform.position = Vector3.zero;
-
-                int index = i;
-                runtime.RequestModel(StageOneGltfRuntime.CityBuildingAsset, landmark.transform,
-                    (sceneRoot, animation) =>
-                    {
-                        FitSceneToHeight(sceneRoot, 10.4f);
-                        ApplyImportedHousePalette(sceneRoot, index + 3);
-                        sceneRoot.name = "PW_Quaternius_DowntownBuilding_Mesh";
-                        landmark.transform.position = position;
-                        landmark.transform.rotation = Quaternion.Euler(0f, index == 0 ? 90f : 0f, 0f);
-
-                        // One simple collider for the whole imported landmark. The
-                        // detailed source building has no per-trim colliders, so enemy
-                        // navigation and player movement get a bounded, predictable shape.
-                        BoxCollider collider = landmark.AddComponent<BoxCollider>();
-                        collider.center = new Vector3(0f, 5.2f, 0f);
-                        collider.size = new Vector3(7.7f, 10.4f, 9.0f);
-                        StartupCheckpoint.Set("StageOneLandmarkBuilding_" + (index + 1) + "_Ready");
-                    },
-                    reason =>
-                    {
-                        Debug.LogWarning("PERSIA_STAGE1_ASSETS: Downtown landmark not loaded; existing city houses remain unchanged. " + reason);
-                        Destroy(landmark);
-                    });
-            }
         }
 
         private void SpawnResidentialHouses()
