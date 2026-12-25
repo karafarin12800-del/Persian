@@ -3789,8 +3789,22 @@ namespace PersiaWar.Unity2D5D
             const float worldToMapScale = 1f / 192f;
             Fill(rect, new Color(0.52f, 0.42f, 0.30f, 1f));
 
-            // First plot actual green courtyard beds and field patches at the exact
-            // positions/sizes used by QueueAndroidBox in GameBootstrap.
+            // The lane map is drawn from the same start/end/width records used to
+            // generate the real dirt path mesh; no guessed waypoints or square dots.
+            int roadCount = Mathf.Min(world.StageTwoMapRoadStarts.Count,
+                Mathf.Min(world.StageTwoMapRoadEnds.Count, world.StageTwoMapRoadWidths.Count));
+            for (int i = 0; i < roadCount; i++)
+            {
+                Vector3 start = world.StageTwoMapRoadStarts[i];
+                Vector3 end = world.StageTwoMapRoadEnds[i];
+                float width = world.StageTwoMapRoadWidths[i];
+                DrawStageTwoMapSegment(rect, start, end, width + 0.7f,
+                    new Color(0.27f, 0.20f, 0.13f, 0.96f));
+                DrawStageTwoMapSegment(rect, start, end, width,
+                    new Color(0.66f, 0.53f, 0.37f, 1f));
+            }
+
+            // Plot the dirt lanes first, then the gardens/fields that sit above them in the generated world.
             for (int i = 0; i < world.StageTwoMapFieldCenters.Count &&
                  i < world.StageTwoMapFieldSizes.Count; i++)
             {
@@ -3809,21 +3823,6 @@ namespace PersiaWar.Unity2D5D
                 DrawStageTwoMapGroundPatch(rect, center, size,
                     new Color(0.16f, 0.36f, 0.13f, 1f),
                     new Color(0.28f, 0.48f, 0.18f, 1f));
-            }
-
-            // The lane map is drawn from the same start/end/width records used to
-            // generate the real dirt path mesh; no guessed waypoints or square dots.
-            int roadCount = Mathf.Min(world.StageTwoMapRoadStarts.Count,
-                Mathf.Min(world.StageTwoMapRoadEnds.Count, world.StageTwoMapRoadWidths.Count));
-            for (int i = 0; i < roadCount; i++)
-            {
-                Vector3 start = world.StageTwoMapRoadStarts[i];
-                Vector3 end = world.StageTwoMapRoadEnds[i];
-                float width = world.StageTwoMapRoadWidths[i];
-                DrawStageTwoMapSegment(rect, start, end, width + 0.7f,
-                    new Color(0.27f, 0.20f, 0.13f, 0.96f));
-                DrawStageTwoMapSegment(rect, start, end, width,
-                    new Color(0.66f, 0.53f, 0.37f, 1f));
             }
 
             // The actual building centers and half extents are populated by each
