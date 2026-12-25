@@ -869,13 +869,17 @@ namespace PersiaWar.Unity2D5D
             // ready, hide all weapon roots rather than showing a gun floating at the
             // player's world origin or attached to the removed procedural body.
             StylizedCharacterVisual importedVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
-            if (importedVisual != null && !importedVisual.UsesImportedCharacterModel &&
-                GetComponent<PlayerController>() != null)
+            if (GetComponent<PlayerController>() != null &&
+                (importedVisual == null || !importedVisual.UsesImportedCharacterModel))
             {
+                // Awake order is not guaranteed: the weapon controller can run
+                // before PlayerVisual is attached. Keep the weapon hidden in either
+                // case until the imported right-hand bone notifies us that it is ready.
                 awaitingImportedCharacter = true;
                 if (gunRoot != null) gunRoot.gameObject.SetActive(false);
                 if (axeRoot != null) axeRoot.gameObject.SetActive(false);
                 if (swordRoot != null) swordRoot.gameObject.SetActive(false);
+                StartupCheckpoint.Set("PlayerWeaponWaitingForImportedHand");
                 return;
             }
             if (importedVisual != null && importedVisual.UsesImportedCharacterModel &&
