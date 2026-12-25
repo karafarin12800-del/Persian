@@ -3769,6 +3769,135 @@ namespace PersiaWar.Unity2D5D
 
         private void DrawStageTwoVillageMap(Rect rect)
         {
+            if (gameBootstrap == null)
+                gameBootstrap = FindFirstObjectByType<GameBootstrap>(FindObjectsInactive.Include);
+
+            // During the live match, draw the geometry snapshots emitted by the
+            // actual village builder. The schematic below remains only as a safe
+            // landing-screen fallback before the Stage 2 world has been generated.
+            if (gameBootstrap != null && gameBootstrap.HasStageTwoMapData)
+            {
+                DrawStageTwoVillageWorldMap(rect, gameBootstrap);
+                return;
+            }
+
+            DrawStageTwoVillageFallbackMap(rect);
+        }
+
+        private void DrawStageTwoVillageWorldMap(Rect rect, GameBootstrap world)
+        {
+            const float worldToMapScale = 1f / 192f;
+            Fill(rect, new Color(0.52f, 0.42f, 0.30f, 1f));
+
+            // First plot actual green courtyard beds and field patches at the exact
+            // positions/sizes used by QueueAndroidBox in GameBootstrap.
+            for (int i = 0; i < world.StageTwoMapFieldCenters.Count &&
+                 i < world.StageTwoMapFieldSizes.Count; i++)
+            {
+                Vector3 center = world.StageTwoMapFieldCenters[i];
+                Vector3 size = world.StageTwoMapFieldSizes[i];
+                DrawStageTwoMapGroundPatch(rect, center, size,
+                    new Color(0.23f, 0.43f, 0.16f, 1f),
+                    new Color(0.31f, 0.52f, 0.20f, 1f));
+            }
+
+            for (int i = 0; i < world.StageTwoMapGardenCenters.Count &&
+                 i < world.StageTwoMapGardenSizes.Count; i++)
+            {
+                Vector3 center = world.StageTwoMapGardenCenters[i];
+                Vector3 size = world.StageTwoMapGardenSizes[i];
+                DrawStageTwoMapGroundPatch(rect, center, size,
+                    new Color(0.16f, 0.36f, 0.13f, 1f),
+                    new Color(0.28f, 0.48f, 0.18f, 1f));
+            }
+
+            // The lane map is drawn from the same start/end/width records used to
+            // generate the real dirt path mesh; no guessed waypoints or square dots.
+            int roadCount = Mathf.Min(world.StageTwoMapRoadStarts.Count,
+                Mathf.Min(world.StageTwoMapRoadEnds.Count, world.StageTwoMapRoadWidths.Count));
+            for (int i = 0; i < roadCount; i++)
+            {
+                Vector3 start = world.StageTwoMapRoadStarts[i];
+                Vector3 end = world.StageTwoMapRoadEnds[i];
+                float width = world.StageTwoMapRoadWidths[i];
+                DrawStageTwoMapSegment(rect, start, end, width + 0.7f,
+                    new Color(0.27f, 0.20f, 0.13f, 0.96f));
+                DrawStageTwoMapSegment(rect, start, end, width,
+                    new Color(0.66f, 0.53f, 0.37f, 1f));
+            }
+
+            // The actual building centers and half extents are populated by each
+            // CreateAndroidBuilding call, including all three wings of courtyard homes.
+            int buildingCount = Mathf.Min(world.StageTwoMapBuildingCenters.Count,
+                world.StageTwoMapBuildingHalfExtents.Count);
+            for (int i = 0; i < buildingCount; i++)
+            {
+                Vector3 center = world.StageTwoMapBuildingCenters[i];
+                Vector2 half = world.StageTwoMapBuildingHalfExtents[i];
+                Vector2 mapCenter = WorldToMap(new Vector2(center.x, center.z), rect);
+                float width = Mathf.Max(1f, half.x * 2f * rect.width * worldToMapScale);
+                float height = Mathf.Max(1f, half.y * 2f * rect.height * worldToMapScale);
+                Rect footprint = new Rect(mapCenter.x - width * 0.5f,
+                    mapCenter.y - height * 0.5f, width, height);
+                Fill(new Rect(footprint.x - 1.4f, footprint.y - 1.4f,
+                    footprint.width + 2.8f, footprint.height + 2.8f),
+                    new Color(0.19f, 0.12f, 0.07f, 1f));
+                Fill(footprint, new Color(0.78f, 0.60f, 0.39f, 1f));
+                Fill(new Rect(footprint.x + footprint.width * 0.14f,
+                    footprint.y + footprint.height * 0.14f,
+                    footprint.width * 0.72f, Mathf.Max(1f, footprint.height * 0.10f)),
+                    new Color(0.89f, 0.72f, 0.48f, 1f));
+            }
+
+            // Trees are plotted from the exact transformed coordinates used by
+            // CreateAndroidTree; their green rings remain distinct from ground beds.
+            for (int i = 0; i < world.StageTwoMapTreePositions.Count; i++)
+            {
+                Vector3 tree = world.StageTwoMapTreePositions[i];
+                Vector2 point = WorldToMap(new Vector2(tree.x, tree.z), rect);
+                DrawCircle(point, Mathf.Max(2.2f, rect.width * 0.012f),
+                    new Color(0.07f, 0.23f, 0.08f, 1f));
+                DrawCircle(point, Mathf.Max(1.4f, rect.width * 0.0075f),
+                    new Color(0.43f, 0.72f, 0.27f, 1f));
+            }
+
+            GUI.Label(new Rect(rect.x + 7f, rect.y + 6f, rect.width - 14f, 30f),
+                "VILLAGE  •  LIVE WORLD LAYOUT", menuSmallStyle);
+        }
+
+        private void DrawStageTwoMapGroundPatch(Rect rect, Vector3 center, Vector3 size,
+            Color border, Color fill)
+        {
+            Vector2 mapCenter = WorldToMap(new Vector2(center.x, center.z), rect);
+            float width = Mathf.Max(1f, size.x * rect.width / 192f);
+            float height = Mathf.Max(1f, size.z * rect.height / 192f);
+            Rect patch = new Rect(mapCenter.x - width * 0.5f,
+                mapCenter.y - height * 0.5f, width, height);
+            Fill(new Rect(patch.x - 0.9f, patch.y - 0.9f,
+                patch.width + 1.8f, patch.height + 1.8f), border);
+            Fill(patch, fill);
+        }
+
+        private void DrawStageTwoMapSegment(Rect rect, Vector3 worldStart, Vector3 worldEnd,
+            float worldWidth, Color color)
+        {
+            Vector2 start = WorldToMap(new Vector2(worldStart.x, worldStart.z), rect);
+            Vector2 end = WorldToMap(new Vector2(worldEnd.x, worldEnd.z), rect);
+            Vector2 delta = end - start;
+            float length = delta.magnitude;
+            if (length < 0.5f) return;
+
+            Vector2 center = (start + end) * 0.5f;
+            float width = Mathf.Max(1f, worldWidth * rect.width / 192f);
+            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+            GUIUtility.RotateAroundPivot(angle, center);
+            Fill(new Rect(center.x - length * 0.5f, center.y - width * 0.5f,
+                length, width), color);
+            GUIUtility.RotateAroundPivot(-angle, center);
+        }
+
+        private void DrawStageTwoVillageFallbackMap(Rect rect)
+        {
             Fill(rect, new Color(0.27f, 0.43f, 0.20f, 1f));
             // Gardens and cultivated patches.
             Fill(new Rect(rect.x + rect.width * 0.03f, rect.y + rect.height * 0.08f, rect.width * 0.23f, rect.height * 0.19f), new Color(0.35f, 0.53f, 0.24f, 1f));
