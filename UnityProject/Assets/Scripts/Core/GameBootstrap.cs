@@ -22,6 +22,20 @@ namespace PersiaWar.Unity2D5D
 
         public bool VillageGirlRescued { get; private set; }
 
+        // Read-only geometry snapshots used by the Stage 2 tactical HUD map.
+        // Every item is recorded at the moment the matching 3D world object is built.
+        public bool HasStageTwoMapData => stageTwoRequested && IsWorldReady && androidBuildingCenters.Count > 0;
+        public IReadOnlyList<Vector3> StageTwoMapBuildingCenters => androidBuildingCenters;
+        public IReadOnlyList<Vector2> StageTwoMapBuildingHalfExtents => androidBuildingHalfExtents;
+        public IReadOnlyList<Vector3> StageTwoMapRoadStarts => androidStageTwoMapRoadStarts;
+        public IReadOnlyList<Vector3> StageTwoMapRoadEnds => androidStageTwoMapRoadEnds;
+        public IReadOnlyList<float> StageTwoMapRoadWidths => androidStageTwoMapRoadWidths;
+        public IReadOnlyList<Vector3> StageTwoMapGardenCenters => androidStageTwoMapGardenCenters;
+        public IReadOnlyList<Vector3> StageTwoMapGardenSizes => androidStageTwoMapGardenSizes;
+        public IReadOnlyList<Vector3> StageTwoMapFieldCenters => androidStageTwoMapFieldCenters;
+        public IReadOnlyList<Vector3> StageTwoMapFieldSizes => androidStageTwoMapFieldSizes;
+        public IReadOnlyList<Vector3> StageTwoMapTreePositions => androidStageTwoMapTreePositions;
+
         public bool IsWorldReady { get; private set; }
         public bool IsWorldPreparing { get; private set; }
         public bool WorldBuildFailed { get; private set; }
@@ -2068,6 +2082,14 @@ namespace PersiaWar.Unity2D5D
 
         private readonly List<Vector3> androidBuildingCenters = new List<Vector3>();
         private readonly List<Vector2> androidBuildingHalfExtents = new List<Vector2>();
+        private readonly List<Vector3> androidStageTwoMapRoadStarts = new List<Vector3>();
+        private readonly List<Vector3> androidStageTwoMapRoadEnds = new List<Vector3>();
+        private readonly List<float> androidStageTwoMapRoadWidths = new List<float>();
+        private readonly List<Vector3> androidStageTwoMapGardenCenters = new List<Vector3>();
+        private readonly List<Vector3> androidStageTwoMapGardenSizes = new List<Vector3>();
+        private readonly List<Vector3> androidStageTwoMapFieldCenters = new List<Vector3>();
+        private readonly List<Vector3> androidStageTwoMapFieldSizes = new List<Vector3>();
+        private readonly List<Vector3> androidStageTwoMapTreePositions = new List<Vector3>();
 
         private void BuildAndroidAlleysAndVehicles()
         {
@@ -3416,6 +3438,9 @@ namespace PersiaWar.Unity2D5D
         {
             // Stage-two paths are deliberately irregular, with short connectors and
             // wider clearings rather than the first-stage straight road grid.
+            androidStageTwoMapRoadStarts.Clear();
+            androidStageTwoMapRoadEnds.Clear();
+            androidStageTwoMapRoadWidths.Clear();
             List<Vector3> vertices = new List<Vector3>();
             List<int> triangles = new List<int>();
             Vector3[] pathCenters =
@@ -3429,6 +3454,9 @@ namespace PersiaWar.Unity2D5D
             {
                 Vector3 a = pathCenters[i];
                 Vector3 b = pathCenters[i + 1];
+                androidStageTwoMapRoadStarts.Add(a);
+                androidStageTwoMapRoadEnds.Add(b);
+                androidStageTwoMapRoadWidths.Add(6.2f);
                 AddAndroidOrientedTerrainPath(vertices, triangles, a, b, 6.2f, 0.045f);
             }
 
@@ -3443,6 +3471,9 @@ namespace PersiaWar.Unity2D5D
             {
                 Vector3 a = crossCenters[i];
                 Vector3 b = crossCenters[i + 1];
+                androidStageTwoMapRoadStarts.Add(a);
+                androidStageTwoMapRoadEnds.Add(b);
+                androidStageTwoMapRoadWidths.Add(5.2f);
                 AddAndroidOrientedTerrainPath(vertices, triangles, a, b, 5.2f, 0.047f);
             }
 
@@ -3455,6 +3486,11 @@ namespace PersiaWar.Unity2D5D
             androidBoxBatches.Clear();
             androidBuildingCenters.Clear();
             androidBuildingHalfExtents.Clear();
+            androidStageTwoMapGardenCenters.Clear();
+            androidStageTwoMapGardenSizes.Clear();
+            androidStageTwoMapFieldCenters.Clear();
+            androidStageTwoMapFieldSizes.Clear();
+            androidStageTwoMapTreePositions.Clear();
 
             // The village is denser than the first pass. Homes form connected clusters,
             // but each plot uses a different courtyard plan and house placement.
@@ -3632,8 +3668,12 @@ namespace PersiaWar.Unity2D5D
                 // the open lanes and surrounding terrain keep their dry-earth palette.
                 float gardenX = style == 1 ? 0f : (style == 2 ? 2.8f : (i % 2 == 0 ? -2.2f : 2.2f));
                 float gardenZ = style == 1 ? 0f : (northPlot ? 4.0f : -4.0f);
-                QueueAndroidBox("VillageGardenBed", plot + new Vector3(gardenX, 0.10f, gardenZ),
-                    new Vector3(style == 1 ? 5.8f : 5.0f, 0.16f, style == 2 ? 4.0f : 3.8f), gardenMaterial);
+                Vector3 gardenCenter = plot + new Vector3(gardenX, 0.10f, gardenZ);
+                Vector3 gardenSize = new Vector3(style == 1 ? 5.8f : 5.0f, 0.16f,
+                    style == 2 ? 4.0f : 3.8f);
+                androidStageTwoMapGardenCenters.Add(gardenCenter);
+                androidStageTwoMapGardenSizes.Add(gardenSize);
+                QueueAndroidBox("VillageGardenBed", gardenCenter, gardenSize, gardenMaterial);
                 QueueAndroidBox("VillageBareSoilBed", plot + new Vector3(-gardenX * 0.55f, 0.055f, gardenZ * 0.55f),
                     new Vector3(2.2f, 0.09f, 2.4f), bareSoilMaterial);
 
@@ -3695,6 +3735,7 @@ namespace PersiaWar.Unity2D5D
                 Vector3 treePosition = trees[i];
                 if (stageTwoLayoutVariant == 1) treePosition.x = -treePosition.x;
                 else if (stageTwoLayoutVariant == 2) { float ox = treePosition.x; treePosition.x = treePosition.z; treePosition.z = -ox; }
+                androidStageTwoMapTreePositions.Add(treePosition);
                 CreateAndroidTree(treePosition, 2.0f + (i % 3) * 0.40f);
 
                 Vector3 patchOffset = i % 2 == 0
@@ -3703,14 +3744,19 @@ namespace PersiaWar.Unity2D5D
                 Vector3 patchSize = i % 2 == 0
                     ? new Vector3(7.2f, 0.12f, 4.8f)
                     : new Vector3(5.8f, 0.12f, 4.2f);
-                QueueAndroidBox("VillageFieldGreenPatch", treePosition + patchOffset,
-                    patchSize, gardenMaterial);
+                Vector3 fieldCenter = treePosition + patchOffset;
+                androidStageTwoMapFieldCenters.Add(fieldCenter);
+                androidStageTwoMapFieldSizes.Add(patchSize);
+                QueueAndroidBox("VillageFieldGreenPatch", fieldCenter, patchSize, gardenMaterial);
                 greenPatches++;
                 if (i % 5 == 0)
                 {
+                    Vector3 secondaryFieldCenter = treePosition + new Vector3(-2.4f, 0.055f, -2.8f);
+                    Vector3 secondaryFieldSize = new Vector3(4.8f, 0.10f, 3.4f);
+                    androidStageTwoMapFieldCenters.Add(secondaryFieldCenter);
+                    androidStageTwoMapFieldSizes.Add(secondaryFieldSize);
                     QueueAndroidBox("VillageFieldGreenPatchSecondary",
-                        treePosition + new Vector3(-2.4f, 0.055f, -2.8f),
-                        new Vector3(4.8f, 0.10f, 3.4f), gardenMaterial);
+                        secondaryFieldCenter, secondaryFieldSize, gardenMaterial);
                     greenPatches++;
                 }
                 yield return null;
