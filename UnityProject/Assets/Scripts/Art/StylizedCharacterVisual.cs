@@ -367,7 +367,7 @@ namespace PersiaWar.Unity2D5D
                 weaponController.SetAwaitingImportedCharacter(true);
 
             importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex], 2.6f);
+            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex], 1.73f);
             StartupCheckpoint.Set("AndroidLegacyProceduralPlayerRigSkipped");
             StartupCheckpoint.Set("AndroidSelectedHeroGLBRequested_" + HeroModelFiles[heroIndex]);
         }
