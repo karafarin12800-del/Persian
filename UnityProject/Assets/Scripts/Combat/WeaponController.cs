@@ -82,6 +82,7 @@ namespace PersiaWar.Unity2D5D
         }
 
         public Transform Muzzle => muzzle != null ? muzzle : transform;
+        public Transform EquippedHandMount => weaponMount;
         public WeaponKind CurrentWeapon => weaponKind;
         public string CurrentWeaponName => weaponKind == WeaponKind.LightPistol ? "PISTOL"
             : weaponKind == WeaponKind.HeavyMachineGun ? "HEAVY"
@@ -225,7 +226,8 @@ namespace PersiaWar.Unity2D5D
                 selectedWeapon == WeaponKind.AssaultRifle ||
                 selectedWeapon == WeaponKind.HeavyMachineGun ||
                 selectedWeapon == WeaponKind.VoidRifle ||
-                (selectedWeapon == WeaponKind.Axe && axeEnabledForMatch);
+                (selectedWeapon == WeaponKind.Axe && axeEnabledForMatch) ||
+                selectedWeapon == WeaponKind.AlienSword;
             if (!allowedDrop)
             {
                 StartupCheckpoint.Set("WeaponPickupRejected_" + selectedWeapon);
@@ -236,9 +238,13 @@ namespace PersiaWar.Unity2D5D
             weaponKind = selectedWeapon;
             axeEquippedAsMelee = selectedWeapon == WeaponKind.Axe;
             ApplyWeaponProfile(true);
-            if (selectedWeapon != WeaponKind.Axe)
+            if (selectedWeapon != WeaponKind.Axe && selectedWeapon != WeaponKind.AlienSword)
                 AddReserveAmmo(reserveAmmo);
+            if (weaponMount == null)
+                BindCharacterWeaponMount();
             RefreshWeaponVisual();
+            EnsureEquippedWeaponVisible();
+            StartupCheckpoint.Set("WeaponPickupVisualRebound_" + CurrentWeaponName);
             UpdateRangeIndicator();
             StartupCheckpoint.Set("WeaponPickupTemporaryAccess_" + CurrentWeaponName);
             StartupCheckpoint.Set("WeaponPickupEquipped_" + CurrentWeaponName);
@@ -540,7 +546,10 @@ namespace PersiaWar.Unity2D5D
                     if (gunRenderers[i] != null) gunRenderers[i].sharedMaterial = baseGunMaterials[i];
             }
 
+            if (weaponMount != null && gunRoot != null && gunRoot.parent != weaponMount)
+                AttachWeaponRootsToMount();
             RefreshLibraryWeaponVisual();
+            EnsureEquippedWeaponVisible();
             if (weaponMount != null)
                 StartupCheckpoint.Set("PlayerWeaponPalmGripAligned_" + CurrentWeaponName);
         }
@@ -834,6 +843,72 @@ namespace PersiaWar.Unity2D5D
                     axeRoot.localPosition = Vector3.Lerp(axeRoot.localPosition, axeRestLocalPosition,
                         1f - Mathf.Exp(-22f * Time.deltaTime));
                 }
+            }
+        }
+
+        private void EnsureEquippedWeaponVisible()
+        {
+            if (awaitingImportedCharacter && weaponMount == null)
+                return;
+
+            Transform root = axeEquippedAsMelee || weaponKind == WeaponKind.Axe
+                ? axeRoot
+                : weaponKind == WeaponKind.AlienSword ? swordRoot : gunRoot;
+            if (root == null)
+                return;
+
+            if (weaponMount != null && root.parent != weaponMount)
+                root.SetParent(weaponMount, false);
+            root.gameObject.SetActive(true);
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            int visibleRenderers = 0;
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null && renderers[i].enabled &&
+                    renderers[i].gameObject.activeInHierarchy)
+                    visibleRenderers++;
+
+            if (visibleRenderers == 0)
+            {
+                // A failed library import must not leave the selected weapon invisible.
+                // Re-enable only the built-in profile pieces; never expose stale PW_* meshes.
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Renderer renderer = renderers[i];
+                    if (renderer == null || renderer.transform.name.StartsWith("PW_"))
+                        continue;
+                    renderer.enabled = true;
+                    if (renderer.gameObject.activeSelf == false &&
+                        renderer.transform.parent == root)
+                        renderer.gameObject.SetActive(true);
+                }
+                renderers = root.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                    if (renderers[i] != null && renderers[i].enabled &&
+                        renderers[i].gameObject.activeInHierarchy)
+                        visibleRenderers++;
+            }
+
+            StartupCheckpoint.Set("PlayerHeldWeaponVisible_" + weaponKind + "_" + visibleRenderers);
+            if (visibleRenderers == 0)
+                Debug.LogWarning("PERSIA_WEAPON: selected weapon has no active renderer: " + weaponKind);
+        }
+
+        private void LateUpdate()
+        {
+            if (weaponMount == null || awaitingImportedCharacter)
+                return;
+
+            // Guard against another runtime visual component reparenting the gun root
+            // back to the player transform after the imported hand was resolved.
+            Transform activeRoot = axeEquippedAsMelee || weaponKind == WeaponKind.Axe
+                ? axeRoot
+                : weaponKind == WeaponKind.AlienSword ? swordRoot : gunRoot;
+            if (activeRoot != null && activeRoot.parent != weaponMount)
+            {
+                AttachWeaponRootsToMount();
+                RefreshWeaponVisual();
+                StartupCheckpoint.Set("PlayerHeldWeaponLateReboundToPalm");
             }
         }
 
