@@ -274,8 +274,24 @@ namespace PersiaWar.Unity2D5D
                 (combatWalkMode && canMove && input.sqrMagnitude > 0.0001f);
             if (visual != null)
                 visual.SetAiming(shouldAim);
+
+            Vector3 weaponAimDirection = facingDirection;
+            TargetHealth firingTarget = aim != null ? aim.CurrentTarget : null;
+            if (firingTarget != null && firingTarget.isActiveAndEnabled &&
+                firingTarget.CurrentHealth > 0)
+            {
+                Vector3 muzzlePosition = weapon != null
+                    ? weapon.Muzzle.position
+                    : transform.position + Vector3.up;
+                weaponAimDirection = aim.GetAimPoint(firingTarget) - muzzlePosition;
+            }
+            if (weaponAimDirection.sqrMagnitude < 0.0001f)
+                weaponAimDirection = transform.forward;
             if (weapon != null)
+            {
+                weapon.SetAimDirection(weaponAimDirection);
                 weapon.SetAimRaised(shouldAim);
+            }
 
             if (facingDirection.sqrMagnitude > 0.0001f)
             {
