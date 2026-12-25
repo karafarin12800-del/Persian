@@ -616,64 +616,9 @@ namespace PersiaWar.Unity2D5D
 
             if (stageNumber == 1)
             {
-            Color roadColor = new Color(0.78f, 0.81f, 0.84f, 0.66f);
-            float roadThickness = map.width * (10f / 192f);
-            for (int i = 0; i < AndroidMinimapRoadCoordinates.Length; i++)
-            {
-                float road = AndroidMinimapRoadCoordinates[i];
-                float x = map.x + Mathf.InverseLerp(-96f, 96f, road) * map.width;
-                float y = map.y + Mathf.InverseLerp(96f, -96f, road) * map.height;
-                Fill(new Rect(x - roadThickness * 0.5f, map.y, roadThickness, map.height), roadColor);
-                Fill(new Rect(map.x, y - roadThickness * 0.5f, map.width, roadThickness), roadColor);
-            }
-
-            for (int i = 0; i < AndroidMinimapBuildingPoints.Length; i++)
-            {
-                // Repeat the deterministic footprint math from GameBootstrap so the
-                // drawn house rectangles match each real building's center and size.
-                float widthRoll = Mathf.Abs(Mathf.Sin((i + 1) * 12.9898f));
-                float depthRoll = Mathf.Abs(Mathf.Sin((i + 1) * 39.425f));
-                float footprint = Mathf.Lerp(7.2f, 10.2f, widthRoll);
-                float depth = Mathf.Lerp(6.8f, 9.8f, depthRoll);
-
-                if (i >= 22)
-                {
-                    footprint = Mathf.Lerp(6.5f, 8.2f, widthRoll);
-                    depth = Mathf.Lerp(6.0f, 7.8f, depthRoll);
-                }
-                else if (i >= 18 && i <= 21)
-                {
-                    footprint = Mathf.Lerp(7.5f, 9.8f, widthRoll);
-                    depth = Mathf.Lerp(6.8f, 9.2f, depthRoll);
-                }
-
-                if (i == 0 || i == 7 || i == 13)
-                    footprint = Mathf.Max(footprint, 10.2f);
-
-                if (i == 4 || i == 9 || i == 11 || i == 16)
-                {
-                    footprint = Mathf.Lerp(9.4f, 10.4f, widthRoll);
-                    depth = Mathf.Lerp(8.2f, 10.0f, depthRoll);
-                }
-
-                Vector2 building = WorldToMap(AndroidMinimapBuildingPoints[i], map);
-                float buildingWidth = map.width * (footprint / 192f);
-                float buildingHeight = map.height * (depth / 192f);
-                // A dark outline separates every footprint from the green ground and
-                // gray streets; the inner sand color makes house locations legible
-                // on a transparent map without changing their real world coordinates.
-                float outline = Mathf.Max(1.5f, 2.0f * scale);
-                Rect houseRect = new Rect(
-                    building.x - buildingWidth * 0.5f,
-                    building.y - buildingHeight * 0.5f,
-                    buildingWidth,
-                    buildingHeight);
-                Fill(new Rect(houseRect.x - outline * 0.5f, houseRect.y - outline * 0.5f,
-                    houseRect.width + outline, houseRect.height + outline),
-                    new Color(0.12f, 0.075f, 0.035f, 0.98f));
-                Fill(houseRect, new Color(0.96f, 0.68f, 0.30f, 1f));
-            }
-
+                if (gameBootstrap == null)
+                    gameBootstrap = FindFirstObjectByType<GameBootstrap>(FindObjectsInactive.Include);
+                DrawStageOneCityMap(map, gameBootstrap);
             }
 
             for (int i = 0; i < minimapEnemies.Length; i++)
@@ -683,10 +628,13 @@ namespace PersiaWar.Unity2D5D
                     continue;
 
                 Vector3 enemyPosition = enemy.transform.position;
-                if (Mathf.Abs(enemyPosition.x) > 96f || Mathf.Abs(enemyPosition.z) > 96f)
+                float mapHalfExtent = stageNumber == 1 ? GetStageOneMapHalfExtent() : 96f;
+                if (Mathf.Abs(enemyPosition.x) > mapHalfExtent || Mathf.Abs(enemyPosition.z) > mapHalfExtent)
                     continue;
 
-                Vector2 enemyPoint = WorldToMap(new Vector2(enemyPosition.x, enemyPosition.z), map);
+                Vector2 enemyPoint = stageNumber == 1
+                    ? WorldToStageOneMap(new Vector2(enemyPosition.x, enemyPosition.z), map)
+                    : WorldToMap(new Vector2(enemyPosition.x, enemyPosition.z), map);
                 // The outer marker is twice the old full diameter; a navy center keeps
                 // the requested enemy color while the brighter blue rim remains legible.
                 enemyPoint.x = Mathf.Clamp(enemyPoint.x, map.x + 7f * scale, map.xMax - 7f * scale);
@@ -702,10 +650,13 @@ namespace PersiaWar.Unity2D5D
                 if (pickup == null || !pickup.gameObject.activeInHierarchy)
                     continue;
                 Vector3 pickupPosition = pickup.transform.position;
-                if (Mathf.Abs(pickupPosition.x) > 96f || Mathf.Abs(pickupPosition.z) > 96f)
+                float mapHalfExtent = stageNumber == 1 ? GetStageOneMapHalfExtent() : 96f;
+                if (Mathf.Abs(pickupPosition.x) > mapHalfExtent || Mathf.Abs(pickupPosition.z) > mapHalfExtent)
                     continue;
 
-                Vector2 pickupPoint = WorldToMap(new Vector2(pickupPosition.x, pickupPosition.z), map);
+                Vector2 pickupPoint = stageNumber == 1
+                    ? WorldToStageOneMap(new Vector2(pickupPosition.x, pickupPosition.z), map)
+                    : WorldToMap(new Vector2(pickupPosition.x, pickupPosition.z), map);
                 float markerSize = 5f * scale;
                 Fill(new Rect(pickupPoint.x - markerSize * 0.5f,
                     pickupPoint.y - markerSize * 0.5f, markerSize, markerSize),
@@ -715,9 +666,9 @@ namespace PersiaWar.Unity2D5D
             if (stageNumber < 2 && ExtractionBeacon.IsActive)
             {
                 Vector3 extractionWorld = ExtractionBeacon.WorldPosition;
-                Vector2 extractionPoint = WorldToMap(
-                    new Vector2(extractionWorld.x, extractionWorld.z),
-                    map);
+                Vector2 extractionPoint = stageNumber == 1
+                    ? WorldToStageOneMap(new Vector2(extractionWorld.x, extractionWorld.z), map)
+                    : WorldToMap(new Vector2(extractionWorld.x, extractionWorld.z), map);
                 DrawCircle(extractionPoint, 12f * scale, new Color(0.08f, 0.48f, 1f, 0.62f));
                 DrawCircle(extractionPoint, 5.5f * scale, new Color(0.58f, 0.90f, 1f, 1f));
             }
@@ -726,7 +677,9 @@ namespace PersiaWar.Unity2D5D
             if (player != null)
             {
                 Vector3 pos = player.transform.position;
-                playerPoint = WorldToMap(new Vector2(pos.x, pos.z), map);
+                playerPoint = stageNumber == 1
+                    ? WorldToStageOneMap(new Vector2(pos.x, pos.z), map)
+                    : WorldToMap(new Vector2(pos.x, pos.z), map);
             }
             DrawCircle(playerPoint, 6.5f * scale, new Color(0.95f, 0.86f, 0.20f, 1f));
             GUI.Label(new Rect(map.x + 7f * scale, map.y + 5f * scale, map.width - 12f * scale, 22f * scale),
@@ -3392,51 +3345,247 @@ namespace PersiaWar.Unity2D5D
 
         private void DrawTacticalMap(Rect rect)
         {
-            // Use the exact road centers and building centers from the Android city generator.
-            Fill(rect, new Color(0.30f, 0.57f, 0.27f, 1f));
-            float sx = rect.width / 192f;
-            float sz = rect.height / 192f;
+            if (gameBootstrap == null)
+                gameBootstrap = FindFirstObjectByType<GameBootstrap>(FindObjectsInactive.Include);
+            DrawStageOneCityMap(rect, gameBootstrap);
+        }
 
-            Fill(new Rect(rect.x + rect.width * 0.02f, rect.y + rect.height * 0.04f, rect.width * 0.29f, rect.height * 0.28f), new Color(0.47f, 0.65f, 0.30f, 1f));
-            Fill(new Rect(rect.x + rect.width * 0.66f, rect.y + rect.height * 0.04f, rect.width * 0.31f, rect.height * 0.30f), new Color(0.78f, 0.70f, 0.34f, 1f));
-            Fill(new Rect(rect.x + rect.width * 0.66f, rect.y + rect.height * 0.58f, rect.width * 0.31f, rect.height * 0.37f), new Color(0.72f, 0.48f, 0.29f, 1f));
+        private float GetStageOneMapHalfExtent()
+        {
+            if (gameBootstrap == null)
+                gameBootstrap = FindFirstObjectByType<GameBootstrap>(FindObjectsInactive.Include);
+            return gameBootstrap != null
+                ? Mathf.Max(96f, gameBootstrap.StageOneMapWorldHalfExtent)
+                : 110.4f;
+        }
 
-            Color sidewalk = new Color(0.73f, 0.70f, 0.60f, 1f);
-            Color asphalt = new Color(0.30f, 0.33f, 0.35f, 1f);
-            for (int i = 0; i < AndroidMinimapRoadCoordinates.Length; i++)
+        private Vector2 WorldToStageOneMap(Vector2 world, Rect rect)
+        {
+            float half = GetStageOneMapHalfExtent();
+            float x = Mathf.InverseLerp(-half, half, world.x);
+            float y = Mathf.InverseLerp(half, -half, world.y);
+            return new Vector2(rect.x + x * rect.width, rect.y + y * rect.height);
+        }
+
+        private Vector2 StageOneMapPointToWorld(Vector2 point, Rect rect)
+        {
+            float half = GetStageOneMapHalfExtent();
+            float u = Mathf.Clamp01((point.x - rect.x) / rect.width);
+            float v = Mathf.Clamp01((point.y - rect.y) / rect.height);
+            return new Vector2(Mathf.Lerp(-half, half, u), Mathf.Lerp(half, -half, v));
+        }
+
+        private void DrawStageOneCityMap(Rect rect, GameBootstrap world)
+        {
+            bool hasLiveGeometry = world != null && world.HasStageOneMapData;
+            float half = hasLiveGeometry ? world.StageOneMapWorldHalfExtent : 110.4f;
+            Fill(rect, new Color(0.43f, 0.49f, 0.39f, 1f));
+
+            // Main roads and local alleys share their exact center-line geometry
+            // with the 3D city. Broad arterial roads receive sidewalks; narrow
+            // residential alleys remain compact asphalt/dirt connectors.
+            int roadCount = hasLiveGeometry
+                ? Mathf.Min(world.StageOneMapRoadStarts.Count,
+                    Mathf.Min(world.StageOneMapRoadEnds.Count, world.StageOneMapRoadWidths.Count))
+                : 0;
+            if (hasLiveGeometry)
             {
-                float road = AndroidMinimapRoadCoordinates[i];
-                float x = rect.x + Mathf.InverseLerp(-96f, 96f, road) * rect.width;
-                float y = rect.y + Mathf.InverseLerp(96f, -96f, road) * rect.height;
-                Fill(new Rect(x - 5f * sx, rect.y, 10f * sx, rect.height), sidewalk);
-                Fill(new Rect(x - 3.7f * sx, rect.y, 7.4f * sx, rect.height), asphalt);
-                Fill(new Rect(rect.x, y - 5f * sz, rect.width, 10f * sz), sidewalk);
-                Fill(new Rect(rect.x, y - 3.7f * sz, rect.width, 7.4f * sz), asphalt);
+                for (int i = 0; i < roadCount; i++)
+                {
+                    Vector3 start = world.StageOneMapRoadStarts[i];
+                    Vector3 end = world.StageOneMapRoadEnds[i];
+                    float width = world.StageOneMapRoadWidths[i];
+                    if (width >= 8f)
+                    {
+                        DrawStageOneMapSegment(rect, half, start, end, width + 2f,
+                            new Color(0.72f, 0.69f, 0.59f, 1f));
+                        DrawStageOneMapSegment(rect, half, start, end, width,
+                            new Color(0.25f, 0.29f, 0.31f, 1f));
+                    }
+                    else
+                    {
+                        DrawStageOneMapSegment(rect, half, start, end, width + 0.7f,
+                            new Color(0.39f, 0.34f, 0.27f, 1f));
+                        DrawStageOneMapSegment(rect, half, start, end, width,
+                            new Color(0.55f, 0.47f, 0.36f, 1f));
+                    }
+                }
+            }
+            else
+            {
+                const float worldSize = 220.8f;
+                const float roadWidth = 10f;
+                for (float road = -worldSize * 0.5f + roadWidth * 0.5f;
+                     road <= worldSize * 0.5f; road += 24f)
+                {
+                    DrawStageOneMapSegment(rect, half, new Vector3(road, 0f, -half),
+                        new Vector3(road, 0f, half), roadWidth + 2f,
+                        new Color(0.72f, 0.69f, 0.59f, 1f));
+                    DrawStageOneMapSegment(rect, half, new Vector3(road, 0f, -half),
+                        new Vector3(road, 0f, half), roadWidth,
+                        new Color(0.25f, 0.29f, 0.31f, 1f));
+                    DrawStageOneMapSegment(rect, half, new Vector3(-half, 0f, road),
+                        new Vector3(half, 0f, road), roadWidth + 2f,
+                        new Color(0.72f, 0.69f, 0.59f, 1f));
+                    DrawStageOneMapSegment(rect, half, new Vector3(-half, 0f, road),
+                        new Vector3(half, 0f, road), roadWidth,
+                        new Color(0.25f, 0.29f, 0.31f, 1f));
+                }
             }
 
-            for (int i = 0; i < AndroidMinimapBuildingPoints.Length; i++)
+            // Parks and the civic square are placed at the exact coordinates and
+            // dimensions used by GameBootstrap.BuildAndroidParkAndSquare.
+            if (hasLiveGeometry)
             {
-                float wr = Mathf.Abs(Mathf.Sin((i + 1) * 12.9898f));
-                float dr = Mathf.Abs(Mathf.Sin((i + 1) * 39.425f));
-                float footprint = Mathf.Lerp(7.2f, 10.2f, wr);
-                float depth = Mathf.Lerp(6.8f, 9.8f, dr);
-                if (i >= 22) { footprint = Mathf.Lerp(6.5f, 8.2f, wr); depth = Mathf.Lerp(6.0f, 7.8f, dr); }
-                else if (i >= 18 && i <= 21) { footprint = Mathf.Lerp(7.5f, 9.8f, wr); depth = Mathf.Lerp(6.8f, 9.2f, dr); }
-                if (i == 0 || i == 7 || i == 13) footprint = Mathf.Max(footprint, 10.2f);
-                if (i == 4 || i == 9 || i == 11 || i == 16)
+                for (int i = 0; i < world.StageOneMapGreenCenters.Count &&
+                     i < world.StageOneMapGreenSizes.Count; i++)
+                    DrawStageOneMapPatch(rect, half, world.StageOneMapGreenCenters[i],
+                        world.StageOneMapGreenSizes[i],
+                        world.StageOneMapGreenColors[i], new Color(0.13f, 0.24f, 0.12f, 1f));
+
+                for (int i = 0; i < world.StageOneMapPlazaCenters.Count &&
+                     i < world.StageOneMapPlazaSizes.Count; i++)
+                    DrawStageOneMapPatch(rect, half, world.StageOneMapPlazaCenters[i],
+                        world.StageOneMapPlazaSizes[i], new Color(0.65f, 0.61f, 0.52f, 1f),
+                        new Color(0.31f, 0.26f, 0.19f, 1f));
+            }
+            else
+            {
+                DrawStageOneMapPatch(rect, half, new Vector3(17f, 0f, -7f),
+                    new Vector3(15f, 0.16f, 15f), new Color(0.22f, 0.36f, 0.20f, 1f),
+                    new Color(0.13f, 0.24f, 0.12f, 1f));
+                DrawStageOneMapPatch(rect, half, new Vector3(-7f, 0f, 41f),
+                    new Vector3(15f, 0.16f, 15f), new Color(0.65f, 0.61f, 0.52f, 1f),
+                    new Color(0.31f, 0.26f, 0.19f, 1f));
+            }
+
+            // The live map uses actual building centers and footprint half-extents.
+            // A deterministic builder-matched fallback is available before world boot.
+            int buildingCount = hasLiveGeometry
+                ? Mathf.Min(world.StageOneMapBuildingCenters.Count, world.StageOneMapBuildingHalfExtents.Count)
+                : AndroidMinimapBuildingPoints.Length;
+            for (int i = 0; i < buildingCount; i++)
+            {
+                Vector3 center;
+                Vector2 halfSize;
+                if (hasLiveGeometry)
                 {
-                    footprint = Mathf.Lerp(9.4f, 10.4f, wr);
-                    depth = Mathf.Lerp(8.2f, 10.0f, dr);
+                    center = world.StageOneMapBuildingCenters[i];
+                    halfSize = world.StageOneMapBuildingHalfExtents[i];
+                }
+                else
+                {
+                    float wr = Mathf.Abs(Mathf.Sin((i + 1) * 12.9898f));
+                    float hr = Mathf.Abs(Mathf.Sin((i + 1) * 78.233f));
+                    float dr = Mathf.Abs(Mathf.Sin((i + 1) * 39.425f));
+                    bool warehouse = i == 4 || i == 9 || i == 11 || i == 16;
+                    bool villa = !warehouse && (i % 5 == 1 || i % 7 == 4);
+                    float footprint = Mathf.Lerp(7.2f, 10.2f, wr);
+                    float depth = Mathf.Lerp(6.8f, 9.8f, dr);
+                    if (i >= 22)
+                    {
+                        footprint = Mathf.Lerp(6.5f, 8.2f, wr);
+                        depth = Mathf.Lerp(6.0f, 7.8f, dr);
+                    }
+                    else if (i >= 18 && i <= 21)
+                    {
+                        footprint = Mathf.Lerp(7.5f, 9.8f, wr);
+                        depth = Mathf.Lerp(6.8f, 9.2f, dr);
+                    }
+                    if (villa)
+                    {
+                        footprint = Mathf.Lerp(7.8f, 9.4f, wr);
+                        depth = Mathf.Lerp(7.0f, 8.5f, dr);
+                    }
+                    if (i == 0 || i == 7 || i == 13)
+                        footprint = Mathf.Max(footprint, 10.2f);
+                    if (warehouse)
+                    {
+                        footprint = Mathf.Lerp(9.4f, 10.4f, wr);
+                        depth = Mathf.Lerp(8.2f, 10.0f, dr);
+                    }
+                    center = new Vector3(AndroidMinimapBuildingPoints[i].x, 0f,
+                        AndroidMinimapBuildingPoints[i].y);
+                    halfSize = new Vector2(footprint * 0.5f, depth * 0.5f);
                 }
 
-                Vector2 center = WorldToMap(AndroidMinimapBuildingPoints[i], rect);
-                float w = footprint * sx, h = depth * sz;
-                Rect house = new Rect(center.x - w * 0.5f, center.y - h * 0.5f, w, h);
-                Fill(new Rect(house.x - 1.2f, house.y - 1.2f, house.width + 2.4f, house.height + 2.4f), new Color(0.13f, 0.09f, 0.06f, 0.95f));
-                Fill(house, (i == 0 || i == 7 || i == 13) ? new Color(0.75f, 0.69f, 0.57f, 1f) : new Color(0.89f, 0.67f, 0.36f, 1f));
+                Vector2 point = WorldToStageOneMap(new Vector2(center.x, center.z), rect);
+                float w = halfSize.x * rect.width / (half * 2f);
+                float h = halfSize.y * rect.height / (half * 2f);
+                Rect footprintRect = new Rect(point.x - w, point.y - h, w * 2f, h * 2f);
+                Fill(new Rect(footprintRect.x - 1.5f, footprintRect.y - 1.5f,
+                    footprintRect.width + 3f, footprintRect.height + 3f),
+                    new Color(0.15f, 0.09f, 0.045f, 1f));
+                Color wall = i == 4 || i == 9 || i == 11 || i == 16
+                    ? new Color(0.58f, 0.48f, 0.36f, 1f)
+                    : (i % 3 == 0 ? new Color(0.78f, 0.60f, 0.39f, 1f)
+                    : new Color(0.86f, 0.68f, 0.46f, 1f));
+                Fill(footprintRect, wall);
+                Fill(new Rect(footprintRect.x + footprintRect.width * 0.12f,
+                    footprintRect.y + footprintRect.height * 0.10f,
+                    footprintRect.width * 0.76f, Mathf.Max(1f, footprintRect.height * 0.10f)),
+                    new Color(0.94f, 0.77f, 0.54f, 1f));
             }
 
-            GUI.Label(new Rect(rect.x + 8f, rect.y + 7f, 170f, 24f), "PERSIA WAR • CITY MAP", smallStyle);
+            if (hasLiveGeometry)
+            {
+                for (int i = 0; i < world.StageOneMapTreePositions.Count; i++)
+                    DrawStageOneMapTree(rect, half, world.StageOneMapTreePositions[i]);
+            }
+            else
+            {
+                Vector2[] treePoints =
+                {
+                    new Vector2(-30f, -30f), new Vector2(30f, 30f),
+                    new Vector2(-30f, 30f), new Vector2(30f, -30f),
+                    new Vector2(-66f, 0f), new Vector2(66f, 0f),
+                    new Vector2(0f, 66f), new Vector2(0f, -66f),
+                    new Vector2(11.5f, -2f), new Vector2(22.5f, -2f)
+                };
+                for (int i = 0; i < treePoints.Length; i++)
+                    DrawStageOneMapTree(rect, half, new Vector3(treePoints[i].x, 0f, treePoints[i].y));
+            }
+
+            GUI.Label(new Rect(rect.x + 8f, rect.y + 7f, rect.width - 16f, 24f),
+                "PERSIA WAR  •  CITY STREETS  •  PARK  •  HOUSES", smallStyle);
+        }
+
+        private void DrawStageOneMapPatch(Rect rect, float half, Vector3 center, Vector3 size,
+            Color fill, Color outline)
+        {
+            Vector2 point = WorldToStageOneMap(new Vector2(center.x, center.z), rect);
+            float width = Mathf.Max(1f, size.x * rect.width / (half * 2f));
+            float height = Mathf.Max(1f, size.z * rect.height / (half * 2f));
+            Rect patch = new Rect(point.x - width * 0.5f, point.y - height * 0.5f, width, height);
+            Fill(new Rect(patch.x - 1.1f, patch.y - 1.1f,
+                patch.width + 2.2f, patch.height + 2.2f), outline);
+            Fill(patch, fill);
+        }
+
+        private void DrawStageOneMapTree(Rect rect, float half, Vector3 tree)
+        {
+            Vector2 point = WorldToStageOneMap(new Vector2(tree.x, tree.z), rect);
+            DrawCircle(point, Mathf.Max(2.4f, rect.width * 0.012f),
+                new Color(0.08f, 0.20f, 0.07f, 1f));
+            DrawCircle(point, Mathf.Max(1.6f, rect.width * 0.008f),
+                new Color(0.44f, 0.70f, 0.28f, 1f));
+        }
+
+        private void DrawStageOneMapSegment(Rect rect, float half, Vector3 worldStart,
+            Vector3 worldEnd, float worldWidth, Color color)
+        {
+            Vector2 start = WorldToStageOneMap(new Vector2(worldStart.x, worldStart.z), rect);
+            Vector2 end = WorldToStageOneMap(new Vector2(worldEnd.x, worldEnd.z), rect);
+            Vector2 delta = end - start;
+            float length = delta.magnitude;
+            if (length < 0.5f) return;
+            Vector2 center = (start + end) * 0.5f;
+            float width = Mathf.Max(1f, worldWidth * rect.width / (half * 2f));
+            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+            GUIUtility.RotateAroundPivot(angle, center);
+            Fill(new Rect(center.x - length * 0.5f, center.y - width * 0.5f,
+                length, width), color);
+            GUIUtility.RotateAroundPivot(-angle, center);
         }
 
         private Vector2 InverseRotateMapPoint(Vector2 point, Rect mapRect, float degrees)
@@ -3449,6 +3598,8 @@ namespace PersiaWar.Unity2D5D
 
         private Vector2 MapPointToWorld(Vector2 point, Rect mapRect)
         {
+            if (stageNumber == 1)
+                return StageOneMapPointToWorld(point, mapRect);
             float u = Mathf.Clamp01((point.x - mapRect.x) / mapRect.width);
             float v = Mathf.Clamp01((point.y - mapRect.y) / mapRect.height);
             return new Vector2(Mathf.Lerp(-96f, 96f, u), Mathf.Lerp(96f, -96f, v));
