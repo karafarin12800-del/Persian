@@ -34,16 +34,18 @@ namespace PersiaWar.Unity2D5D
         private string externalFileName;
         private Transform loadParent;
         private bool usingEmbeddedRigFallback;
+        private float modelScaleMultiplier = 1f;
 
         public void BeginLoad(Transform parent)
         {
             BeginLoad(parent, null);
         }
 
-        public void BeginLoad(Transform parent, string soldierFileName)
+        public void BeginLoad(Transform parent, string soldierFileName, float scaleMultiplier = 1f)
         {
             if (loadRoutine != null || IsReady || Failed || parent == null)
                 return;
+            modelScaleMultiplier = Mathf.Clamp(scaleMultiplier, 0.5f, 3f);
             externalFileName = soldierFileName;
             loadParent = parent;
             usingEmbeddedRigFallback = false;
@@ -187,7 +189,11 @@ namespace PersiaWar.Unity2D5D
                 }
             }
 
-            NormalizeImportedModelHeight(modelSceneRoot, 1.72f);
+            // Gameplay operators are intentionally 2.6x the previous on-field
+            // scale so they remain readable at the tactical camera distance. Menu
+            // previews use the default 1.0 multiplier and retain their original framing.
+            NormalizeImportedModelHeight(modelSceneRoot, 1.72f * modelScaleMultiplier);
+            StartupCheckpoint.Set("AndroidSelectedHeroVisualScale_" + modelScaleMultiplier.ToString("0.0"));
 
             legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
             if (legacyAnimation != null)
