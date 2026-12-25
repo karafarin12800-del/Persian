@@ -167,6 +167,19 @@ namespace PersiaWar.Unity2D5D
             StartupCheckpoint.Set("PlayerImportedModelReady_WeaponMountRebound");
         }
 
+        public void NotifyImportedCharacterFailed()
+        {
+            // If both the selected GLB and the original embedded rig fail, do not
+            // leave the player as a collection of procedural boxes and wedges.
+            if (mobileCharacterRig != null)
+                mobileCharacterRig.gameObject.SetActive(false);
+            if (sprite != null)
+                sprite.enabled = true;
+            if (shadowSprite != null)
+                shadowSprite.enabled = true;
+            StartupCheckpoint.Set("PlayerImportedRigFailed_UseCharacterPortrait");
+        }
+
         public void SetFacing(Vector3 worldDirection)
         {
             worldDirection.y = 0f;
