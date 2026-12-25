@@ -252,9 +252,17 @@ namespace PersiaWar.Unity2D5D
 
                 string normalizedBone = leafName.ToLowerInvariant()
                     .Replace("_", "").Replace(".", "").Replace("-", "").Replace(" ", "");
-                if (normalizedBone == "righthand" || normalizedBone == "handr" || normalizedBone == "handright")
+                // Accept the naming variants used by Mixamo, Blender, and common
+                // glTF exporters (including prefixed names like mixamorigRightHand).
+                bool isRightHand = normalizedBone.Contains("righthand") ||
+                    normalizedBone == "handr" || normalizedBone.EndsWith("handright") ||
+                    normalizedBone.Contains("rightwrist") || normalizedBone == "wristr";
+                bool isRightArm = normalizedBone.Contains("rightarm") ||
+                    normalizedBone.Contains("upperarmr") || normalizedBone == "armr" ||
+                    normalizedBone.Contains("rightforearm");
+                if (isRightHand)
                     WeaponMount = bones[i];
-                else if (normalizedBone == "rightarm" || normalizedBone == "upperarmr" || normalizedBone == "armr")
+                else if (rightArmFallback == null && isRightArm)
                     rightArmFallback = bones[i];
                 else if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
                     identityAnchor = bones[i];
@@ -270,9 +278,10 @@ namespace PersiaWar.Unity2D5D
                 GameObject socket = new GameObject("RightHand_WeaponMountFallback");
                 socket.transform.SetParent(socketParent, false);
                 socket.transform.localPosition = rightArmFallback != null
-                    ? new Vector3(0f, -0.22f, 0.02f)
-                    : new Vector3(0.28f, 1.02f, 0.18f);
+                    ? new Vector3(0f, -0.34f, 0.04f)
+                    : new Vector3(0.38f, 1.12f, 0.20f);
                 WeaponMount = socket.transform;
+                StartupCheckpoint.Set("PlayerWeaponSyntheticPalmSocket_" + socketParent.name);
             }
             if (WeaponMount == null)
             {
@@ -295,6 +304,7 @@ namespace PersiaWar.Unity2D5D
 
             IsReady = true;
             loadRoutine = null;
+            StartupCheckpoint.Set("PlayerWeaponHandMountReady_" + WeaponMount.name);
             PlayLoop("idle");
             StylizedCharacterVisual ownerVisual = GetComponentInParent<StylizedCharacterVisual>();
             if (ownerVisual != null)
