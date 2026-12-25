@@ -31,6 +31,12 @@ namespace PersiaWar.Unity2D5D
         private Vector3 lastFacing = Vector3.forward;
         private Vector3 baseLocalPosition;
 
+        private static readonly string[] HeroModelFiles =
+        {
+            "InfantrySoldier.glb", "CombatMedic.glb", "TankCrewman.glb",
+            "JungleScout.glb", "NavySailor.glb", "DesertSoldier.glb"
+        };
+
         private Transform mobileModelRoot;
         private CharacterRig mobileCharacterRig;
         private TacticalSoldierRuntimeModel importedTacticalSoldier;
@@ -371,6 +377,13 @@ namespace PersiaWar.Unity2D5D
                     " did not produce visible renderers and a weapon mount.");
                 StartupCheckpoint.Set("AndroidSelectedHeroCustom3DFailed_" + heroIndex);
             }
+
+            // Load the bundled external GLB for the selected operator. The coloured
+            // hero mesh remains visible during import and is hidden only after the
+            // imported skinned model has valid renderers and a right-hand socket.
+            importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
+            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex]);
+            StartupCheckpoint.Set("AndroidSelectedHeroGLBRequested_" + HeroModelFiles[heroIndex]);
         }
 
         private void EnsureMobile3DCharacter()
