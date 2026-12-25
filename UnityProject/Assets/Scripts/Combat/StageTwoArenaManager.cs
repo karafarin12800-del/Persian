@@ -64,14 +64,14 @@ namespace PersiaWar.Unity2D5D
                 bot.transform.position = position;
                 bot.transform.localScale = Vector3.one;
 
-                // Stage 2 competitors use the lightweight 3D opponent rig.
-                // ConfigurePlayerHero() loads a full imported soldier GLB; calling it
-                // for nine bots alongside the local King exhausted Android memory on
-                // the first Stage 2 entry. Only the local player should load a player GLB.
-                int competitorArchetype = 1 + (i % 3);
-                StylizedCharacterVisual visual = StylizedCharacterVisual.Attach(
-                    bot.transform, false, competitorArchetype);
-                StartupCheckpoint.Set("StageTwoBotProceduralVisual_" + (i + 1));
+                // All ten participants use full player-grade 3D soldier heroes:
+                // the local King plus up to nine competitor avatars. The shared GLB
+                // template cache serializes imports and reuses meshes/materials while
+                // each participant receives an independent animated skeleton.
+                int botHeroIndex = i % 6;
+                StylizedCharacterVisual visual = StylizedCharacterVisual.AttachPlayerHero(
+                    bot.transform, botHeroIndex);
+                StartupCheckpoint.Set("StageTwoBotFullPlayerVisual_" + (i + 1));
 
                 StageTwoBotCompetitor brain = bot.AddComponent<StageTwoBotCompetitor>();
                 brain.Configure(this, i + 1);
