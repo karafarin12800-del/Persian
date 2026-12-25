@@ -24,6 +24,8 @@ namespace PersiaWar.Unity2D5D
         private bool weaponPickupScaleApplied;
         private bool visualAttached;
         private bool pickupConsumed;
+        private PlayerController nearbyPlayer;
+        private float nextProximityCheck;
 
         public void Configure(PickupType pickupType, int value)
         {
@@ -51,6 +53,7 @@ namespace PersiaWar.Unity2D5D
 
         private void Start()
         {
+            nearbyPlayer = FindFirstObjectByType<PlayerController>();
             TryAttachSafePickupVisual();
         }
 
@@ -110,6 +113,24 @@ namespace PersiaWar.Unity2D5D
             if (!visualAttached)
                 TryAttachSafePickupVisual();
 
+            // Trigger callbacks are not guaranteed when the scene's player root is
+            // transform-driven or its collider is missing. A small throttled proximity
+            // check makes a dropped weapon reliably collectible on Android regardless
+            // of Rigidbody/trigger ordering.
+            if (!pickupConsumed && Time.unscaledTime >= nextProximityCheck)
+            {
+                nextProximityCheck = Time.unscaledTime + 0.10f;
+                if (nearbyPlayer == null || !nearbyPlayer.isActiveAndEnabled)
+                    nearbyPlayer = FindFirstObjectByType<PlayerController>();
+                if (nearbyPlayer != null && nearbyPlayer.isActiveAndEnabled && !nearbyPlayer.IsDefeated)
+                {
+                    Vector3 delta = nearbyPlayer.transform.position - transform.position;
+                    delta.y = 0f;
+                    if (delta.sqrMagnitude <= 1.75f * 1.75f)
+                        TryCollect(nearbyPlayer);
+                }
+            }
+
             transform.Rotate(0f, rotateSpeed * Time.deltaTime, 0f, Space.World);
             Vector3 p = transform.position;
             p.y = startY + Mathf.Sin(Time.time * 3f) * bobHeight;
@@ -118,22 +139,18 @@ namespace PersiaWar.Unity2D5D
 
         private void OnTriggerEnter(Collider other)
         {
-            TryCollect(other);
+            TryCollect(other != null ? other.GetComponentInParent<PlayerController>() : null);
         }
 
         private void OnTriggerStay(Collider other)
         {
-            // Mobile character colliders can enter the pickup trigger before the
-            // weapon controller has finished binding its hand socket. Retry while
-            // the player remains inside the pickup radius rather than losing the item.
-            TryCollect(other);
+            // Keep the physics path too; the proximity path above is a safety net.
+            TryCollect(other != null ? other.GetComponentInParent<PlayerController>() : null);
         }
 
-        private void TryCollect(Collider other)
+        private void TryCollect(PlayerController player)
         {
-            if (pickupConsumed) return;
-            PlayerController player = other != null ? other.GetComponentInParent<PlayerController>() : null;
-            if (player == null || player.IsDefeated) return;
+            if (pickupConsumed || player == null || player.IsDefeated) return;
 
             switch (type)
             {
