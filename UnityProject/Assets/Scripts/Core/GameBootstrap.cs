@@ -24,6 +24,20 @@ namespace PersiaWar.Unity2D5D
 
         // Read-only geometry snapshots used by the Stage 2 tactical HUD map.
         // Every item is recorded at the moment the matching 3D world object is built.
+        public bool HasStageOneMapData => !stageTwoRequested && IsWorldReady && androidBuildingCenters.Count > 0;
+        public float StageOneMapWorldHalfExtent => worldSize * 0.5f;
+        public IReadOnlyList<Vector3> StageOneMapBuildingCenters => androidBuildingCenters;
+        public IReadOnlyList<Vector2> StageOneMapBuildingHalfExtents => androidBuildingHalfExtents;
+        public IReadOnlyList<Vector3> StageOneMapRoadStarts => androidStageOneMapRoadStarts;
+        public IReadOnlyList<Vector3> StageOneMapRoadEnds => androidStageOneMapRoadEnds;
+        public IReadOnlyList<float> StageOneMapRoadWidths => androidStageOneMapRoadWidths;
+        public IReadOnlyList<Vector3> StageOneMapTreePositions => androidStageOneMapTreePositions;
+        public IReadOnlyList<Vector3> StageOneMapGreenCenters => androidStageOneMapGreenCenters;
+        public IReadOnlyList<Vector3> StageOneMapGreenSizes => androidStageOneMapGreenSizes;
+        public IReadOnlyList<Color> StageOneMapGreenColors => androidStageOneMapGreenColors;
+        public IReadOnlyList<Vector3> StageOneMapPlazaCenters => androidStageOneMapPlazaCenters;
+        public IReadOnlyList<Vector3> StageOneMapPlazaSizes => androidStageOneMapPlazaSizes;
+
         public bool HasStageTwoMapData => stageTwoRequested && IsWorldReady && androidBuildingCenters.Count > 0;
         public IReadOnlyList<Vector3> StageTwoMapBuildingCenters => androidBuildingCenters;
         public IReadOnlyList<Vector2> StageTwoMapBuildingHalfExtents => androidBuildingHalfExtents;
@@ -753,6 +767,22 @@ namespace PersiaWar.Unity2D5D
             List<float> roadCenters = new List<float>();
             for (float center = -half + roadWidth * 0.5f; center <= half; center += 24f)
                 roadCenters.Add(center);
+
+            // Preserve the actual center lines and width of the same roads being
+            // tessellated below. The Stage 1 map consumes this geometry directly.
+            androidStageOneMapRoadStarts.Clear();
+            androidStageOneMapRoadEnds.Clear();
+            androidStageOneMapRoadWidths.Clear();
+            for (int i = 0; i < roadCenters.Count; i++)
+            {
+                float center = roadCenters[i];
+                androidStageOneMapRoadStarts.Add(new Vector3(center, 0f, -half));
+                androidStageOneMapRoadEnds.Add(new Vector3(center, 0f, half));
+                androidStageOneMapRoadWidths.Add(roadWidth);
+                androidStageOneMapRoadStarts.Add(new Vector3(-half, 0f, center));
+                androidStageOneMapRoadEnds.Add(new Vector3(half, 0f, center));
+                androidStageOneMapRoadWidths.Add(roadWidth);
+            }
 
             List<Vector3> roadVertices = new List<Vector3>();
             List<int> roadTriangles = new List<int>();
@@ -1526,6 +1556,12 @@ namespace PersiaWar.Unity2D5D
             androidBoxBatches.Clear();
             androidBuildingCenters.Clear();
             androidBuildingHalfExtents.Clear();
+            androidStageOneMapTreePositions.Clear();
+            androidStageOneMapGreenCenters.Clear();
+            androidStageOneMapGreenSizes.Clear();
+            androidStageOneMapGreenColors.Clear();
+            androidStageOneMapPlazaCenters.Clear();
+            androidStageOneMapPlazaSizes.Clear();
             // Spread buildings across the playable map, including outer blocks.
             // Coordinates sit between the 24m road lanes so streets and intersections stay open.
             Vector3[] buildingPoints =
@@ -1697,8 +1733,12 @@ namespace PersiaWar.Unity2D5D
             // and player collision layout remain unchanged.
             Vector3 park = new Vector3(17f, 0f, -7f);
             park.y = CalculateAndroidTerrainHeight(park.x, park.z);
+            Vector3 parkLawnSize = new Vector3(15.0f, 0.16f, 15.0f);
+            androidStageOneMapGreenCenters.Add(park);
+            androidStageOneMapGreenSizes.Add(parkLawnSize);
+            androidStageOneMapGreenColors.Add(new Color(0.22f, 0.36f, 0.20f, 1f));
             QueueAndroidBox("PW_CityPark_Lawn",
-                park + Vector3.up * 0.08f, new Vector3(15.0f, 0.16f, 15.0f), parkGrass);
+                park + Vector3.up * 0.08f, parkLawnSize, parkGrass);
             QueueAndroidBox("PW_CityPark_Path_NS",
                 park + Vector3.up * 0.18f, new Vector3(1.65f, 0.06f, 14.8f), parkStone);
             QueueAndroidBox("PW_CityPark_Path_EW",
@@ -1758,8 +1798,11 @@ namespace PersiaWar.Unity2D5D
             // and seating. It is also placed in an otherwise empty block.
             Vector3 square = new Vector3(-7f, 0f, 41f);
             square.y = CalculateAndroidTerrainHeight(square.x, square.z);
+            Vector3 squarePavingSize = new Vector3(15.0f, 0.16f, 15.0f);
+            androidStageOneMapPlazaCenters.Add(square);
+            androidStageOneMapPlazaSizes.Add(squarePavingSize);
             QueueAndroidBox("PW_CitySquare_Paving",
-                square + Vector3.up * 0.08f, new Vector3(15.0f, 0.16f, 15.0f), parkStone);
+                square + Vector3.up * 0.08f, squarePavingSize, parkStone);
             QueueAndroidBox("PW_CitySquare_Border_N",
                 square + new Vector3(0f, 0.18f, 7.15f), new Vector3(14.8f, 0.10f, 0.24f), parkTrim);
             QueueAndroidBox("PW_CitySquare_Border_S",
@@ -2082,6 +2125,15 @@ namespace PersiaWar.Unity2D5D
 
         private readonly List<Vector3> androidBuildingCenters = new List<Vector3>();
         private readonly List<Vector2> androidBuildingHalfExtents = new List<Vector2>();
+        private readonly List<Vector3> androidStageOneMapRoadStarts = new List<Vector3>();
+        private readonly List<Vector3> androidStageOneMapRoadEnds = new List<Vector3>();
+        private readonly List<float> androidStageOneMapRoadWidths = new List<float>();
+        private readonly List<Vector3> androidStageOneMapTreePositions = new List<Vector3>();
+        private readonly List<Vector3> androidStageOneMapGreenCenters = new List<Vector3>();
+        private readonly List<Vector3> androidStageOneMapGreenSizes = new List<Vector3>();
+        private readonly List<Color> androidStageOneMapGreenColors = new List<Color>();
+        private readonly List<Vector3> androidStageOneMapPlazaCenters = new List<Vector3>();
+        private readonly List<Vector3> androidStageOneMapPlazaSizes = new List<Vector3>();
         private readonly List<Vector3> androidStageTwoMapRoadStarts = new List<Vector3>();
         private readonly List<Vector3> androidStageTwoMapRoadEnds = new List<Vector3>();
         private readonly List<float> androidStageTwoMapRoadWidths = new List<float>();
@@ -4511,6 +4563,8 @@ namespace PersiaWar.Unity2D5D
         private void CreateAndroidTree(Vector3 position, float scale)
         {
             position.y = CalculateAndroidTerrainHeight(position.x, position.z);
+            if (!stageTwoRequested)
+                androidStageOneMapTreePositions.Add(position);
 
             // Keep the trunk colliders, hidden crown colliders and visible canopy mesh
             // beneath one per-tree root in every stage. The camera fader needs this
