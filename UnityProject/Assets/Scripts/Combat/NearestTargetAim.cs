@@ -171,7 +171,7 @@ namespace PersiaWar.Unity2D5D
             {
                 TargetHealth candidate = CandidateBuffer[i];
                 if (candidate != null && candidate.CurrentHealth > 0 &&
-                    IsPathClear(origin, GetAimPoint(candidate)))
+                    IsPathClear(origin, GetAimPoint(candidate), candidate))
                 {
                     ClearCandidateBuffer(candidateCount);
                     return candidate;
@@ -191,21 +191,30 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        private static bool IsPathClear(Vector3 origin, Vector3 targetPoint)
+        private static bool IsPathClear(
+            Vector3 origin,
+            Vector3 targetPoint,
+            TargetHealth expectedTarget = null)
         {
             Vector3 direction = targetPoint - origin;
             float distance = direction.magnitude;
 
             if (distance <= 0.01f)
-                return true;
+                return false;
 
+            // Require a solid hit before the endpoint. If the ray hits a wall,
+            // tree collider, parked vehicle or any other object first, the target
+            // is hidden. "No hit" is not treated as visibility.
             if (!Physics.Raycast(origin, direction / distance, out RaycastHit hit, distance,
                 ~0, QueryTriggerInteraction.Ignore))
-                return true;
+                return false;
 
             TargetHealth hitTarget = hit.collider.GetComponentInParent<TargetHealth>();
-            return hitTarget != null && hitTarget.CurrentHealth > 0 &&
-                hitTarget.GetComponentInParent<EnemyChase>() != null;
+            if (hitTarget == null || hitTarget.CurrentHealth <= 0 ||
+                hitTarget.GetComponentInParent<EnemyChase>() == null)
+                return false;
+
+            return expectedTarget == null || hitTarget == expectedTarget;
         }
     }
 }
