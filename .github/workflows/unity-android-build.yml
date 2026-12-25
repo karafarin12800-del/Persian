@@ -518,7 +518,7 @@ jobs:
           assert 'BuildAndroidPersianVillageFacadeDetails(' in bootstrap and 'VillagePersianPortalArch_' in bootstrap and 'VillagePersianWindowLattice_V' in bootstrap, 'Stage 2 house fronts need recognizable 3D Persian portal and tile details.'
           assert 'RunWorldBuildStep(BuildAndroidVillageStreetFurniture, "StageTwoStreetFurnitureReady")' in bootstrap and 'QueueAndroidStreetBin(' in bootstrap and 'VillageStreetBinReady' not in bootstrap, 'Stage 2 needs incrementally-created detailed street bins.'
           weapon_source = Path('UnityProject/Assets/Scripts/Combat/WeaponController.cs').read_text(encoding='utf-8')
-          can_use = weapon_source[weapon_source.index('private bool CanUseWeapon('):weapon_source.index('public void EquipWeaponFromPickup(')]
+          can_use = weapon_source[weapon_source.index('private bool CanUseWeapon('):weapon_source.index('public bool EquipWeaponFromPickup(')]
           assert 'kind == WeaponKind.Axe && axeEnabledForMatch' in can_use and 'if (axeEnabledForMatch)\n                return true;' not in can_use, 'Stage 2 axe access must not unlock all paid weapons.'
           camera_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           assert 'AndroidCameraPitch = 46f' in camera_flow and 'AndroidCameraDistance = 14.0f' in camera_flow and 'AndroidCameraLookHeight = 1.12f' in camera_flow, 'Android tactical camera must use the closer player-focused composition.'
