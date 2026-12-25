@@ -214,29 +214,17 @@ namespace PersiaWar.Unity2D5D
             entry.pivot.transform.SetParent(rig, false);
             entry.pivot.transform.localPosition = new Vector3(100f + heroEntries.Count * 5f, 0f, 30f);
 
-            // Keep a coloured 3D hero visible immediately, then load the exact same
-            // external GLB used by the live player. Both the menu and match therefore
-            // show the imported model rather than a separate low-detail placeholder.
-            CharacterStyle style = CharacterModelFactory.GetPlayableHeroStyle(index);
-            entry.heroRig = CharacterModelFactory.Create(style, entry.pivot.transform, Vector3.zero, 1f);
-            if (entry.heroRig != null)
-            {
-                entry.heroRig.SetLocomotion(0f, true);
-                SetLayerRecursive(entry.pivot, PreviewLayer);
-                SetHeroBounds(entry);
-            }
-            else
-            {
-                Debug.LogError("PersiaWar: failed to create selected hero preview fallback for index " + index);
-            }
-
+            // The operator carousel shows only the imported rigged model. Do not
+            // instantiate the temporary procedural box-built character underneath it.
             string[] heroModelFiles =
             {
                 "InfantrySoldier.glb", "CombatMedic.glb", "TankCrewman.glb",
                 "JungleScout.glb", "NavySailor.glb", "DesertSoldier.glb"
             };
+            entry.heroRig = null;
             entry.importedModel = entry.pivot.AddComponent<TacticalSoldierRuntimeModel>();
             entry.importedModel.BeginLoad(entry.pivot.transform, heroModelFiles[index]);
+            StartupCheckpoint.Set("MenuHeroProceduralFallbackSkipped_" + index);
 
             entry.lastRequest = Time.unscaledTime;
             heroEntries.Add(entry);
