@@ -48,7 +48,7 @@ namespace PersiaWar.Unity2D5D
             SphereCollider trigger = GetComponent<SphereCollider>();
             if (trigger == null) trigger = gameObject.AddComponent<SphereCollider>();
             trigger.isTrigger = true;
-            trigger.radius = 0.7f;
+            trigger.radius = 1.05f;
         }
 
         private void Start()
@@ -126,8 +126,11 @@ namespace PersiaWar.Unity2D5D
                 {
                     Vector3 delta = nearbyPlayer.transform.position - transform.position;
                     delta.y = 0f;
-                    if (delta.sqrMagnitude <= 1.75f * 1.75f)
+                    if (delta.sqrMagnitude <= 2.40f * 2.40f)
+                    {
+                        StartupCheckpoint.Set("WeaponPickupProximityCandidate_" + type);
                         TryCollect(nearbyPlayer);
+                    }
                 }
             }
 
@@ -176,6 +179,7 @@ namespace PersiaWar.Unity2D5D
                         StartupCheckpoint.Set("WeaponPickupEquipFailed_" + weaponKind);
                         return;
                     }
+                    StartupCheckpoint.Set("WeaponPickupEquippedFromGround_" + weaponKind);
                     break;
                 case PickupType.QuickDash:
                     player.AddQuickDashCharges(2);
