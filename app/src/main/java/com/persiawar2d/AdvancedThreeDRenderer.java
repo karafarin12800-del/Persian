@@ -23,6 +23,7 @@ import javax.microedition.khronos.opengles.GL10;
 public final class AdvancedThreeDRenderer implements GLSurfaceView.Renderer {
     private final Random random = new Random(20260818L);
     private final ArrayList<Building> buildings = new ArrayList<>();
+    private final ArrayList<Park> parks = new ArrayList<>();
     private final ArrayList<Tree> trees = new ArrayList<>();
     private final ArrayList<Enemy> enemies = new ArrayList<>();
     private final ArrayList<Pickup> pickups = new ArrayList<>();
@@ -59,6 +60,7 @@ public final class AdvancedThreeDRenderer implements GLSurfaceView.Renderer {
 
     private void buildCity() {
         buildings.clear();
+        parks.clear();
         trees.clear();
         roads.clear();
 
@@ -113,10 +115,15 @@ public final class AdvancedThreeDRenderer implements GLSurfaceView.Renderer {
     }
 
     private void addPark(float cx, float cz) {
+        // This same 8.4m green plot is rendered in the 3D world and on the HUD map.
+        parks.add(new Park(cx, cz, 8.4f));
         for (int i = 0; i < 8; i++) {
             double a = i * Math.PI * 2.0 / 8.0;
-            trees.add(new Tree(cx + (float)Math.cos(a) * 4.2f,
-                    cz + (float)Math.sin(a) * 4.2f, 0.8f));
+            float treeX = cx + (float)Math.cos(a) * 4.2f;
+            float treeZ = cz + (float)Math.sin(a) * 4.2f;
+            // Do not place a park tree inside a building footprint.
+            if (!blocked(treeX, treeZ, 0.72f))
+                trees.add(new Tree(treeX, treeZ, 0.8f));
         }
     }
 
@@ -212,6 +219,9 @@ public final class AdvancedThreeDRenderer implements GLSurfaceView.Renderer {
         // Ground.
         box(0, -.25f, 0, 70f, .5f, 70f, .20f, .31f, .23f);
 
+        // Green park plots share their exact world coordinates with the minimap.
+        for (Park park : parks) drawPark(park);
+
         // Connected road grid and intersections.
         for (Road r : roads) drawRoad(r);
 
@@ -222,6 +232,14 @@ public final class AdvancedThreeDRenderer implements GLSurfaceView.Renderer {
         for (Projectile p : projectiles) drawProjectile(p);
         for (Enemy e : enemies) if (e.hp > 0) drawEnemy(e);
         drawPlayer();
+    }
+
+    private void drawPark(Park park) {
+        // The green surface sits just above the ground and below roads/buildings.
+        box(park.x, 0.014f, park.z, park.size, 0.028f, park.size,
+                0.12f, 0.34f, 0.15f);
+        box(park.x, 0.031f, park.z, park.size * 0.58f, 0.008f, park.size * 0.58f,
+                0.16f, 0.40f, 0.18f);
     }
 
     private void drawRoad(Road r) {
@@ -584,23 +602,125 @@ public final class AdvancedThreeDRenderer implements GLSurfaceView.Renderer {
     public int getHp(){return hp;} public int getAmmo(){return ammo;} public int getReserve(){return reserve;} public int getKills(){return kills;} public int getGrenades(){return grenades;} public int getWave(){return wave;}
     public boolean isGameOver(){return gameOver;}
     public void drawMinimap(Canvas c,float left,float top,float size) {
-        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        float h=size*.82f;
-        p.setStyle(Paint.Style.FILL);p.setColor(0xD91B241F);c.drawRoundRect(left,top,left+size,top+h,18,18,p);
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xC7E0D29B);c.drawRoundRect(left,top,left+size,top+h,18,18,p);
-        float innerL=left+9,innerT=top+27,innerW=size-18,innerH=h-36,sx=innerW/68f,sz=innerH/68f;
-        p.setStyle(Paint.Style.FILL);p.setColor(0xFF29362F);c.drawRect(innerL,innerT,innerL+innerW,innerT+innerH,p);
-        for(Road r:roads){p.setColor(0xAA6D7770);p.setStrokeWidth(Math.max(2f,r.width*sx*.65f));c.drawLine(innerL+(r.x1+34)*sx,innerT+(r.z1+34)*sz,innerL+(r.x2+34)*sx,innerT+(r.z2+34)*sz,p);}
-        for(Building b:buildings){p.setColor(0xB56B5848);c.drawRect(innerL+(b.x-b.w*.5f+34)*sx,innerT+(b.z-b.d*.5f+34)*sz,innerL+(b.x+b.w*.5f+34)*sx,innerT+(b.z+b.d*.5f+34)*sz,p);}
-        p.setColor(0xFFE1B85A);c.drawCircle(innerL+(px+34)*sx,innerT+(pz+34)*sz,4,p);
-        for(Enemy e:enemies)if(e.hp>0){p.setColor(0xFFE55A50);c.drawCircle(innerL+(e.x+34)*sx,innerT+(e.z+34)*sz,3,p);}
-        p.setStyle(Paint.Style.FILL);p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);p.setTextSize(12);p.setColor(0xFFF1DBA1);p.setTextAlign(Paint.Align.LEFT);c.drawText("TACTICAL MAP",left+14,top+18,p);p.setTypeface(android.graphics.Typeface.DEFAULT);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float panelHeight = size * .82f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xE817211C);
+        c.drawRoundRect(left, top, left + size, top + panelHeight, 18f, 18f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(3f);
+        p.setColor(0xC7E0D29B);
+        c.drawRoundRect(left, top, left + size, top + panelHeight, 18f, 18f, p);
+
+        // The battle ground is 70 x 70 metres. Keep the map plot square, centered
+        // inside the wide HUD panel, and transform from the exact [-35, +35] bounds.
+        float mapSide = Math.min(size - 18f, panelHeight - 36f);
+        float innerL = left + (size - mapSide) * .5f;
+        float innerT = top + 27f;
+        float sx = mapSide / 70f;
+        float sz = sx;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF344A35);
+        c.drawRect(innerL, innerT, innerL + mapSide, innerT + mapSide, p);
+
+        // Base grass and the same park footprints rendered on the actual terrain.
+        p.setColor(0xFF496542);
+        for (Park park : parks) {
+            float x1 = mapX(innerL, sx, park.x - park.size * .5f);
+            float y1 = mapY(innerT, sz, park.z - park.size * .5f);
+            float x2 = mapX(innerL, sx, park.x + park.size * .5f);
+            float y2 = mapY(innerT, sz, park.z + park.size * .5f);
+            c.drawRect(x1, y1, x2, y2, p);
+            p.setColor(0xFF6F9454);
+            c.drawRect(x1 + 2f, y1 + 2f, x2 - 2f, y2 - 2f, p);
+            p.setColor(0xFF496542);
+        }
+
+        // Draw roads as true width-aware rectangles, not thin center lines.
+        for (Road road : roads) {
+            p.setColor(0xFF303633);
+            if (Math.abs(road.z1 - road.z2) < .01f) {
+                float y1 = mapY(innerT, sz, road.z1 - road.width * .5f);
+                float y2 = mapY(innerT, sz, road.z1 + road.width * .5f);
+                c.drawRect(mapX(innerL, sx, Math.min(road.x1, road.x2)), y1,
+                        mapX(innerL, sx, Math.max(road.x1, road.x2)), y2, p);
+            } else {
+                float x1 = mapX(innerL, sx, road.x1 - road.width * .5f);
+                float x2 = mapX(innerL, sx, road.x1 + road.width * .5f);
+                c.drawRect(x1, mapY(innerT, sz, Math.min(road.z1, road.z2)),
+                        x2, mapY(innerT, sz, Math.max(road.z1, road.z2)), p);
+            }
+        }
+
+        // Trees are plotted from the exact same live tree objects as the 3D scene.
+        p.setColor(0xFF79B85E);
+        for (Tree tree : trees) {
+            float radius = Math.max(1.4f, tree.r * sx * .72f);
+            c.drawCircle(mapX(innerL, sx, tree.x), mapY(innerT, sz, tree.z), radius, p);
+        }
+
+        // Building footprints follow the true center and width/depth used by drawBuilding.
+        for (Building building : buildings) {
+            float x1 = mapX(innerL, sx, building.x - building.w * .5f);
+            float y1 = mapY(innerT, sz, building.z - building.d * .5f);
+            float x2 = mapX(innerL, sx, building.x + building.w * .5f);
+            float y2 = mapY(innerT, sz, building.z + building.d * .5f);
+            int[] facades = {0xFFB88A5C, 0xFFA77B53, 0xFFC19A6A, 0xFF99714F};
+            p.setColor(facades[Math.floorMod(building.style, facades.length)]);
+            c.drawRect(x1, y1, x2, y2, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1f);
+            p.setColor(0xFFE0C08A);
+            c.drawRect(x1, y1, x2, y2, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+
+        // Pickups and threats use the same live world coordinates as gameplay.
+        for (Pickup pickup : pickups) {
+            p.setColor(pickup.type == Pickup.GRENADE ? 0xFF8FCD67 :
+                    pickup.type == Pickup.AMMO ? 0xFFE7BD58 : 0xFFE58E72);
+            c.drawCircle(mapX(innerL, sx, pickup.x), mapY(innerT, sz, pickup.z), 2.2f, p);
+        }
+        p.setColor(0xFFE85C52);
+        for (Enemy enemy : enemies) {
+            if (enemy.hp > 0)
+                c.drawCircle(mapX(innerL, sx, enemy.x), mapY(innerT, sz, enemy.z), 2.8f, p);
+        }
+
+        // Player position and current facing direction.
+        float playerX = mapX(innerL, sx, px);
+        float playerY = mapY(innerT, sz, pz);
+        p.setColor(0xFFFFD05B);
+        c.drawCircle(playerX, playerY, 4.8f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2f);
+        p.setColor(0xFFFFE6A0);
+        c.drawLine(playerX, playerY,
+                mapX(innerL, sx, px + (float)Math.sin(yaw) * 2.8f),
+                mapY(innerT, sz, pz + (float)Math.cos(yaw) * 2.8f), p);
+        p.setStyle(Paint.Style.FILL);
+
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTextSize(12f);
+        p.setColor(0xFFF1DBA1);
+        c.drawText("TACTICAL MAP", left + 14f, top + 18f, p);
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+    }
+
+    private static float mapX(float left, float scale, float worldX) {
+        return left + (worldX + 35f) * scale;
+    }
+
+    private static float mapY(float top, float scale, float worldZ) {
+        return top + (worldZ + 35f) * scale;
     }
 
 
     public void pause(){} public void resume(){}
 
     private static final class Road{final float x1,z1,x2,z2,width;Road(float x1,float z1,float x2,float z2,float width){this.x1=x1;this.z1=z1;this.x2=x2;this.z2=z2;this.width=width;}}
+    private static final class Park{final float x,z,size;Park(float x,float z,float size){this.x=x;this.z=z;this.size=size;}}
     private static final class Building{final float x,z,w,d,h;final int style;Building(float x,float z,float w,float d,float h,int style){this.x=x;this.z=z;this.w=w;this.d=d;this.h=h;this.style=style;}}
     private static final class Tree{final float x,z,r;Tree(float x,float z,float r){this.x=x;this.z=z;this.r=r;}}
     private static final class Enemy{float x,z;int hp=100;long lastShot;Enemy(float x,float z){this.x=x;this.z=z;}}
