@@ -478,7 +478,7 @@ jobs:
           assert 'StageOneMapRoadStarts' in bootstrap and 'StageOneMapBuildingHalfExtents' in bootstrap and 'StageOneMapGreenCenters' in bootstrap and 'androidStageOneMapRoadStarts.Add(alleyStart)' in bootstrap, 'Stage 1 tactical map must consume generated road, alley, house and park geometry.'
           assert 'new Vector2(-79f, -79f)' in flow and 'new Vector2(65f, 89f)' in flow, 'Minimap house locations do not cover the actual Android city layout.'
           assert 'Fill(map, new Color(0.12f, 0.28f, 0.12f, 0.42f))' in active_hud, 'Active Android minimap must remain more transparent while retaining its green tint.'
-          assert 'new Color(0.96f, 0.68f, 0.30f, 1f)' in active_hud and 'new Color(0.12f, 0.075f, 0.035f, 0.98f)' in active_hud, 'Minimap houses need high-contrast fill and outline.'
+          assert 'new Color(0.86f, 0.68f, 0.46f, 1f)' in flow and 'new Color(0.15f, 0.09f, 0.045f, 1f)' in flow, 'Live Stage 1 building footprints need readable walls and dark outlines.'
           assert 'new Color(0.23f, 0.34f, 0.17f)' in bootstrap, 'Stage 1 Android grass must keep the new natural olive-green colour grade.'
           assert 'i % 5 == 0 ? 5.8f' in bootstrap and 'PersianFacadeTile_Left' in bootstrap and 'PersianFacadeTile_Right' in bootstrap, 'Stage 1 homes must include varied taller facades and Persian tile pilasters.'
           assert 'new Color(0.52f, 0.54f, 0.57f)' in bootstrap, 'Android asphalt must remain light gray.'
