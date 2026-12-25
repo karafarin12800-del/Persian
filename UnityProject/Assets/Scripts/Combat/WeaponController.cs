@@ -644,6 +644,7 @@ namespace PersiaWar.Unity2D5D
         private void LateUpdate()
         {
             UpdateRangeIndicator();
+            GuardEquippedWeaponPalmMount();
         }
 
         private void UpdateRangeIndicator()
@@ -894,7 +895,7 @@ namespace PersiaWar.Unity2D5D
                 Debug.LogWarning("PERSIA_WEAPON: selected weapon has no active renderer: " + weaponKind);
         }
 
-        private void LateUpdate()
+        private void GuardEquippedWeaponPalmMount()
         {
             if (weaponMount == null || awaitingImportedCharacter)
                 return;
