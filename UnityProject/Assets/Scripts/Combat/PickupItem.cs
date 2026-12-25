@@ -23,6 +23,7 @@ namespace PersiaWar.Unity2D5D
         private float startY;
         private bool weaponPickupScaleApplied;
         private bool visualAttached;
+        private bool pickupConsumed;
 
         public void Configure(PickupType pickupType, int value)
         {
@@ -117,32 +118,55 @@ namespace PersiaWar.Unity2D5D
 
         private void OnTriggerEnter(Collider other)
         {
-            PlayerController player = other.GetComponentInParent<PlayerController>();
+            TryCollect(other);
+        }
+
+        private void OnTriggerStay(Collider other)
+        {
+            // Mobile character colliders can enter the pickup trigger before the
+            // weapon controller has finished binding its hand socket. Retry while
+            // the player remains inside the pickup radius rather than losing the item.
+            TryCollect(other);
+        }
+
+        private void TryCollect(Collider other)
+        {
+            if (pickupConsumed) return;
+            PlayerController player = other != null ? other.GetComponentInParent<PlayerController>() : null;
             if (player == null || player.IsDefeated) return;
 
             switch (type)
             {
                 case PickupType.Ammo:
-                    if (player.Weapon != null) player.Weapon.AddReserveAmmo(amount);
+                    if (player.Weapon == null) return;
+                    player.Weapon.AddReserveAmmo(amount);
                     break;
                 case PickupType.Medkit:
                     player.Heal(amount);
                     break;
                 case PickupType.Grenade:
-                    player.GetComponent<PlayerInventory>()?.AddGrenades(amount);
+                    PlayerInventory inventory = player.GetComponent<PlayerInventory>();
+                    if (inventory == null) return;
+                    inventory.AddGrenades(amount);
                     break;
                 case PickupType.Shield:
                     player.AddShield(amount);
                     break;
                 case PickupType.Weapon:
-                    if (player.Weapon != null)
-                        player.Weapon.EquipWeaponFromPickup(weaponKind, amount);
+                    if (player.Weapon == null ||
+                        !player.Weapon.EquipWeaponFromPickup(weaponKind, amount))
+                    {
+                        StartupCheckpoint.Set("WeaponPickupEquipFailed_" + weaponKind);
+                        return;
+                    }
                     break;
                 case PickupType.QuickDash:
                     player.AddQuickDashCharges(2);
                     break;
             }
 
+            pickupConsumed = true;
+            StartupCheckpoint.Set("PickupCollected_" + type);
             Destroy(gameObject);
         }
     }
