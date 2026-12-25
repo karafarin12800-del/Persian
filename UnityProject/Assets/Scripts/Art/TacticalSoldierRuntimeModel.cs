@@ -189,9 +189,9 @@ namespace PersiaWar.Unity2D5D
                 }
             }
 
-            // Gameplay operators are intentionally 2.6x the previous on-field
-            // scale so they remain readable at the tactical camera distance. Menu
-            // previews use the default 1.0 multiplier and retain their original framing.
+            // Keep operators just slightly larger than the native human-scale
+            // target for this elevated camera; gameplay uses a 1.64 multiplier while
+            // menu previews retain the default 1.0 framing.
             NormalizeImportedModelHeight(modelSceneRoot, 1.72f * modelScaleMultiplier);
             StartupCheckpoint.Set("AndroidSelectedHeroVisualScale_" + modelScaleMultiplier.ToString("0.0"));
 
@@ -238,9 +238,14 @@ namespace PersiaWar.Unity2D5D
             Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
             Transform identityAnchor = null;
             Transform spineFallback = null;
-            Transform rightArmFallback = null;
-            // glTF exporters may preserve the Mixamo namespace or strip it. Compare
-            // the final bone-name segment so the actual animated hand is found either way.
+            Transform rightForearmFallback = null;
+            Transform rightUpperArmFallback = null;
+            Transform exactRightHand = null;
+            Transform wristFallback = null;
+
+            // Resolve the palm, not any of its finger bones. The previous broad
+            // "contains righthand" test also matched RightHandIndex/Thumb nodes and
+            // the last such match could move the weapon to a fingertip.
             for (int i = 0; i < bones.Length; i++)
             {
                 if (bones[i] == null)
@@ -252,19 +257,34 @@ namespace PersiaWar.Unity2D5D
 
                 string normalizedBone = leafName.ToLowerInvariant()
                     .Replace("_", "").Replace(".", "").Replace("-", "").Replace(" ", "");
-                // Accept the naming variants used by Mixamo, Blender, and common
-                // glTF exporters (including prefixed names like mixamorigRightHand).
-                bool isRightHand = normalizedBone.Contains("righthand") ||
-                    normalizedBone == "handr" || normalizedBone.EndsWith("handright") ||
-                    normalizedBone.Contains("rightwrist") || normalizedBone == "wristr";
-                bool isRightArm = normalizedBone.Contains("rightarm") ||
-                    normalizedBone.Contains("upperarmr") || normalizedBone == "armr" ||
-                    normalizedBone.Contains("rightforearm");
-                if (isRightHand)
-                    WeaponMount = bones[i];
-                else if (rightArmFallback == null && isRightArm)
-                    rightArmFallback = bones[i];
-                else if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
+                bool fingerBone = normalizedBone.Contains("finger") ||
+                    normalizedBone.Contains("thumb") || normalizedBone.Contains("index") ||
+                    normalizedBone.Contains("middle") || normalizedBone.Contains("ring") ||
+                    normalizedBone.Contains("pinky") || normalizedBone.Contains("little");
+                bool rightHandBone = !fingerBone &&
+                    (normalizedBone == "righthand" || normalizedBone.EndsWith("righthand") ||
+                     normalizedBone == "handr" || normalizedBone.EndsWith("handright") ||
+                     normalizedBone == "rhand" || normalizedBone.EndsWith("rhand"));
+                bool rightWristBone = !fingerBone &&
+                    (normalizedBone == "rightwrist" || normalizedBone.EndsWith("rightwrist") ||
+                     normalizedBone == "wristr" || normalizedBone.EndsWith("wristr"));
+                bool rightForearmBone = normalizedBone.Contains("rightforearm") ||
+                    normalizedBone.Contains("forearmr") || normalizedBone == "rforearm";
+                bool rightUpperArmBone = normalizedBone == "rightarm" ||
+                    normalizedBone.EndsWith("rightarm") ||
+                    normalizedBone.Contains("rightupperarm") ||
+                    normalizedBone.Contains("upperarmr") || normalizedBone == "armr";
+
+                if (rightHandBone)
+                    exactRightHand = bones[i];
+                else if (wristFallback == null && rightWristBone)
+                    wristFallback = bones[i];
+                if (rightForearmFallback == null && rightForearmBone)
+                    rightForearmFallback = bones[i];
+                if (rightUpperArmFallback == null && rightUpperArmBone)
+                    rightUpperArmFallback = bones[i];
+
+                if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
                     identityAnchor = bones[i];
                 else if (spineFallback == null &&
                     (string.Equals(leafName, "Spine1", StringComparison.OrdinalIgnoreCase) ||
@@ -272,17 +292,33 @@ namespace PersiaWar.Unity2D5D
                      string.Equals(leafName, "Chest", StringComparison.OrdinalIgnoreCase)))
                     spineFallback = bones[i];
             }
+
+            // Prefer a real wrist/palm transform, then a clearly named non-finger
+            // descendant of the forearm. Never attach to a finger or the upper arm.
+            WeaponMount = exactRightHand != null ? exactRightHand : wristFallback;
+            if (WeaponMount == null && rightForearmFallback != null)
+                WeaponMount = FindPalmOrWristDescendant(rightForearmFallback);
+            if (WeaponMount == null && rightUpperArmFallback != null)
+                WeaponMount = FindPalmOrWristDescendant(rightUpperArmFallback);
+
             if (WeaponMount == null && !string.IsNullOrEmpty(externalFileName))
             {
-                Transform socketParent = rightArmFallback != null ? rightArmFallback : modelSceneRoot.transform;
-                GameObject socket = new GameObject("RightHand_WeaponMountFallback");
-                socket.transform.SetParent(socketParent, false);
-                socket.transform.localPosition = rightArmFallback != null
-                    ? new Vector3(0f, -0.34f, 0.04f)
-                    : new Vector3(0.38f, 1.12f, 0.20f);
-                WeaponMount = socket.transform;
-                StartupCheckpoint.Set("PlayerWeaponSyntheticPalmSocket_" + socketParent.name);
+                Transform socketParent = rightForearmFallback != null
+                    ? rightForearmFallback
+                    : rightUpperArmFallback;
+                if (socketParent != null)
+                {
+                    GameObject socket = new GameObject("RightHand_WeaponMountFallback");
+                    socket.transform.SetParent(socketParent, false);
+                    socket.transform.localPosition = rightForearmFallback != null
+                        ? new Vector3(0f, -0.24f, 0.03f)
+                        : new Vector3(0f, -0.48f, 0.05f);
+                    WeaponMount = socket.transform;
+                    StartupCheckpoint.Set("PlayerWeaponSyntheticPalmSocket_" + socketParent.name);
+                }
             }
+            if (WeaponMount != null)
+                StartupCheckpoint.Set("PlayerWeaponPalmSocketResolved_" + WeaponMount.name);
             if (WeaponMount == null)
             {
                 Fail("The tactical soldier is missing its right-hand weapon socket.");
@@ -317,6 +353,44 @@ namespace PersiaWar.Unity2D5D
                 else
                     StartupCheckpoint.Set("AndroidSelectedHeroGLBReady_" + externalFileName);
             }
+        }
+
+        private static Transform FindPalmOrWristDescendant(Transform armRoot)
+        {
+            if (armRoot == null)
+                return null;
+
+            Transform[] descendants = armRoot.GetComponentsInChildren<Transform>(true);
+            Transform best = null;
+            for (int i = 0; i < descendants.Length; i++)
+            {
+                Transform candidate = descendants[i];
+                if (candidate == null || candidate == armRoot)
+                    continue;
+                string name = candidate.name;
+                int separator = name.LastIndexOf(':');
+                if (separator >= 0 && separator < name.Length - 1)
+                    name = name.Substring(separator + 1);
+                string normalized = name.ToLowerInvariant()
+                    .Replace("_", "").Replace(".", "").Replace("-", "").Replace(" ", "");
+                if (normalized.Contains("finger") || normalized.Contains("thumb") ||
+                    normalized.Contains("index") || normalized.Contains("middle") ||
+                    normalized.Contains("ring") || normalized.Contains("pinky") ||
+                    normalized.Contains("little"))
+                    continue;
+
+                bool palmOrWrist = normalized == "righthand" ||
+                    normalized.EndsWith("righthand") || normalized == "handr" ||
+                    normalized.EndsWith("handright") || normalized == "rhand" ||
+                    normalized.EndsWith("rhand") || normalized.Contains("rightwrist") ||
+                    normalized == "wristr" || normalized.EndsWith("wristr");
+                if (palmOrWrist)
+                {
+                    best = candidate;
+                    break;
+                }
+            }
+            return best;
         }
 
         private static void NormalizeImportedModelHeight(GameObject root, float targetHeight)
