@@ -225,7 +225,7 @@ jobs:
           facing_start = player_controller.index('// Auto-facing is allowed only')
           facing_end = player_controller.index('// Combat-walk keeps', facing_start)
           facing_block = player_controller[facing_start:facing_end]
-          assert 'aim.CurrentTarget' in facing_block and 'NearestNearbyTarget' not in facing_block, 'The player must not rotate toward enemies hidden behind solid cover.'
+          assert 'TargetHealth visibleTarget = aim != null ? aim.CurrentTarget : null;' in facing_block and 'TargetHealth nearbyTarget = aim != null ? aim.NearestNearbyTarget : null;' not in facing_block and 'bool hasVisibleEnemy =' in facing_block, 'The player must not rotate toward enemies hidden behind solid cover.'
           stage2_flow = Path('UnityProject/Assets/Scripts/Core/PrototypeFlow.cs').read_text(encoding='utf-8')
           assert 'WaitForSecondsRealtime(1.5f)' in stage2_flow and 'WaitForSecondsRealtime(0.25f)' in stage2_flow, 'Stage 2 offline lobby must not block match entry with the old 16-second artificial wait.'
           assert 'LiftImportedVehicleAboveGround(sceneRoot, position.y, assetKey);' in bootstrap and 'float lift = groundY + groundClearance - worldBounds.min.y;' in bootstrap and 'worldBounds.Encapsulate(renderer.bounds);' in bootstrap, 'Imported vehicles must be ground-fitted from every renderer bounds instead of relying on their GLB pivot.'
