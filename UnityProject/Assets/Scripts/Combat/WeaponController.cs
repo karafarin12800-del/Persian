@@ -60,6 +60,8 @@ namespace PersiaWar.Unity2D5D
         private float recoilAmount;
         private Quaternion mountedGunGripRotation = Quaternion.identity;
         private Quaternion mountedGunHandBaseRotation = Quaternion.identity;
+        private Vector3 worldAimDirection;
+        private bool hasWorldAimDirection;
         private bool aimRaised;
         private bool awaitingImportedCharacter;
         private LineRenderer rangeRing;
@@ -105,6 +107,19 @@ namespace PersiaWar.Unity2D5D
             aimRaised = value;
             if (characterRig != null)
                 characterRig.aiming = value;
+        }
+
+        public void SetAimDirection(Vector3 direction)
+        {
+            if (direction.sqrMagnitude < 0.0001f)
+            {
+                hasWorldAimDirection = false;
+                worldAimDirection = Vector3.zero;
+                return;
+            }
+
+            worldAimDirection = direction.normalized;
+            hasWorldAimDirection = true;
         }
 
         private void Awake()
@@ -722,6 +737,7 @@ namespace PersiaWar.Unity2D5D
             float distance = direction.magnitude;
             if (distance < 0.001f || distance > EffectiveRange)
                 return false;
+            SetAimDirection(direction);
 
             nextFireTime = Time.time + fireCooldown;
             magazine--;
@@ -761,6 +777,7 @@ namespace PersiaWar.Unity2D5D
 
             Vector3 direction = worldDirection.normalized;
             Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up;
+            SetAimDirection(direction);
 
             nextFireTime = Time.time + fireCooldown;
             magazine--;
@@ -800,13 +817,31 @@ namespace PersiaWar.Unity2D5D
 
                 // Keep the weapon visibly lowered when no nearby opponent is present.
                 // The projectile/fire path remains independent from this presentation pose.
-                Quaternion targetRotation = weaponMount != null
-                    ? mountedGunGripRotation
-                    : (aimRaised ? Quaternion.identity : Quaternion.Euler(19f, 0f, 0f));
-                gunRoot.localRotation = Quaternion.Slerp(
-                    gunRoot.localRotation,
-                    targetRotation,
-                    1f - Mathf.Exp(-12f * Time.deltaTime));
+                if (aimRaised && hasWorldAimDirection)
+                {
+                    // Rifle meshes are built with the barrel along local +Z.
+                    // Aim the visible barrel in world space at the exact 3D ray used
+                    // by TryFire/TryFireDirection; keeping localPosition unchanged
+                    // leaves the grip attached to the imported palm socket.
+                    Vector3 upReference = Mathf.Abs(Vector3.Dot(worldAimDirection, Vector3.up)) > 0.94f
+                        ? transform.forward
+                        : Vector3.up;
+                    Quaternion targetWorldRotation = Quaternion.LookRotation(worldAimDirection, upReference);
+                    gunRoot.rotation = Quaternion.Slerp(
+                        gunRoot.rotation,
+                        targetWorldRotation,
+                        1f - Mathf.Exp(-20f * Time.deltaTime));
+                }
+                else
+                {
+                    Quaternion targetRotation = weaponMount != null
+                        ? mountedGunGripRotation
+                        : Quaternion.Euler(19f, 0f, 0f);
+                    gunRoot.localRotation = Quaternion.Slerp(
+                        gunRoot.localRotation,
+                        targetRotation,
+                        1f - Mathf.Exp(-12f * Time.deltaTime));
+                }
                 if (characterRig != null)
                     characterRig.aiming = aimRaised;
             }
