@@ -333,7 +333,10 @@ namespace PersiaWar.Unity2D5D
         private void EnsureDetailedMobilePlayerCharacter(int heroIndex)
         {
             heroIndex = Mathf.Clamp(heroIndex, 0, 5);
-            if (mobileModelRoot != null && mobileHeroIndex == heroIndex && mobileCharacterRig != null)
+            // The imported model is the only 3D player mesh. Do not create the old
+            // box/capsule/triangle CharacterModelFactory rig as an interim model:
+            // it caused a visible flash and duplicated CPU/GPU allocations.
+            if (mobileModelRoot != null && mobileHeroIndex == heroIndex && importedTacticalSoldier != null)
                 return;
 
             if (mobileModelRoot != null)
@@ -354,48 +357,18 @@ namespace PersiaWar.Unity2D5D
             mobileModelRoot.localScale = Vector3.one;
             mobileHeroIndex = heroIndex;
 
-            // These are the six actual Persia War hero meshes and palettes. Generic
-            // soldier GLBs (medic, tank crew, sailor, etc.) are not substitutes for
-            // the named playable heroes and must never overwrite their appearance.
-            CharacterStyle style = CharacterModelFactory.GetPlayableHeroStyle(heroIndex);
-            mobileCharacterRig = CharacterModelFactory.Create(style, mobileModelRoot, Vector3.zero, 1f);
-            if (mobileCharacterRig != null)
-            {
-                mobileCharacterRig.moveSpeed01 = 0f;
-                mobileCharacterRig.aiming = false;
-            }
+            // Keep only the lightweight 2D portrait while the GLB is imported.
+            // It is hidden on the exact frame the validated rig becomes visible.
+            if (sprite != null) sprite.enabled = true;
+            if (shadowSprite != null) shadowSprite.enabled = true;
 
-            Renderer[] heroRenderers = mobileModelRoot.GetComponentsInChildren<Renderer>(true);
-            int visiblePartCount = 0;
-            for (int i = 0; i < heroRenderers.Length; i++)
-            {
-                Renderer candidate = heroRenderers[i];
-                if (candidate != null && candidate.enabled && candidate.gameObject.activeInHierarchy)
-                    visiblePartCount++;
-            }
+            WeaponController weaponController = GetComponentInParent<WeaponController>();
+            if (weaponController != null)
+                weaponController.SetAwaitingImportedCharacter(true);
 
-            bool heroMeshReady = mobileCharacterRig != null && visiblePartCount > 0 &&
-                mobileCharacterRig.weaponMount != null;
-            if (sprite != null) sprite.enabled = !heroMeshReady;
-            if (shadowSprite != null) shadowSprite.enabled = !heroMeshReady;
-
-            if (heroMeshReady)
-            {
-                StartupCheckpoint.Set("AndroidSelectedHeroCustom3DReady_" + heroIndex);
-                StartupCheckpoint.Set("AndroidSelectedHeroWeaponSocketReady_" + heroIndex);
-            }
-            else
-            {
-                Debug.LogError("PersiaWar: selected custom 3D hero " + heroIndex +
-                    " did not produce visible renderers and a weapon mount.");
-                StartupCheckpoint.Set("AndroidSelectedHeroCustom3DFailed_" + heroIndex);
-            }
-
-            // Load the bundled external GLB for the selected operator. The coloured
-            // hero mesh remains visible during import and is hidden only after the
-            // imported skinned model has valid renderers and a right-hand socket.
             importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex]);
+            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex], 2.6f);
+            StartupCheckpoint.Set("AndroidLegacyProceduralPlayerRigSkipped");
             StartupCheckpoint.Set("AndroidSelectedHeroGLBRequested_" + HeroModelFiles[heroIndex]);
         }
 
