@@ -162,7 +162,7 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        public void SelectWeapon(WeaponKind selectedWeapon)
+        public bool SelectWeapon(WeaponKind selectedWeapon)
         {
             SaveFirearmAmmoState();
             if (!CanUseWeapon(selectedWeapon))
@@ -170,7 +170,7 @@ namespace PersiaWar.Unity2D5D
                 StartupCheckpoint.Set("WeaponSelectionRejected_" + selectedWeapon);
                 Debug.LogWarning("PERSIA_WEAPON: rejected unavailable loadout " + selectedWeapon +
                     "; retaining " + weaponKind + " instead of silently substituting another weapon.");
-                return;
+                return false;
             }
 
             bool changed = weaponKind != selectedWeapon || axeEquippedAsMelee != (selectedWeapon == WeaponKind.Axe);
@@ -185,6 +185,7 @@ namespace PersiaWar.Unity2D5D
 
             if (changed)
                 StartupCheckpoint.Set("WeaponSwitched_" + CurrentWeaponName);
+            return true;
         }
 
         private bool CanUseWeapon(WeaponKind kind)
@@ -213,22 +214,29 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        public void EquipWeaponFromPickup(WeaponKind selectedWeapon, int reserveAmmo)
+        public bool EquipWeaponFromPickup(WeaponKind selectedWeapon, int reserveAmmo)
         {
             if (selectedWeapon == WeaponKind.Axe)
             {
-                if (axeEnabledForMatch)
-                {
-                    axeEquippedAsMelee = true;
-                    RefreshWeaponVisual();
-                    StartupCheckpoint.Set("AxePickupEquippedAsMelee");
-                }
-                return;
+                if (!axeEnabledForMatch)
+                    return false;
+
+                axeEquippedAsMelee = true;
+                weaponKind = WeaponKind.Axe;
+                ApplyWeaponProfile(true);
+                RefreshWeaponVisual();
+                UpdateRangeIndicator();
+                StartupCheckpoint.Set("AxePickupEquippedAsMelee");
+                StartupCheckpoint.Set("WeaponVisualEquipped_AXE");
+                return true;
             }
 
-            SelectWeapon(selectedWeapon);
+            if (!SelectWeapon(selectedWeapon))
+                return false;
+
             AddReserveAmmo(reserveAmmo);
             StartupCheckpoint.Set("WeaponPickupEquipped_" + CurrentWeaponName);
+            return true;
         }
 
         private bool IsFirearmWeapon(WeaponKind kind)
