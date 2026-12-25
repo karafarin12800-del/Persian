@@ -3628,11 +3628,12 @@ namespace PersiaWar.Unity2D5D
                     new Vector3(0.82f, wallHeight * 0.92f, 0.14f), gateMaterial, false);
                 rightGateLeaf.transform.rotation = Quaternion.Euler(0f, 72f, 0f);
 
-                // Green vegetable beds occupy only part of each yard; most exposed ground stays dusty.
+                // Larger planted beds increase green coverage inside the yards while
+                // the open lanes and surrounding terrain keep their dry-earth palette.
                 float gardenX = style == 1 ? 0f : (style == 2 ? 2.8f : (i % 2 == 0 ? -2.2f : 2.2f));
                 float gardenZ = style == 1 ? 0f : (northPlot ? 4.0f : -4.0f);
                 QueueAndroidBox("VillageGardenBed", plot + new Vector3(gardenX, 0.10f, gardenZ),
-                    new Vector3(style == 1 ? 4.2f : 3.6f, 0.16f, style == 2 ? 2.8f : 3.0f), gardenMaterial);
+                    new Vector3(style == 1 ? 5.8f : 5.0f, 0.16f, style == 2 ? 4.0f : 3.8f), gardenMaterial);
                 QueueAndroidBox("VillageBareSoilBed", plot + new Vector3(-gardenX * 0.55f, 0.055f, gardenZ * 0.55f),
                     new Vector3(2.2f, 0.09f, 2.4f), bareSoilMaterial);
 
@@ -3672,29 +3673,52 @@ namespace PersiaWar.Unity2D5D
 
             // Sparse garden trees and irregular green patches: the village is primarily
             // dirt, not a continuous green carpet. Keep doorways and central lanes clear.
+            // The village stays predominantly dry earth but gains a much fuller
+            // planted perimeter and field beds instead of only a few scattered green spots.
             Vector3[] trees =
             {
                 new Vector3(-86f, 0f, -36f), new Vector3(-44f, 0f, -84f),
                 new Vector3(-32f, 0f, -38f), new Vector3(7f, 0f, -43f),
                 new Vector3(83f, 0f, -15f), new Vector3(-86f, 0f, 38f),
                 new Vector3(-20f, 0f, 47f), new Vector3(44f, 0f, 53f),
-                new Vector3(84f, 0f, 82f), new Vector3(43f, 0f, -1f)
+                new Vector3(84f, 0f, 82f), new Vector3(43f, 0f, -1f),
+                new Vector3(-96f, 0f, -78f), new Vector3(-5f, 0f, -94f),
+                new Vector3(92f, 0f, -72f), new Vector3(-96f, 0f, -4f),
+                new Vector3(-92f, 0f, 80f), new Vector3(-46f, 0f, 94f),
+                new Vector3(12f, 0f, 96f), new Vector3(92f, 0f, 96f),
+                new Vector3(93f, 0f, 34f), new Vector3(-42f, 0f, 30f),
+                new Vector3(10f, 0f, 32f), new Vector3(48f, 0f, -92f)
             };
+            int greenPatches = 0;
             for (int i = 0; i < trees.Length; i++)
             {
                 Vector3 treePosition = trees[i];
                 if (stageTwoLayoutVariant == 1) treePosition.x = -treePosition.x;
                 else if (stageTwoLayoutVariant == 2) { float ox = treePosition.x; treePosition.x = treePosition.z; treePosition.z = -ox; }
-                CreateAndroidTree(treePosition, 1.8f + (i % 3) * 0.35f);
-                if (i % 2 == 0)
-                    QueueAndroidBox("VillageFieldGreenPatch",
-                        new Vector3(treePosition.x + 2.8f, 0.07f, treePosition.z + 1.9f),
-                        new Vector3(5.0f, 0.12f, 3.6f), gardenMaterial);
+                CreateAndroidTree(treePosition, 2.0f + (i % 3) * 0.40f);
+
+                Vector3 patchOffset = i % 2 == 0
+                    ? new Vector3(2.8f, 0.07f, 1.9f)
+                    : new Vector3(-2.6f, 0.07f, 2.1f);
+                Vector3 patchSize = i % 2 == 0
+                    ? new Vector3(7.2f, 0.12f, 4.8f)
+                    : new Vector3(5.8f, 0.12f, 4.2f);
+                QueueAndroidBox("VillageFieldGreenPatch", treePosition + patchOffset,
+                    patchSize, gardenMaterial);
+                greenPatches++;
+                if (i % 5 == 0)
+                {
+                    QueueAndroidBox("VillageFieldGreenPatchSecondary",
+                        treePosition + new Vector3(-2.4f, 0.055f, -2.8f),
+                        new Vector3(4.8f, 0.10f, 3.4f), gardenMaterial);
+                    greenPatches++;
+                }
                 yield return null;
             }
             FlushAndroidBoxBatches();
-            Debug.Log("PERSIA_STAGE2: varied Iranian courtyard village built; houses=" + plots.Length +
-                ", windcatchers=" + windcatchers + ", courtyard plans=4, boxwood dividers enabled");
+            Debug.Log("PERSIA_STAGE2: fuller Iranian village greenery built; houses=" + plots.Length +
+                ", trees=" + trees.Length + ", grassPatches=" + greenPatches +
+                ", windcatchers=" + windcatchers + ", courtyard plans=4");
         }
 
         private void BuildAndroidVillageVehicles()
@@ -3743,21 +3767,45 @@ namespace PersiaWar.Unity2D5D
                     0f,
                     plotPoint.y + Mathf.Cos((plotIndex + 1) * 2.93f) * 0.75f);
 
-                float sideSign = ((plotIndex / 2) % 2 == 0) ? 1f : -1f;
-                Vector3 p = plot + new Vector3(sideSign * 8.60f, 0f, 0f);
+                // Test either side of the current plot and progressively wider offsets.
+                // Imported car GLBs can have different bounding-box conventions, so a
+                // conservative clearance envelope prevents overlap with adjacent houses.
+                float[] parkingOffsets = { 10.8f, 11.6f, 12.4f, 13.2f };
+                float bestParkingScore = float.PositiveInfinity;
+                float bestSideSign = 1f;
+                float bestParkingOffset = parkingOffsets[0];
+                for (int offsetIndex = 0; offsetIndex < parkingOffsets.Length; offsetIndex++)
+                {
+                    for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+                    {
+                        float candidateSide = sideIndex == 0 ? 1f : -1f;
+                        Vector3 candidate = plot + new Vector3(candidateSide * parkingOffsets[offsetIndex], 0f, 0f);
+                        float overlapScore = ScoreVillageParkingOverlap(candidate, plots);
+                        float score = overlapScore * 1000f +
+                            (parkingOffsets[offsetIndex] - parkingOffsets[0]) * 0.05f;
+                        if (score < bestParkingScore)
+                        {
+                            bestParkingScore = score;
+                            bestSideSign = candidateSide;
+                            bestParkingOffset = parkingOffsets[offsetIndex];
+                        }
+                    }
+                }
+                Vector3 p = plot + new Vector3(bestSideSign * bestParkingOffset, 0f, 0f);
                 p.y = CalculateAndroidTerrainHeight(p.x, p.z) + 0.02f;
+                StartupCheckpoint.Set("StageTwoVehicleParkingClearance_" + (plotIndex + 1));
 
                 // The long side of the car follows the courtyard side wall, with a
                 // clear gap from both the house footprint and the wall collider.
                 CreateAndroidBox("VillageHouseSideParkingBay_" + (plotIndex + 1),
                     p + Vector3.down * 0.055f,
-                    new Vector3(4.40f, 0.08f, 7.30f), parking, false);
+                    new Vector3(6.40f, 0.08f, 7.80f), parking, false);
                 CreateAndroidBox("VillageParkingBayLineA_" + (plotIndex + 1),
-                    p + Vector3.left * 2.00f + Vector3.up * 0.015f,
-                    new Vector3(0.12f, 0.025f, 6.35f), line, false);
+                    p + Vector3.left * 2.90f + Vector3.up * 0.015f,
+                    new Vector3(0.12f, 0.025f, 7.00f), line, false);
                 CreateAndroidBox("VillageParkingBayLineB_" + (plotIndex + 1),
-                    p + Vector3.right * 2.00f + Vector3.up * 0.015f,
-                    new Vector3(0.12f, 0.025f, 6.35f), line, false);
+                    p + Vector3.right * 2.90f + Vector3.up * 0.015f,
+                    new Vector3(0.12f, 0.025f, 7.00f), line, false);
 
                 StartupCheckpoint.Set("StageTwoVehicleNearHouse_" + (plotIndex + 1) + "_Requested");
                 CreateAndroidVehicle(p, paints[parkedCars % paints.Length], true, parkedCars % 5);
@@ -3767,6 +3815,41 @@ namespace PersiaWar.Unity2D5D
             StartupCheckpoint.Set("StageTwoVehicleHouseCoverage_" + parkedCars + "_of_" + plots.Length);
             Debug.Log("PERSIA_STAGE2: " + parkedCars + " detailed civilian vehicles parked beside " +
                 parkedCars + " of " + plots.Length + " village house plots (at least half coverage).");
+        }
+
+        private float ScoreVillageParkingOverlap(Vector3 candidate, Vector2[] plots)
+        {
+            // Conservative square envelope: all residential plots and vehicle centres
+            // use the same transform/layout jitter, independent of imported GLB bounds.
+            const float lotHalfExtent = 6.4f;
+            const float vehicleHalfExtent = 3.2f;
+            const float safetyMargin = 0.85f;
+            float minimumSeparation = lotHalfExtent + vehicleHalfExtent + safetyMargin;
+            float overlapScore = 0f;
+
+            for (int i = 0; i < plots.Length; i++)
+            {
+                Vector2 point = plots[i];
+                if (stageTwoLayoutVariant == 1) point.x = -point.x;
+                else if (stageTwoLayoutVariant == 2)
+                {
+                    float originalX = point.x;
+                    point.x = point.y;
+                    point.y = -originalX;
+                }
+
+                Vector3 lot = new Vector3(
+                    point.x + Mathf.Sin((i + 1) * 4.17f) * 0.8f,
+                    0f,
+                    point.y + Mathf.Cos((i + 1) * 2.93f) * 0.75f);
+
+                float overlapX = minimumSeparation - Mathf.Abs(candidate.x - lot.x);
+                float overlapZ = minimumSeparation - Mathf.Abs(candidate.z - lot.z);
+                if (overlapX > 0f && overlapZ > 0f)
+                    overlapScore += overlapX * overlapZ;
+            }
+
+            return overlapScore;
         }
 
         private void CreateAndroidVillageWindcatcher(Vector3 house, float footprint, float bodyHeight, float depth, int index)
