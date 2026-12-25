@@ -425,7 +425,7 @@ namespace PersiaWar.Unity2D5D
             // The old CreateFlatMesh battlefield floor is intentionally not used here;
             // this path now owns the actual 3D terrain geometry.
             Material groundMaterial = stageTwoRequested
-                ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.39f, 0.32f, 0.24f))
+                ? MakeStageTwoLitMaterial("AndroidGround3D", new Color(0.88f, 0.80f, 0.66f))
                 : GetStageOneGroundMaterial();
             buildingMaterial = stageTwoRequested
                 ? MakeStageTwoLitMaterial("AndroidBuilding", new Color(0.54f, 0.40f, 0.28f))
@@ -638,17 +638,17 @@ namespace PersiaWar.Unity2D5D
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float broad = Mathf.Sin(x * 0.13f + Mathf.Sin(y * 0.07f) * 2f) * 5f +
-                        Mathf.Cos(y * 0.11f + Mathf.Sin(x * 0.05f)) * 4f;
+                    float broad = Mathf.Sin(x * 0.13f + Mathf.Sin(y * 0.07f) * 2f) * 2.8f +
+                        Mathf.Cos(y * 0.11f + Mathf.Sin(x * 0.05f)) * 2.2f;
                     float fine = ((x * 37 + y * 19 + (x * y) % 23) % 17) - 8f;
-                    bool pebble = ((x * 13 + y * 29) % 97) < 5;
+                    bool pebble = ((x * 13 + y * 29) % 97) < 4;
                     float value = broad + fine;
                     Color color = pebble
-                        ? new Color(0.25f, 0.20f, 0.15f, 1f)
+                        ? new Color(0.52f, 0.43f, 0.31f, 1f)
                         : new Color(
-                            Mathf.Clamp01((132f + value) / 255f),
-                            Mathf.Clamp01((96f + value * 0.82f) / 255f),
-                            Mathf.Clamp01((65f + value * 0.62f) / 255f), 1f);
+                            Mathf.Clamp01((198f + value) / 255f),
+                            Mathf.Clamp01((172f + value * 0.82f) / 255f),
+                            Mathf.Clamp01((132f + value * 0.62f) / 255f), 1f);
                     pixels[y * size + x] = color;
                 }
             }
@@ -1253,8 +1253,8 @@ namespace PersiaWar.Unity2D5D
             const float depth = 11.6f;
             const float wallHeight = 6.8f;
             const float wallThickness = 0.42f;
-            const float doorWidth = 2.85f;
-            const float doorHeight = 3.0f;
+            const float doorWidth = 3.40f;
+            const float doorHeight = 3.10f;
             float frontZ = -depth * 0.5f + wallThickness * 0.5f;
             float backZ = depth * 0.5f - wallThickness * 0.5f;
             float sideWidth = (width - doorWidth) * 0.5f;
@@ -1300,11 +1300,11 @@ namespace PersiaWar.Unity2D5D
 
             // Foundation and walkable interior floor.
             QueueAndroidBox("EnterableVilla_StoneFoundation",
-                position + Vector3.up * 0.13f,
-                new Vector3(width + 0.55f, 0.26f, depth + 0.55f), stone);
+                position + Vector3.up * 0.03f,
+                new Vector3(width + 0.55f, 0.06f, depth + 0.55f), stone);
             QueueAndroidBox("EnterableVilla_InteriorFloor",
-                position + Vector3.up * 0.29f,
-                new Vector3(width - wallThickness * 2f, 0.10f, depth - wallThickness * 2f), floor);
+                position + Vector3.up * 0.055f,
+                new Vector3(width - wallThickness * 2f, 0.05f, depth - wallThickness * 2f), floor);
 
             // Four exterior walls are built as separate visual sections. The front
             // wall leaves a 2.85m x 3m opening, and the matching colliders leave the
@@ -1360,8 +1360,11 @@ namespace PersiaWar.Unity2D5D
                 position + new Vector3(0f, doorHeight + 0.13f, frontZ - 0.12f),
                 new Vector3(doorWidth + 0.48f, 0.24f, 0.20f), tileLight);
             QueueAndroidBox("EnterableVilla_Threshold",
-                position + new Vector3(0f, 0.18f, frontZ - 0.32f),
-                new Vector3(doorWidth + 0.30f, 0.22f, 0.75f), stone);
+                position + new Vector3(0f, 0.055f, frontZ - 0.32f),
+                new Vector3(doorWidth + 0.30f, 0.10f, 0.75f), stone);
+            QueueAndroidBox("EnterableVilla_EntranceWalkway",
+                position + new Vector3(0f, 0.035f, frontZ - 1.05f),
+                new Vector3(doorWidth + 0.85f, 0.07f, 1.90f), stone);
 
             GameObject openDoor = CreateAndroidBox("EnterableVilla_OpenDoorLeaf",
                 position + new Vector3(-doorWidth * 0.5f + 0.28f, doorHeight * 0.5f, frontZ + 0.48f),
@@ -1428,35 +1431,35 @@ namespace PersiaWar.Unity2D5D
                 position + new Vector3(0f, 2.7f, backZ - 0.25f),
                 new Vector3(5.5f, 4.9f, 0.10f), interior);
             QueueAndroidBox("EnterableVilla_InteriorRug",
-                position + new Vector3(0f, 0.37f, 1.0f),
-                new Vector3(4.4f, 0.035f, 3.0f), rug);
+                position + new Vector3(-1.35f, 0.10f, 1.0f),
+                new Vector3(4.0f, 0.025f, 2.8f), rug);
             QueueAndroidBox("EnterableVilla_SofaBase",
-                position + new Vector3(0f, 0.88f, 3.55f),
+                position + new Vector3(0f, 0.50f, 3.55f),
                 new Vector3(3.35f, 0.60f, 0.84f), sofa);
             QueueAndroidBox("EnterableVilla_SofaBack",
-                position + new Vector3(0f, 1.48f, 3.90f),
+                position + new Vector3(0f, 1.10f, 3.90f),
                 new Vector3(3.35f, 0.82f, 0.20f), sofa);
             for (int side = -1; side <= 1; side += 2)
                 QueueAndroidBox("EnterableVilla_SofaArm_" + side,
-                    position + new Vector3(side * 1.58f, 1.22f, 3.54f),
+                    position + new Vector3(side * 1.58f, 0.84f, 3.54f),
                     new Vector3(0.22f, 0.60f, 0.82f), sofa);
             QueueAndroidBox("EnterableVilla_CoffeeTableTop",
-                position + new Vector3(0f, 0.90f, 0.55f),
-                new Vector3(1.75f, 0.14f, 0.88f), woodFurniture);
+                position + new Vector3(2.50f, 0.50f, 0.55f),
+                new Vector3(1.65f, 0.12f, 0.78f), woodFurniture);
             for (int x = -1; x <= 1; x += 2)
                 for (int z = -1; z <= 1; z += 2)
                     QueueAndroidBox("EnterableVilla_CoffeeTableLeg",
-                        position + new Vector3(x * 0.72f, 0.60f, 0.55f + z * 0.34f),
-                        new Vector3(0.10f, 0.52f, 0.10f), metal);
+                        position + new Vector3(2.50f + x * 0.62f, 0.29f, 0.55f + z * 0.28f),
+                        new Vector3(0.10f, 0.40f, 0.10f), metal);
             QueueAndroidBox("EnterableVilla_BackCounter",
-                position + new Vector3(-3.8f, 0.95f, 3.4f),
-                new Vector3(2.0f, 1.15f, 0.72f), woodFurniture);
+                position + new Vector3(-3.8f, 0.56f, 3.4f),
+                new Vector3(2.0f, 0.95f, 0.72f), woodFurniture);
             QueueAndroidBox("EnterableVilla_CounterTop",
-                position + new Vector3(-3.8f, 1.55f, 3.4f),
+                position + new Vector3(-3.8f, 1.06f, 3.4f),
                 new Vector3(2.12f, 0.10f, 0.78f), stone);
             QueueAndroidBox("EnterableVilla_MediaConsole",
-                position + new Vector3(3.8f, 0.75f, 3.95f),
-                new Vector3(1.8f, 0.78f, 0.58f), woodFurniture);
+                position + new Vector3(3.8f, 0.48f, 3.95f),
+                new Vector3(1.8f, 0.72f, 0.58f), woodFurniture);
             QueueAndroidBox("EnterableVilla_InteriorCeilingLamp",
                 position + new Vector3(0f, 5.65f, 0.5f),
                 new Vector3(0.60f, 0.14f, 0.60f), metal);
@@ -1489,6 +1492,8 @@ namespace PersiaWar.Unity2D5D
             FlushAndroidBoxBatches();
             androidCurrentBuildingRoot = previousBuildingRoot;
             StartupCheckpoint.Set("StageOneEnterablePersianVillaReady");
+            StartupCheckpoint.Set("StageOneVillaGroundLevelEntryReady");
+            StartupCheckpoint.Set("StageOneVillaDoorwayClear_3_4m");
             Debug.Log("PERSIA_STAGE1: enterable Persian villa built at " + position +
                 " size=" + width + "x" + depth + " door=" + doorWidth + "m");
         }
@@ -2229,11 +2234,11 @@ namespace PersiaWar.Unity2D5D
             vehicleAnchor.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
             // Mint vehicle meshes are authored at roughly 1.9m longitudinal length.
             // A uniform 2.55 scale brings the parked prop close to a real 4.8m car.
-            vehicleAnchor.transform.localScale = Vector3.one * 2.55f;
+            vehicleAnchor.transform.localScale = Vector3.one * 2.68f;
 
             Vector3 colliderSize = longAxisZ
-                ? new Vector3(2.15f, 1.58f, 4.85f)
-                : new Vector3(4.85f, 1.58f, 2.15f);
+                ? new Vector3(2.26f, 1.66f, 5.09f)
+                : new Vector3(5.09f, 1.66f, 2.26f);
             CreateAndroidCollider("CityVehicleCollider", position, colliderSize);
 
             StageOneGltfRuntime runtime = StageOneGltfRuntime.Ensure(parent);
@@ -3442,7 +3447,7 @@ namespace PersiaWar.Unity2D5D
             }
 
             CreateAndroidQuadBatch("StageTwoVillageDirtLanes", vertices, triangles,
-                MakeStageTwoLitMaterial("VillageDirtPath", new Color(0.43f, 0.34f, 0.23f)));
+                MakeStageTwoLitMaterial("VillageDirtPath", new Color(0.66f, 0.55f, 0.39f)));
         }
 
         private IEnumerator BuildAndroidVillagePresentationRoutine()
@@ -3474,7 +3479,7 @@ namespace PersiaWar.Unity2D5D
             Material gateMaterial = MakeStageTwoLitMaterial("VillageWoodGate", new Color(0.22f, 0.13f, 0.07f));
             Material gardenMaterial = MakeStageTwoLitMaterial("VillageGardenGreen", new Color(0.19f, 0.39f, 0.13f));
             Material hedgeMaterial = MakeStageTwoLitMaterial("VillageDenseBoxwood", new Color(0.12f, 0.29f, 0.10f));
-            Material bareSoilMaterial = MakeStageTwoLitMaterial("VillageGardenSoil", new Color(0.30f, 0.23f, 0.15f));
+            Material bareSoilMaterial = MakeStageTwoLitMaterial("VillageGardenSoil", new Color(0.48f, 0.38f, 0.25f));
 
             int windcatchers = 0;
             for (int i = 0; i < plots.Length; i++)
@@ -3694,9 +3699,11 @@ namespace PersiaWar.Unity2D5D
 
         private void BuildAndroidVillageVehicles()
         {
-            // Stage 2 previously had a mostly empty dirt field and no parked-vehicle
-            // layer. Add readable, scaled civilian vehicles on the village perimeter,
-            // each with its own PBR paint, glass, rubber, alloy and obstacle collider.
+            // Park one vehicle beside every second residential plot (14 of 27 homes),
+            // using the same plot coordinates and layout variant as the house builder.
+            // Cars sit outside the side courtyard wall on a compacted-earth bay: they
+            // are visibly next to the correct house, do not occupy the gate opening,
+            // and keep the centre village lanes clear.
             Material[] paints =
             {
                 MakeStageOneMobilePbrMaterial("VillageVehicleIvory", new Color(0.78f, 0.80f, 0.75f), 0.52f, 0.62f),
@@ -3705,35 +3712,61 @@ namespace PersiaWar.Unity2D5D
                 MakeStageOneMobilePbrMaterial("VillageVehicleSand", new Color(0.70f, 0.49f, 0.25f), 0.56f, 0.60f),
                 MakeStageOneMobilePbrMaterial("VillageVehicleBlue", new Color(0.13f, 0.28f, 0.52f), 0.60f, 0.70f)
             };
-            Material parking = MakeStageTwoLitMaterial("VillageParkingAsphalt", new Color(0.25f, 0.27f, 0.27f));
-            Material line = MakeStageTwoLitMaterial("VillageParkingLine", new Color(0.88f, 0.77f, 0.52f));
-            Vector3[] points =
+            Material parking = MakeStageTwoLitMaterial("VillageParkingCompactedEarth", new Color(0.55f, 0.46f, 0.34f));
+            Material line = MakeStageTwoLitMaterial("VillageParkingBayLine", new Color(0.86f, 0.76f, 0.57f));
+            Vector2[] plots =
             {
-                new Vector3(-91f, 0f, -18f),
-                new Vector3(-91f, 0f, 78f),
-                new Vector3(91f, 0f, -82f),
-                new Vector3(91f, 0f, 18f),
-                new Vector3(8f, 0f, -92f),
-                new Vector3(34f, 0f, 92f)
+                new Vector2(-72f, -68f), new Vector2(-57f, -68f), new Vector2(-72f, -52f), new Vector2(-57f, -52f),
+                new Vector2(-27f, -68f), new Vector2(-12f, -68f), new Vector2(-27f, -52f), new Vector2(-12f, -52f),
+                new Vector2(25f, -70f), new Vector2(40f, -70f), new Vector2(55f, -55f), new Vector2(70f, -55f),
+                new Vector2(-70f, -8f), new Vector2(-55f, -8f), new Vector2(-40f, 5f),
+                new Vector2(-12f, -5f), new Vector2(4f, -5f), new Vector2(20f, 8f), new Vector2(36f, 8f),
+                new Vector2(62f, 8f), new Vector2(76f, 22f),
+                new Vector2(-62f, 54f), new Vector2(-47f, 69f), new Vector2(-5f, 60f),
+                new Vector2(12f, 74f), new Vector2(48f, 60f), new Vector2(64f, 74f)
             };
-            for (int i = 0; i < points.Length; i++)
+
+            int parkedCars = 0;
+            for (int plotIndex = 0; plotIndex < plots.Length; plotIndex += 2)
             {
-                Vector3 p = points[i];
-                p.y = CalculateAndroidTerrainHeight(p.x, p.z);
-                bool longAxisZ = i % 2 == 0;
-                CreateAndroidBox("VillageVehicleParkingBay", p + Vector3.down * 0.035f,
-                    longAxisZ ? new Vector3(4.6f, 0.07f, 8.2f) : new Vector3(8.2f, 0.07f, 4.6f),
-                    parking, false);
-                Vector3 side = longAxisZ ? Vector3.right : Vector3.forward;
-                CreateAndroidBox("VillageParkingBayLineA", p + side * 2.0f + Vector3.up * 0.015f,
-                    longAxisZ ? new Vector3(0.12f, 0.025f, 7.2f) : new Vector3(7.2f, 0.025f, 0.12f),
-                    line, false);
-                CreateAndroidBox("VillageParkingBayLineB", p - side * 2.0f + Vector3.up * 0.015f,
-                    longAxisZ ? new Vector3(0.12f, 0.025f, 7.2f) : new Vector3(7.2f, 0.025f, 0.12f),
-                    line, false);
-                CreateAndroidVehicle(p, paints[i % paints.Length], longAxisZ, i % 5);
+                Vector2 plotPoint = plots[plotIndex];
+                if (stageTwoLayoutVariant == 1) plotPoint.x = -plotPoint.x;
+                else if (stageTwoLayoutVariant == 2)
+                {
+                    float originalX = plotPoint.x;
+                    plotPoint.x = plotPoint.y;
+                    plotPoint.y = -originalX;
+                }
+
+                Vector3 plot = new Vector3(
+                    plotPoint.x + Mathf.Sin((plotIndex + 1) * 4.17f) * 0.8f,
+                    0f,
+                    plotPoint.y + Mathf.Cos((plotIndex + 1) * 2.93f) * 0.75f);
+
+                float sideSign = ((plotIndex / 2) % 2 == 0) ? 1f : -1f;
+                Vector3 p = plot + new Vector3(sideSign * 8.60f, 0f, 0f);
+                p.y = CalculateAndroidTerrainHeight(p.x, p.z) + 0.02f;
+
+                // The long side of the car follows the courtyard side wall, with a
+                // clear gap from both the house footprint and the wall collider.
+                CreateAndroidBox("VillageHouseSideParkingBay_" + (plotIndex + 1),
+                    p + Vector3.down * 0.055f,
+                    new Vector3(4.40f, 0.08f, 7.30f), parking, false);
+                CreateAndroidBox("VillageParkingBayLineA_" + (plotIndex + 1),
+                    p + Vector3.left * 2.00f + Vector3.up * 0.015f,
+                    new Vector3(0.12f, 0.025f, 6.35f), line, false);
+                CreateAndroidBox("VillageParkingBayLineB_" + (plotIndex + 1),
+                    p + Vector3.right * 2.00f + Vector3.up * 0.015f,
+                    new Vector3(0.12f, 0.025f, 6.35f), line, false);
+
+                StartupCheckpoint.Set("StageTwoVehicleNearHouse_" + (plotIndex + 1) + "_Requested");
+                CreateAndroidVehicle(p, paints[parkedCars % paints.Length], true, parkedCars % 5);
+                parkedCars++;
             }
-            Debug.Log("PERSIA_STAGE2: six detailed parked vehicles and marked parking bays added to the village.");
+
+            StartupCheckpoint.Set("StageTwoVehicleHouseCoverage_" + parkedCars + "_of_" + plots.Length);
+            Debug.Log("PERSIA_STAGE2: " + parkedCars + " detailed civilian vehicles parked beside " +
+                parkedCars + " of " + plots.Length + " village house plots (at least half coverage).");
         }
 
         private void CreateAndroidVillageWindcatcher(Vector3 house, float footprint, float bodyHeight, float depth, int index)
