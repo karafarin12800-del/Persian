@@ -47,6 +47,8 @@ namespace PersiaWar.Unity2D5D
             public float angle;
             public bool boundsReady;
             public CharacterRig heroRig;
+            public TacticalSoldierRuntimeModel importedModel;
+            public bool importedBoundsReady;
             public bool hasRendered;
         }
 
@@ -212,9 +214,9 @@ namespace PersiaWar.Unity2D5D
             entry.pivot.transform.SetParent(rig, false);
             entry.pivot.transform.localPosition = new Vector3(100f + heroEntries.Count * 5f, 0f, 30f);
 
-            // The six preview cards and the in-game operator now use the same
-            // CharacterModelFactory mapping. No generic soldier GLB can replace
-            // the dedicated Ardeshir/Anahita/Pars Guard/Scout/Warrior/Knight models.
+            // Keep a coloured 3D hero visible immediately, then load the exact same
+            // external GLB used by the live player. Both the menu and match therefore
+            // show the imported model rather than a separate low-detail placeholder.
             CharacterStyle style = CharacterModelFactory.GetPlayableHeroStyle(index);
             entry.heroRig = CharacterModelFactory.Create(style, entry.pivot.transform, Vector3.zero, 1f);
             if (entry.heroRig != null)
@@ -225,8 +227,16 @@ namespace PersiaWar.Unity2D5D
             }
             else
             {
-                Debug.LogError("PersiaWar: failed to create selected hero preview for index " + index);
+                Debug.LogError("PersiaWar: failed to create selected hero preview fallback for index " + index);
             }
+
+            string[] heroModelFiles =
+            {
+                "InfantrySoldier.glb", "CombatMedic.glb", "TankCrewman.glb",
+                "JungleScout.glb", "NavySailor.glb", "DesertSoldier.glb"
+            };
+            entry.importedModel = entry.pivot.AddComponent<TacticalSoldierRuntimeModel>();
+            entry.importedModel.BeginLoad(entry.pivot.transform, heroModelFiles[index]);
 
             entry.lastRequest = Time.unscaledTime;
             heroEntries.Add(entry);
@@ -274,6 +284,13 @@ namespace PersiaWar.Unity2D5D
                     continue;
                 entry.angle += Mathf.Min(now - entry.lastRender, 0.2f) * 12f;
                 entry.lastRender = now;
+                if (entry.importedModel != null && entry.importedModel.IsReady && !entry.importedBoundsReady)
+                {
+                    if (entry.heroRig != null)
+                        entry.heroRig.gameObject.SetActive(false);
+                    SetHeroBounds(entry);
+                    entry.importedBoundsReady = true;
+                }
                 RenderHeroEntry(entry);
                 entry.hasRendered = true;
             }
@@ -340,11 +357,11 @@ namespace PersiaWar.Unity2D5D
             if (entry == null || entry.pivot == null || previewCamera == null)
                 return;
 
-            if (!entry.boundsReady)
-            {
+            if (!entry.boundsReady || (entry.importedModel != null && entry.importedModel.IsReady))
                 SetHeroBounds(entry);
-                SetLayerRecursive(entry.pivot, PreviewLayer);
-            }
+            // Imported GLB children are created asynchronously; explicitly assign
+            // the preview layer after each import so the isolated camera can render them.
+            SetLayerRecursive(entry.pivot, PreviewLayer);
             SetPreviewIsolation(entry.pivot, previewRendererStates);
             Transform pivot = entry.pivot.transform;
             pivot.localRotation = Quaternion.Euler(0f, entry.angle, 0f);
