@@ -2236,6 +2236,19 @@ namespace PersiaWar.Unity2D5D
                 Vector2 interval = blockedIntervals[i];
                 if (interval.x > cursor + 1f)
                 {
+                    Vector3 alleyStart = vertical
+                        ? new Vector3(fixedOffset, 0f, cursor)
+                        : new Vector3(cursor, 0f, fixedOffset);
+                    Vector3 alleyEnd = vertical
+                        ? new Vector3(fixedOffset, 0f, interval.x)
+                        : new Vector3(interval.x, 0f, fixedOffset);
+                    if (!stageTwoRequested)
+                    {
+                        androidStageOneMapRoadStarts.Add(alleyStart);
+                        androidStageOneMapRoadEnds.Add(alleyEnd);
+                        androidStageOneMapRoadWidths.Add(alleyWidth);
+                    }
+
                     AddAndroidTerrainFollowingQuad(
                         vertices,
                         triangles,
@@ -2255,6 +2268,19 @@ namespace PersiaWar.Unity2D5D
 
             if (cursor < half - 1f)
             {
+                Vector3 alleyStart = vertical
+                    ? new Vector3(fixedOffset, 0f, cursor)
+                    : new Vector3(cursor, 0f, fixedOffset);
+                Vector3 alleyEnd = vertical
+                    ? new Vector3(fixedOffset, 0f, half)
+                    : new Vector3(half, 0f, fixedOffset);
+                if (!stageTwoRequested)
+                {
+                    androidStageOneMapRoadStarts.Add(alleyStart);
+                    androidStageOneMapRoadEnds.Add(alleyEnd);
+                    androidStageOneMapRoadWidths.Add(alleyWidth);
+                }
+
                 AddAndroidTerrainFollowingQuad(
                     vertices,
                     triangles,
