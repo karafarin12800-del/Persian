@@ -1263,10 +1263,14 @@ namespace PersiaWar.Unity2D5D
             androidCurrentBuildingRoot = new GameObject("Building_House_Enterable_PersianVilla").transform;
             androidCurrentBuildingRoot.SetParent(worldRoot, true);
 
-            Material facade = MakeStageOneMobilePbrMaterial("EnterableVilla_WarmTerracottaPlaster",
-                new Color(0.78f, 0.43f, 0.27f), 0.04f, 0.24f);
-            Material upperFacade = MakeStageOneMobilePbrMaterial("EnterableVilla_SandstoneUpper",
-                new Color(0.86f, 0.69f, 0.48f), 0.03f, 0.22f);
+            // Keep the walk-in rescue villa consistent with the surrounding city:
+            // light limestone/sandstone walls, turquoise Persian tilework and dark roof.
+            // The previous strong orange terracotta made this single house look like
+            // an unrelated placeholder dropped into the urban block.
+            Material facade = MakeStageOneMobilePbrMaterial("EnterableVilla_LimestoneFacade",
+                new Color(0.78f, 0.72f, 0.60f), 0.03f, 0.24f);
+            Material upperFacade = MakeStageOneMobilePbrMaterial("EnterableVilla_IvorySandstoneUpper",
+                new Color(0.91f, 0.84f, 0.70f), 0.02f, 0.22f);
             Material tile = MakeStageOneMobilePbrMaterial("EnterableVilla_TurquoiseTile",
                 new Color(0.08f, 0.48f, 0.49f), 0.18f, 0.46f);
             Material tileLight = MakeStageOneMobilePbrMaterial("EnterableVilla_GlazedTileHighlight",
