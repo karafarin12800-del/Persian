@@ -398,6 +398,16 @@ namespace PersiaWar.Unity2D5D
                 : profileOffset;
         }
 
+        private float GetWeaponHandScale()
+        {
+            if (weaponMount == null)
+                return 1f;
+
+            Vector3 scale = weaponMount.lossyScale;
+            float volumeScale = Mathf.Abs(scale.x * scale.y * scale.z);
+            return Mathf.Max(0.01f, Mathf.Pow(volumeScale, 1f / 3f));
+        }
+
         private void RefreshWeaponVisual()
         {
             if (gunRoot == null) return;
@@ -439,19 +449,27 @@ namespace PersiaWar.Unity2D5D
                 }
                 else swordSwingTimer = 0f;
             }
-            // Make the held firearm legible from the Android isometric camera.
-            // Imported hero meshes are larger now, so scale the weapon silhouette
-            // modestly as well without letting the muzzle detach from the hand.
-            gunRoot.localScale = Vector3.one * (pistol ? 1.28f : (heavy ? 1.42f : 1.50f));
-            if (axeRoot != null) axeRoot.localScale = Vector3.one * 1.45f;
-            if (swordRoot != null) swordRoot.localScale = Vector3.one * 1.45f;
-            // The weapon origin is its grip. Offset it slightly inside the palm and
-            // vary the carry angle by weapon class; the right-hand bone drives the
-            // socket while two-handed profiles keep the left hand on the foregrip.
+            // Keep the held weapon at a believable real-world size even though the
+            // imported hero hierarchy is scaled up for the tactical camera. The mesh
+            // is normalized in world space first, then converted back to hand-local
+            // scale so the hand does not inherit the hero's 1.73x enlargement.
+            float handScale = GetWeaponHandScale();
+            float worldWeaponScale = pistol ? 0.68f : (heavy ? 0.62f : 0.60f);
+            gunRoot.localScale = Vector3.one * (worldWeaponScale / handScale);
+            if (axeRoot != null) axeRoot.localScale = Vector3.one * (0.72f / handScale);
+            if (swordRoot != null) swordRoot.localScale = Vector3.one * (0.72f / handScale);
+
+            // ModelLibrary's authored rifle/pistol grip coordinates are known. Place
+            // those coordinates over the centre of the right palm; previously the
+            // receiver pivot was placed at the hand, leaving the actual grip below it.
+            Vector3 palmAnchorOffset = new Vector3(0f, 0.025f, 0.065f);
+            Vector3 authoredGrip = pistol
+                ? new Vector3(0f, -0.048f, -0.028f)
+                : (heavy ? new Vector3(0f, -0.090f, -0.100f)
+                    : new Vector3(0f, -0.075f, -0.060f));
+            Vector3 scaledGripOffset = Vector3.Scale(authoredGrip, gunRoot.localScale);
             gunRestLocalPosition = weaponMount != null
-                ? (pistol ? new Vector3(0.008f, -0.012f, 0.055f)
-                    : (heavy ? new Vector3(0f, -0.028f, 0.095f)
-                        : new Vector3(0f, -0.020f, 0.082f)))
+                ? palmAnchorOffset - mountedGunGripRotation * scaledGripOffset
                 : (pistol
                     ? new Vector3(0.24f, 0.93f, 0.33f)
                     : (heavy
@@ -523,6 +541,8 @@ namespace PersiaWar.Unity2D5D
             }
 
             RefreshLibraryWeaponVisual();
+            if (weaponMount != null)
+                StartupCheckpoint.Set("PlayerWeaponPalmGripAligned_" + CurrentWeaponName);
         }
 
         private void RefreshLibraryWeaponVisual()
@@ -880,6 +900,7 @@ namespace PersiaWar.Unity2D5D
                 AttachWeaponRootsToMount();
                 RefreshWeaponVisual();
                 StartupCheckpoint.Set("InitialWeaponPoseBoundToImportedHand");
+                StartupCheckpoint.Set("PlayerWeaponBoundToImportedHand_" + weaponMount.name);
                 return;
             }
 
