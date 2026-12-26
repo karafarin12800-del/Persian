@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -13,6 +14,8 @@ namespace PersiaWar.Unity2D5D
         private enum ScreenMode
         {
             MainMenu,
+            LevelSelect,
+            StageDetail,
             Profile,
             Store,
             Settings,
@@ -111,6 +114,9 @@ namespace PersiaWar.Unity2D5D
         private GameBootstrap gameBootstrap;
         private Texture2D pixel;
         private Texture2D mapTexture;
+        private readonly Texture2D[] stagePreviewTextures = new Texture2D[4];
+        private bool stagePreviewLoadAttempted;
+        private int selectedLevelStage = 1;
         private static Texture2D heroPortraitDisc;
         private static readonly Color[] HeroPortraitOutfit =
         {
@@ -384,7 +390,8 @@ namespace PersiaWar.Unity2D5D
                 HandleAndroidPauseTouches();
                 return;
             }
-            if (mode == ScreenMode.MainMenu || mode == ScreenMode.Profile ||
+            if (mode == ScreenMode.MainMenu || mode == ScreenMode.LevelSelect ||
+                mode == ScreenMode.StageDetail || mode == ScreenMode.Profile ||
                 mode == ScreenMode.Store || mode == ScreenMode.Settings)
             {
                 HandleLobbyTouches();
@@ -504,6 +511,8 @@ namespace PersiaWar.Unity2D5D
             switch (mode)
             {
                 case ScreenMode.MainMenu: DrawMainMenu(); break;
+                case ScreenMode.LevelSelect: DrawLevelSelectScreen(); break;
+                case ScreenMode.StageDetail: DrawStageDetailScreen(); break;
                 case ScreenMode.Profile: DrawProfileScreen(); break;
                 case ScreenMode.Store: DrawStoreScreen(); break;
                 case ScreenMode.WeaponArmory: DrawWeaponArmory(); break;
@@ -882,15 +891,17 @@ namespace PersiaWar.Unity2D5D
         {
             float scale = GetUiScale();
             bool portrait = Screen.height > Screen.width;
+            const int buttonCount = 6;
             float width = portrait
                 ? Mathf.Min(Screen.width * 0.88f, 560f * scale)
                 : Mathf.Min(Screen.width * 0.37f, 520f * scale);
-            float gap = Mathf.Min(10f * scale, portrait ? 12f : 8f);
-            float reservedTop = portrait ? Screen.height * 0.34f : 76f * scale;
-            float reservedBottom = portrait ? 48f * scale : 42f * scale;
-            float heightLimit = Mathf.Max(32f, (Screen.height - reservedTop - reservedBottom - gap * 4f) / 5f);
-            float height = Mathf.Min(58f * scale, heightLimit);
-            float totalHeight = height * 5f + gap * 4f;
+            float gap = Mathf.Min(8f * scale, portrait ? 10f : 7f);
+            float reservedTop = portrait ? Screen.height * 0.315f : 76f * scale;
+            float reservedBottom = 42f * scale;
+            float heightLimit = Mathf.Max(30f,
+                (Screen.height - reservedTop - reservedBottom - gap * (buttonCount - 1)) / buttonCount);
+            float height = Mathf.Min(56f * scale, heightLimit);
+            float totalHeight = height * buttonCount + gap * (buttonCount - 1);
             float top = portrait
                 ? reservedTop
                 : Mathf.Max(54f * scale, (Screen.height - totalHeight) * 0.47f);
@@ -922,13 +933,47 @@ namespace PersiaWar.Unity2D5D
                 if (mode == ScreenMode.MainMenu)
                 {
                     // Native touch hit-testing mirrors the five visible command-menu actions.
-                    for (int button = 0; button < 5; button++)
+                    for (int button = 0; button < 6; button++)
                     {
                         if (!GetLobbyButtonRect(button).Contains(point)) continue;
                         suppressMenuButtonClicksFrame = Time.frameCount;
                         ActivateLobbyButton(button);
                         return;
                     }
+                }
+                else if (mode == ScreenMode.LevelSelect)
+                {
+                    if (GetLevelSelectBackRect().Contains(point))
+                    {
+                        suppressMenuButtonClicksFrame = Time.frameCount;
+                        mode = ScreenMode.MainMenu;
+                        return;
+                    }
+                    for (int stage = 0; stage < 4; stage++)
+                    {
+                        if (!GetStageCardRect(stage).Contains(point)) continue;
+                        suppressMenuButtonClicksFrame = Time.frameCount;
+                        selectedLevelStage = stage + 1;
+                        mode = ScreenMode.StageDetail;
+                        return;
+                    }
+                    return;
+                }
+                else if (mode == ScreenMode.StageDetail)
+                {
+                    if (GetStageDetailBackRect().Contains(point))
+                    {
+                        suppressMenuButtonClicksFrame = Time.frameCount;
+                        mode = ScreenMode.LevelSelect;
+                        return;
+                    }
+                    if (GetStageDetailPlayRect().Contains(point))
+                    {
+                        suppressMenuButtonClicksFrame = Time.frameCount;
+                        StartSelectedCampaignStage();
+                        return;
+                    }
+                    return;
                 }
                 else if (mode == ScreenMode.WeaponArmory)
                 {
@@ -1064,7 +1109,8 @@ namespace PersiaWar.Unity2D5D
 
             string[] labels =
             {
-                "PLAY  /  CONTINUE CAMPAIGN",
+                "CONTINUE CAMPAIGN",
+                "SELECT STAGE  /  REPLAY",
                 "CHARACTER SELECT",
                 "WEAPON ARMORY",
                 "PLAYER PROFILE",
@@ -1079,7 +1125,7 @@ namespace PersiaWar.Unity2D5D
 
             if (!string.IsNullOrEmpty(lobbyNotice) && Time.unscaledTime < lobbyNoticeUntil)
             {
-                Rect lastButton = GetLobbyButtonRect(4);
+                Rect lastButton = GetLobbyButtonRect(5);
                 float scale = GetUiScale();
                 float noticeHeight = 34f * scale;
                 float noticeY = Mathf.Min(lastButton.yMax + 6f * scale, Screen.height - 48f * scale - noticeHeight);
@@ -1090,6 +1136,337 @@ namespace PersiaWar.Unity2D5D
 
             GUI.Label(new Rect(12f, Screen.height - 34f, Screen.width - 24f, 24f),
                 "PERSIA WAR  •  CAMPAIGN COMMAND", menuSmallStyle);
+        }
+
+
+        private Rect GetStageCardRect(int index)
+        {
+            float scale = GetUiScale();
+            bool portrait = Screen.height > Screen.width;
+            int columns = portrait ? 2 : 4;
+            int rows = portrait ? 2 : 1;
+            int column = index % columns;
+            int row = index / columns;
+            float margin = 16f * scale;
+            float gap = 11f * scale;
+            float top = portrait ? Screen.height * 0.292f : Screen.height * 0.275f;
+            float bottom = portrait ? Screen.height * 0.12f : Screen.height * 0.18f;
+            float availableHeight = Mathf.Max(90f * scale, Screen.height - top - bottom);
+            float cardHeight = (availableHeight - gap * (rows - 1)) / rows;
+            float cardWidth = (Screen.width - margin * 2f - gap * (columns - 1)) / columns;
+            return new Rect(margin + column * (cardWidth + gap),
+                top + row * (cardHeight + gap), cardWidth, cardHeight);
+        }
+
+        private Rect GetLevelSelectBackRect()
+        {
+            float scale = GetUiScale();
+            float width = Mathf.Min(300f * scale, Screen.width - 36f * scale);
+            return new Rect((Screen.width - width) * 0.5f,
+                Screen.height - 70f * scale, width, 44f * scale);
+        }
+
+        private Rect GetStageDetailPlayRect()
+        {
+            float scale = GetUiScale();
+            bool portrait = Screen.height > Screen.width;
+            return portrait
+                ? new Rect(Screen.width * 0.08f, Screen.height * 0.785f, Screen.width * 0.84f, 48f * scale)
+                : new Rect(Screen.width * 0.55f, Screen.height * 0.74f, Screen.width * 0.37f, 46f * scale);
+        }
+
+        private Rect GetStageDetailBackRect()
+        {
+            float scale = GetUiScale();
+            bool portrait = Screen.height > Screen.width;
+            return portrait
+                ? new Rect(Screen.width * 0.08f, Screen.height * 0.855f, Screen.width * 0.84f, 42f * scale)
+                : new Rect(Screen.width * 0.55f, Screen.height * 0.855f, Screen.width * 0.37f, 42f * scale);
+        }
+
+        private static string GetCampaignStageTitle(int stage)
+        {
+            switch (stage)
+            {
+                case 1: return "THE CITY FRONT";
+                case 2: return "IRANIAN VILLAGE";
+                case 3: return "ALIEN FORTRESS";
+                default: return "ORBITAL MOTHERSHIP";
+            }
+        }
+
+        private static string GetCampaignStageSubtitle(int stage)
+        {
+            switch (stage)
+            {
+                case 1: return "URBAN WARZONE  •  STREETS AND BUILDINGS";
+                case 2: return "VILLAGE EVACUATION  •  DIRT ROADS";
+                case 3: return "HOSTILE FORTRESS  •  ALIEN TERRITORY";
+                default: return "FINAL ASSAULT  •  MOTHERSHIP CORE";
+            }
+        }
+
+        private bool IsCampaignStageUnlocked(int stage)
+        {
+            int checkpoint = Mathf.Clamp(PlayerPrefs.GetInt("PW.CampaignStage", stageNumber), 1, 5);
+            if (stage <= 1) return true;
+            if (stage == 2)
+                return checkpoint >= 2 || PlayerPrefs.GetInt("PW.Stage1Completed", 0) != 0 ||
+                    PlayerPrefs.GetInt("PW.Stage2Unlocked", 0) != 0;
+            if (stage == 3)
+                return checkpoint >= 3 || PlayerPrefs.GetInt("PW.Stage3Unlocked", 0) != 0;
+            return checkpoint >= 4 || PlayerPrefs.GetInt("PW.Stage4Unlocked", 0) != 0 ||
+                PlayerPrefs.GetInt("PW.Stage4Completed", 0) != 0;
+        }
+
+        private bool IsCampaignStageCompleted(int stage)
+        {
+            int checkpoint = Mathf.Clamp(PlayerPrefs.GetInt("PW.CampaignStage", stageNumber), 1, 5);
+            if (stage == 1)
+                return PlayerPrefs.GetInt("PW.Stage1Completed", 0) != 0 || checkpoint >= 2;
+            if (stage == 2)
+                return PlayerPrefs.GetInt("PW.Stage2Completed", 0) != 0 || checkpoint >= 3;
+            if (stage == 3)
+                return PlayerPrefs.GetInt("PW.Stage3Completed", 0) != 0 || checkpoint >= 4;
+            return PlayerPrefs.GetInt("PW.Stage4Completed", 0) != 0;
+        }
+
+        private string GetStagePreviewPath(int stage)
+        {
+            return Path.Combine(Application.persistentDataPath, "pw_stage_preview_" + stage + ".png");
+        }
+
+        private void LoadStagePreviewTextures()
+        {
+            if (stagePreviewLoadAttempted) return;
+            stagePreviewLoadAttempted = true;
+            for (int i = 0; i < stagePreviewTextures.Length; i++)
+            {
+                if (stagePreviewTextures[i] != null) continue;
+                string path = GetStagePreviewPath(i + 1);
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    byte[] bytes = File.ReadAllBytes(path);
+                    Texture2D texture = new Texture2D(2, 2, TextureFormat.RGB24, false);
+                    if (texture.LoadImage(bytes, false))
+                        stagePreviewTextures[i] = texture;
+                    else
+                        Destroy(texture);
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning("PERSIA_LEVEL_PREVIEW: Could not load Stage " + (i + 1) +
+                        " thumbnail: " + ex.Message);
+                }
+            }
+        }
+
+        private void DrawStagePreviewFallback(Rect rect, int stage)
+        {
+            Color baseColor = stage == 1 ? new Color(0.10f, 0.20f, 0.27f, 1f)
+                : stage == 2 ? new Color(0.39f, 0.29f, 0.17f, 1f)
+                : stage == 3 ? new Color(0.17f, 0.10f, 0.19f, 1f)
+                : new Color(0.055f, 0.11f, 0.20f, 1f);
+            Fill(rect, baseColor);
+
+            if (stage == 1)
+            {
+                // Stage 1 is the urban city: block buildings, asphalt and intersecting roads.
+                Fill(new Rect(rect.x, rect.y + rect.height * 0.42f, rect.width, rect.height * 0.13f),
+                    new Color(0.12f, 0.15f, 0.17f, 1f));
+                Fill(new Rect(rect.x + rect.width * 0.43f, rect.y, rect.width * 0.13f, rect.height),
+                    new Color(0.12f, 0.15f, 0.17f, 1f));
+                for (int row = 0; row < 3; row++)
+                    for (int col = 0; col < 4; col++)
+                    {
+                        if (col == 1 || (row == 1 && col == 2)) continue;
+                        Rect building = new Rect(rect.x + rect.width * (0.035f + col * 0.245f),
+                            rect.y + rect.height * (0.045f + row * 0.315f),
+                            rect.width * 0.18f, rect.height * 0.22f);
+                        Fill(building, new Color(0.50f, 0.55f, 0.56f, 1f));
+                        Fill(new Rect(building.x, building.y, building.width, building.height * 0.16f),
+                            new Color(0.80f, 0.72f, 0.54f, 1f));
+                    }
+            }
+            else if (stage == 2)
+            {
+                Fill(new Rect(rect.x, rect.y + rect.height * 0.45f,
+                    rect.width, rect.height * 0.11f), new Color(0.55f, 0.39f, 0.20f, 1f));
+                for (int i = 0; i < 8; i++)
+                {
+                    float x = rect.x + rect.width * (0.08f + (i % 4) * 0.23f);
+                    float y = rect.y + rect.height * (i < 4 ? 0.13f : 0.66f);
+                    Rect house = new Rect(x, y, rect.width * 0.13f, rect.height * 0.20f);
+                    Fill(house, new Color(0.70f, 0.60f, 0.43f, 1f));
+                    Fill(new Rect(house.x - 2f, house.y, house.width + 4f, house.height * 0.20f),
+                        new Color(0.35f, 0.19f, 0.12f, 1f));
+                }
+            }
+            else if (stage == 3)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    Rect tower = new Rect(rect.x + rect.width * (0.06f + i * 0.19f),
+                        rect.y + rect.height * (i % 2 == 0 ? 0.16f : 0.28f),
+                        rect.width * 0.13f, rect.height * 0.58f);
+                    Fill(tower, new Color(0.37f, 0.29f, 0.42f, 1f));
+                }
+                Fill(new Rect(rect.x + rect.width * 0.34f, rect.y + rect.height * 0.66f,
+                    rect.width * 0.32f, rect.height * 0.10f), new Color(0.44f, 0.20f, 0.53f, 1f));
+            }
+            else
+            {
+                Fill(new Rect(rect.x + rect.width * 0.16f, rect.y + rect.height * 0.34f,
+                    rect.width * 0.68f, rect.height * 0.34f), new Color(0.32f, 0.43f, 0.57f, 1f));
+                Fill(new Rect(rect.x + rect.width * 0.04f, rect.y + rect.height * 0.43f,
+                    rect.width * 0.92f, rect.height * 0.15f), new Color(0.17f, 0.28f, 0.43f, 1f));
+                DrawCircle(rect.center, Mathf.Min(rect.width, rect.height) * 0.09f,
+                    new Color(0.24f, 0.79f, 0.93f, 0.95f));
+            }
+        }
+
+        private void DrawStagePreviewArtwork(Rect rect, int stage)
+        {
+            LoadStagePreviewTextures();
+            Texture2D texture = stagePreviewTextures[Mathf.Clamp(stage - 1, 0, 3)];
+            if (texture != null)
+            {
+                GUI.DrawTexture(rect, texture, ScaleMode.ScaleAndCrop, false);
+                return;
+            }
+            DrawStagePreviewFallback(rect, stage);
+            GUI.Label(new Rect(rect.x + 5f, rect.y + 4f, rect.width - 10f, 20f),
+                "MISSION MAP PREVIEW", menuSmallStyle);
+        }
+
+        private void DrawLevelSelectScreen()
+        {
+            float scale = GetUiScale();
+            Rect safe = GetSafeGuiRect();
+            GUI.Label(new Rect(safe.x + 10f * scale, Screen.height * 0.177f,
+                safe.width - 20f * scale, 38f * scale), "SELECT MISSION", menuHeaderStyle);
+            GUI.Label(new Rect(safe.x + 10f * scale, Screen.height * 0.221f,
+                safe.width - 20f * scale, 26f * scale),
+                "UNLOCKED MISSIONS CAN BE REPLAYED WITHOUT LIMIT", menuSmallStyle);
+
+            for (int stage = 1; stage <= 4; stage++)
+            {
+                Rect card = GetStageCardRect(stage - 1);
+                bool unlocked = IsCampaignStageUnlocked(stage);
+                bool completed = IsCampaignStageCompleted(stage);
+                Fill(new Rect(card.x + 3f * scale, card.y + 4f * scale,
+                    card.width, card.height), new Color(0f, 0f, 0f, 0.32f));
+                Fill(card, unlocked
+                    ? new Color(0.035f, 0.095f, 0.135f, 0.98f)
+                    : new Color(0.025f, 0.045f, 0.065f, 0.94f));
+                Fill(new Rect(card.x, card.y, card.width, 3f * scale),
+                    completed ? new Color(0.25f, 0.82f, 0.54f, 1f)
+                    : unlocked ? new Color(0.28f, 0.78f, 0.88f, 1f)
+                    : new Color(0.28f, 0.34f, 0.40f, 1f));
+
+                Rect art = new Rect(card.x + 6f * scale, card.y + 7f * scale,
+                    card.width - 12f * scale, card.height * 0.56f);
+                DrawStagePreviewArtwork(art, stage);
+                if (!unlocked) Fill(art, new Color(0.01f, 0.02f, 0.035f, 0.58f));
+
+                GUI.Label(new Rect(card.x + 8f * scale, art.yMax + 6f * scale,
+                    card.width - 16f * scale, 26f * scale),
+                    stage.ToString("00") + "  /  " + GetCampaignStageTitle(stage), menuSmallStyle);
+                string status = !unlocked ? "LOCKED  •  CLEAR PREVIOUS STAGE"
+                    : completed ? "COMPLETED  •  REPLAY ANYTIME"
+                    : "AVAILABLE  •  CONTINUE CAMPAIGN";
+                GUI.Label(new Rect(card.x + 8f * scale, art.yMax + 33f * scale,
+                    card.width - 16f * scale, 24f * scale), status, menuSmallStyle);
+
+                if (GUI.Button(card, GUIContent.none, GUIStyle.none) &&
+                    Time.frameCount != suppressMenuButtonClicksFrame)
+                {
+                    selectedLevelStage = stage;
+                    mode = ScreenMode.StageDetail;
+                }
+            }
+
+            if (DrawFantasyButton(GetLevelSelectBackRect(), "BACK TO COMMAND"))
+                mode = ScreenMode.MainMenu;
+        }
+
+        private void DrawStageDetailScreen()
+        {
+            float scale = GetUiScale();
+            int stage = Mathf.Clamp(selectedLevelStage, 1, 4);
+            bool portrait = Screen.height > Screen.width;
+            bool unlocked = IsCampaignStageUnlocked(stage);
+            bool completed = IsCampaignStageCompleted(stage);
+            Rect safe = GetSafeGuiRect();
+
+            GUI.Label(new Rect(safe.x + 8f * scale, Screen.height * 0.177f,
+                safe.width - 16f * scale, 40f * scale), "MISSION INTEL  /  " + stage.ToString("00"),
+                menuHeaderStyle);
+            GUI.Label(new Rect(safe.x + 8f * scale, Screen.height * 0.222f,
+                safe.width - 16f * scale, 30f * scale), GetCampaignStageTitle(stage), menuBodyStyle);
+
+            Rect art = portrait
+                ? new Rect(Screen.width * 0.08f, Screen.height * 0.275f,
+                    Screen.width * 0.84f, Screen.height * 0.33f)
+                : new Rect(Screen.width * 0.055f, Screen.height * 0.25f,
+                    Screen.width * 0.44f, Screen.height * 0.53f);
+            Fill(new Rect(art.x - 3f * scale, art.y - 3f * scale,
+                art.width + 6f * scale, art.height + 6f * scale),
+                new Color(0.25f, 0.72f, 0.84f, 0.9f));
+            DrawStagePreviewArtwork(art, stage);
+
+            Rect info = portrait
+                ? new Rect(Screen.width * 0.08f, Screen.height * 0.625f,
+                    Screen.width * 0.84f, Screen.height * 0.12f)
+                : new Rect(Screen.width * 0.55f, Screen.height * 0.30f,
+                    Screen.width * 0.37f, Screen.height * 0.32f);
+            Fill(info, new Color(0.025f, 0.065f, 0.10f, 0.95f));
+            Fill(new Rect(info.x, info.y, info.width, 3f * scale),
+                new Color(0.82f, 0.60f, 0.24f, 0.95f));
+            GUI.Label(new Rect(info.x + 10f * scale, info.y + 8f * scale,
+                info.width - 20f * scale, 28f * scale), GetCampaignStageSubtitle(stage),
+                menuSmallStyle);
+            string state = !unlocked ? "MISSION LOCKED"
+                : completed ? "MISSION CLEARED  •  UNLIMITED REPLAY"
+                : "CURRENT CAMPAIGN MISSION";
+            GUI.Label(new Rect(info.x + 10f * scale, info.y + 39f * scale,
+                info.width - 20f * scale, 28f * scale), state, menuSmallStyle);
+
+            string action = !unlocked ? "MISSION LOCKED"
+                : completed ? "REPLAY STAGE  " + stage.ToString("00")
+                : "ENTER STAGE  " + stage.ToString("00");
+            if (DrawFantasyButton(GetStageDetailPlayRect(), action, unlocked) && unlocked)
+                StartSelectedCampaignStage();
+            if (DrawFantasyButton(GetStageDetailBackRect(), "BACK TO STAGE MAP"))
+                mode = ScreenMode.LevelSelect;
+        }
+
+        private void StartSelectedCampaignStage()
+        {
+            int targetStage = Mathf.Clamp(selectedLevelStage, 1, 4);
+            if (!IsCampaignStageUnlocked(targetStage))
+            {
+                ShowLobbyNotice("MISSION LOCKED  •  COMPLETE THE PREVIOUS STAGE");
+                return;
+            }
+
+            if (targetStage == stageNumber && !IsCampaignStageCompleted(targetStage))
+            {
+                if (targetStage == 2 && PlayerPrefs.GetInt("PW.RegistrationPending", 0) != 0)
+                {
+                    mode = ScreenMode.Profile;
+                    return;
+                }
+                stageTestRun = false;
+                mode = ScreenMode.HeroSelect;
+                stageTwoShopOpen = false;
+                spawnChosen = false;
+                StartupCheckpoint.Set("LevelSelect_ContinueCampaignStage_" + targetStage);
+                return;
+            }
+
+            BeginStageTestEntry(targetStage);
         }
 
         private void DrawCommandHeroPanel(Rect playerCard)
@@ -1162,14 +1539,20 @@ namespace PersiaWar.Unity2D5D
             }
             if (index == 1)
             {
+                selectedLevelStage = Mathf.Clamp(stageNumber, 1, 4);
+                mode = ScreenMode.LevelSelect;
+                return;
+            }
+            if (index == 2)
+            {
                 mode = ScreenMode.HeroSelect;
                 stageTwoShopOpen = false;
             }
-            else if (index == 2)
-                mode = ScreenMode.WeaponArmory;
             else if (index == 3)
-                mode = ScreenMode.Profile;
+                mode = ScreenMode.WeaponArmory;
             else if (index == 4)
+                mode = ScreenMode.Profile;
+            else if (index == 5)
                 mode = ScreenMode.Settings;
 
             StartupCheckpoint.Set("LobbyNavigation_" + mode);
@@ -1361,6 +1744,7 @@ namespace PersiaWar.Unity2D5D
             // after teardown caused a relaunch to replay Stage 2 instead of resuming Stage 3.
             if (!stageTestRun || stageChainTest)
             {
+                PlayerPrefs.SetInt("PW.Stage2Completed", 1);
                 PlayerPrefs.SetInt("PW.Stage3Unlocked", 1);
                 PlayerPrefs.SetInt("PW.CampaignStage", 3);
                 PlayerPrefs.Save();
@@ -1951,6 +2335,7 @@ namespace PersiaWar.Unity2D5D
                 // Persist the next stage before any deferred world teardown. If
                 // Android reclaims the process during cleanup, Continue resumes Stage 4.
                 stageNumber = 4;
+                PlayerPrefs.SetInt("PW.Stage3Completed", 1);
                 PlayerPrefs.SetInt("PW.Stage4Unlocked", 1);
                 PlayerPrefs.SetInt("PW.CampaignStage", 4);
                 PlayerPrefs.Save();
@@ -3680,7 +4065,12 @@ namespace PersiaWar.Unity2D5D
             bool registrationRequired = !stageTestRun;
             if (registrationRequired) PlayerPrefs.SetInt("PW.RegistrationPending", 1);
             if (IsAnahitaUnlocked()) PlayerPrefs.SetInt("PW.AnahitaUnlocked", 1);
-            PlayerPrefs.SetInt("PW.CampaignStage", 2);
+            if (!stageTestRun || stageChainTest)
+            {
+                PlayerPrefs.SetInt("PW.Stage1Completed", 1);
+                PlayerPrefs.SetInt("PW.Stage2Unlocked", 1);
+                PlayerPrefs.SetInt("PW.CampaignStage", 2);
+            }
             PlayerPrefs.Save();
 
             stageTwoOriginalHero = selectedHero;
@@ -4955,6 +5345,7 @@ namespace PersiaWar.Unity2D5D
             StartupCheckpoint.Set("AndroidGameplayServicesReady");
             startupStatus = "MATCH READY";
             matchInputArmed = true;
+            StartCoroutine(CaptureStagePreviewOnce(stageNumber));
             yield break;
 #else
             yield return null;
@@ -5008,7 +5399,67 @@ namespace PersiaWar.Unity2D5D
             }
 
             StartupCheckpoint.Set("MatchServicesReady");
+            StartCoroutine(CaptureStagePreviewOnce(stageNumber));
 #endif
+        }
+
+        private IEnumerator CaptureStagePreviewOnce(int targetStage)
+        {
+            targetStage = Mathf.Clamp(targetStage, 1, 4);
+            string path = GetStagePreviewPath(targetStage);
+            if (File.Exists(path)) yield break;
+
+            float cinematicWaitStart = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - cinematicWaitStart < 20f)
+            {
+                bool cinematic = targetStage == 3 && StageThreeWorldBuilder.IsAnyCinematicActive;
+                cinematic |= targetStage == 4 && stageFourWorldBuilder != null && stageFourWorldBuilder.IsCinematic;
+                if (!cinematic) break;
+                yield return null;
+            }
+
+            yield return new WaitForSecondsRealtime(0.85f);
+            yield return new WaitForEndOfFrame();
+
+            Texture2D source = null;
+            Texture2D preview = null;
+            RenderTexture renderTexture = null;
+            RenderTexture previous = RenderTexture.active;
+            try
+            {
+                int captureY = Mathf.RoundToInt(Screen.height * 0.10f);
+                int captureHeight = Mathf.Max(1, Mathf.RoundToInt(Screen.height * 0.80f));
+                int targetWidth = Screen.width >= Screen.height ? 320 : 180;
+                int targetHeight = Screen.width >= Screen.height ? 180 : 320;
+                source = new Texture2D(Screen.width, captureHeight, TextureFormat.RGB24, false);
+                source.ReadPixels(new Rect(0, captureY, Screen.width, captureHeight), 0, 0, false);
+                source.Apply(false, false);
+
+                renderTexture = RenderTexture.GetTemporary(targetWidth, targetHeight, 0,
+                    RenderTextureFormat.ARGB32);
+                Graphics.Blit(source, renderTexture);
+                RenderTexture.active = renderTexture;
+                preview = new Texture2D(targetWidth, targetHeight, TextureFormat.RGB24, false);
+                preview.ReadPixels(new Rect(0, 0, targetWidth, targetHeight), 0, 0, false);
+                preview.Apply(false, false);
+
+                Directory.CreateDirectory(Application.persistentDataPath);
+                File.WriteAllBytes(path, preview.EncodeToPNG());
+                stagePreviewLoadAttempted = false;
+                StartupCheckpoint.Set("StagePreviewCaptured_Stage" + targetStage);
+                Debug.Log("PERSIA_LEVEL_PREVIEW: saved actual Stage " + targetStage + " view to " + path);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("PERSIA_LEVEL_PREVIEW: Stage " + targetStage + " capture failed: " + ex.Message);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                if (renderTexture != null) RenderTexture.ReleaseTemporary(renderTexture);
+                if (source != null) Destroy(source);
+                if (preview != null) Destroy(preview);
+            }
         }
 
         private void EnsureRuntimeGameplayServices()
@@ -5214,6 +5665,14 @@ namespace PersiaWar.Unity2D5D
                 }
                 if (stageNumber == 1)
                 {
+                    // Replaying Stage 1 must not advance or overwrite the saved campaign.
+                    if (stageTestRun && !stageChainTest)
+                    {
+                        GoToMainMenu();
+                        ShowLobbyNotice("STAGE 1 REPLAY COMPLETE  •  CAMPAIGN PROGRESS PRESERVED");
+                        return;
+                    }
+
                     // The mission only becomes a win after the player enters the
                     // captive-house extraction beam, which has already rescued Anahita.
                     BeginStageTwoSelection();
