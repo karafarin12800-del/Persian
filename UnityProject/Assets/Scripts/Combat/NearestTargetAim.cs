@@ -11,6 +11,11 @@ namespace PersiaWar.Unity2D5D
         [SerializeField] private bool autoFire;
         [SerializeField] private float targetRefreshInterval = 0.16f;
 
+        public enum AimHeightMode { Low = 0, Body = 1, High = 2 }
+        public AimHeightMode CurrentAimHeightMode { get; private set; } = AimHeightMode.Body;
+        public string AimHeightLabel => CurrentAimHeightMode == AimHeightMode.Low ? "LOW"
+            : CurrentAimHeightMode == AimHeightMode.High ? "HIGH" : "BODY";
+
         private float nextFire;
         private float nextTargetRefresh;
         private static readonly Collider[] OverlapBuffer = new Collider[256];
@@ -40,7 +45,7 @@ namespace PersiaWar.Unity2D5D
             if (!autoFire || Time.time < nextFire || CurrentTarget == null)
                 return;
 
-            if (FireAt(CurrentTarget.transform.position))
+            if (FireAt(GetAimPoint(CurrentTarget)))
                 nextFire = Time.time + autoFireInterval;
         }
 
@@ -50,9 +55,7 @@ namespace PersiaWar.Unity2D5D
                 return false;
 
             Vector3 origin = weapon.Muzzle.position;
-            Vector3 target = targetPosition + Vector3.up * 0.75f;
-            Vector3 direction = target - origin;
-            direction.y = 0f;
+            Vector3 direction = targetPosition - origin;
 
             if (direction.sqrMagnitude < 0.001f || !IsPathClear(origin, targetPosition))
                 return false;
@@ -69,12 +72,46 @@ namespace PersiaWar.Unity2D5D
             if (weapon == null || Time.time < nextFire)
                 return false;
 
-            forward.y = 0f;
             if (forward.sqrMagnitude < 0.001f || !weapon.TryFireDirection(forward.normalized))
                 return false;
 
             nextFire = Time.time + autoFireInterval;
             return true;
+        }
+
+
+        public void CycleAimHeightMode()
+        {
+            CurrentAimHeightMode = (AimHeightMode)(((int)CurrentAimHeightMode + 1) % 3);
+            StartupCheckpoint.Set("AimHeightMode_" + AimHeightLabel);
+        }
+
+        public Vector3 GetAimPoint(TargetHealth target)
+        {
+            if (target == null)
+                return transform.position + Vector3.up * 0.75f;
+
+            Bounds bounds = new Bounds(target.transform.position + Vector3.up * 0.75f,
+                new Vector3(0.35f, 1.5f, 0.35f));
+            Collider bodyCollider = target.GetComponent<Collider>();
+            if (bodyCollider == null || bodyCollider.isTrigger || !bodyCollider.enabled)
+                bodyCollider = target.GetComponentInChildren<Collider>();
+            if (bodyCollider != null && bodyCollider.enabled && !bodyCollider.isTrigger)
+                bounds = bodyCollider.bounds;
+            else
+            {
+                Renderer bodyRenderer = target.GetComponentInChildren<Renderer>();
+                if (bodyRenderer != null && bodyRenderer.enabled)
+                    bounds = bodyRenderer.bounds;
+            }
+
+            float verticalOffset = CurrentAimHeightMode == AimHeightMode.Low
+                ? -bounds.extents.y * 0.34f
+                : (CurrentAimHeightMode == AimHeightMode.High ? bounds.extents.y * 0.34f : 0f);
+            float minY = bounds.min.y + Mathf.Min(0.06f, bounds.extents.y * 0.12f);
+            float maxY = bounds.max.y - Mathf.Min(0.06f, bounds.extents.y * 0.12f);
+            float y = Mathf.Clamp(bounds.center.y + verticalOffset, minY, maxY);
+            return new Vector3(bounds.center.x, y, bounds.center.z);
         }
 
         private TargetHealth FindNearestTarget()
@@ -134,7 +171,7 @@ namespace PersiaWar.Unity2D5D
             {
                 TargetHealth candidate = CandidateBuffer[i];
                 if (candidate != null && candidate.CurrentHealth > 0 &&
-                    IsPathClear(origin, candidate.transform.position))
+                    IsPathClear(origin, GetAimPoint(candidate), candidate))
                 {
                     ClearCandidateBuffer(candidateCount);
                     return candidate;
@@ -154,22 +191,30 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        private static bool IsPathClear(Vector3 origin, Vector3 targetPosition)
+        private static bool IsPathClear(
+            Vector3 origin,
+            Vector3 targetPoint,
+            TargetHealth expectedTarget = null)
         {
-            Vector3 target = targetPosition + Vector3.up * 0.75f;
-            Vector3 direction = target - origin;
+            Vector3 direction = targetPoint - origin;
             float distance = direction.magnitude;
 
             if (distance <= 0.01f)
-                return true;
+                return false;
 
+            // Require a solid hit before the endpoint. If the ray hits a wall,
+            // tree collider, parked vehicle or any other object first, the target
+            // is hidden. "No hit" is not treated as visibility.
             if (!Physics.Raycast(origin, direction / distance, out RaycastHit hit, distance,
                 ~0, QueryTriggerInteraction.Ignore))
-                return true;
+                return false;
 
             TargetHealth hitTarget = hit.collider.GetComponentInParent<TargetHealth>();
-            return hitTarget != null && hitTarget.CurrentHealth > 0 &&
-                hitTarget.GetComponentInParent<EnemyChase>() != null;
+            if (hitTarget == null || hitTarget.CurrentHealth <= 0 ||
+                hitTarget.GetComponentInParent<EnemyChase>() == null)
+                return false;
+
+            return expectedTarget == null || hitTarget == expectedTarget;
         }
     }
 }

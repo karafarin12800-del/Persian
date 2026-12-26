@@ -59,7 +59,15 @@ namespace PersiaWar.Unity2D5D
         private Vector3 gunRestLocalPosition;
         private float recoilAmount;
         private Quaternion mountedGunGripRotation = Quaternion.identity;
+        private Quaternion mountedGunHandBaseRotation = Quaternion.identity;
+        // Keep the authored weapon grip fixed at the animated palm while the
+        // weapon rotates to follow the player's aim direction.
+        private Vector3 mountedGunPalmAnchorLocal = new Vector3(0f, 0.025f, 0.065f);
+        private Vector3 mountedGunGripOffsetLocal;
+        private Vector3 worldAimDirection;
+        private bool hasWorldAimDirection;
         private bool aimRaised;
+        private bool awaitingImportedCharacter;
         private LineRenderer rangeRing;
         private const int RangeRingSegments = 64;
         private const float LightPistolRange = 7.5f;
@@ -80,6 +88,7 @@ namespace PersiaWar.Unity2D5D
         }
 
         public Transform Muzzle => muzzle != null ? muzzle : transform;
+        public Transform EquippedHandMount => weaponMount;
         public WeaponKind CurrentWeapon => weaponKind;
         public string CurrentWeaponName => weaponKind == WeaponKind.LightPistol ? "PISTOL"
             : weaponKind == WeaponKind.HeavyMachineGun ? "HEAVY"
@@ -102,6 +111,19 @@ namespace PersiaWar.Unity2D5D
             aimRaised = value;
             if (characterRig != null)
                 characterRig.aiming = value;
+        }
+
+        public void SetAimDirection(Vector3 direction)
+        {
+            if (direction.sqrMagnitude < 0.0001f)
+            {
+                hasWorldAimDirection = false;
+                worldAimDirection = Vector3.zero;
+                return;
+            }
+
+            worldAimDirection = direction.normalized;
+            hasWorldAimDirection = true;
         }
 
         private void Awake()
@@ -162,11 +184,16 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        public void SelectWeapon(WeaponKind selectedWeapon)
+        public bool SelectWeapon(WeaponKind selectedWeapon)
         {
             SaveFirearmAmmoState();
             if (!CanUseWeapon(selectedWeapon))
-                selectedWeapon = WeaponKind.AssaultRifle;
+            {
+                StartupCheckpoint.Set("WeaponSelectionRejected_" + selectedWeapon);
+                Debug.LogWarning("PERSIA_WEAPON: rejected unavailable loadout " + selectedWeapon +
+                    "; retaining " + weaponKind + " instead of silently substituting another weapon.");
+                return false;
+            }
 
             bool changed = weaponKind != selectedWeapon || axeEquippedAsMelee != (selectedWeapon == WeaponKind.Axe);
             weaponKind = selectedWeapon;
@@ -176,9 +203,11 @@ namespace PersiaWar.Unity2D5D
             ApplyWeaponProfile(true);
             RefreshWeaponVisual();
             UpdateRangeIndicator();
+            StartupCheckpoint.Set("WeaponVisualEquipped_" + CurrentWeaponName);
 
             if (changed)
                 StartupCheckpoint.Set("WeaponSwitched_" + CurrentWeaponName);
+            return true;
         }
 
         private bool CanUseWeapon(WeaponKind kind)
@@ -207,22 +236,39 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
-        public void EquipWeaponFromPickup(WeaponKind selectedWeapon, int reserveAmmo)
+        public bool EquipWeaponFromPickup(WeaponKind selectedWeapon, int reserveAmmo)
         {
-            if (selectedWeapon == WeaponKind.Axe)
+            // Enemy drops grant temporary battlefield access. They do not permanently
+            // unlock paid Armory items, but a player must be able to pick up the weapon
+            // that is physically lying on the ground even when it is not owned.
+            bool allowedDrop = selectedWeapon == WeaponKind.LightPistol ||
+                selectedWeapon == WeaponKind.AssaultRifle ||
+                selectedWeapon == WeaponKind.HeavyMachineGun ||
+                selectedWeapon == WeaponKind.VoidRifle ||
+                (selectedWeapon == WeaponKind.Axe && axeEnabledForMatch) ||
+                selectedWeapon == WeaponKind.AlienSword;
+            if (!allowedDrop)
             {
-                if (axeEnabledForMatch)
-                {
-                    axeEquippedAsMelee = true;
-                    RefreshWeaponVisual();
-                    StartupCheckpoint.Set("AxePickupEquippedAsMelee");
-                }
-                return;
+                StartupCheckpoint.Set("WeaponPickupRejected_" + selectedWeapon);
+                return false;
             }
 
-            SelectWeapon(selectedWeapon);
-            AddReserveAmmo(reserveAmmo);
+            SaveFirearmAmmoState();
+            weaponKind = selectedWeapon;
+            axeEquippedAsMelee = selectedWeapon == WeaponKind.Axe;
+            ApplyWeaponProfile(true);
+            if (selectedWeapon != WeaponKind.Axe && selectedWeapon != WeaponKind.AlienSword)
+                AddReserveAmmo(reserveAmmo);
+            if (weaponMount == null)
+                BindCharacterWeaponMount();
+            RefreshWeaponVisual();
+            EnsureEquippedWeaponVisible();
+            StartupCheckpoint.Set("WeaponPickupVisualRebound_" + CurrentWeaponName);
+            UpdateRangeIndicator();
+            StartupCheckpoint.Set("WeaponPickupTemporaryAccess_" + CurrentWeaponName);
             StartupCheckpoint.Set("WeaponPickupEquipped_" + CurrentWeaponName);
+            StartupCheckpoint.Set("WeaponVisualEquipped_" + CurrentWeaponName);
+            return true;
         }
 
         private bool IsFirearmWeapon(WeaponKind kind)
@@ -365,35 +411,38 @@ namespace PersiaWar.Unity2D5D
         {
             bool pistol = weaponKind == WeaponKind.LightPistol;
             bool heavy = weaponKind == WeaponKind.HeavyMachineGun;
-            if (weaponMount != null)
-            {
-                // Recompute from the current player heading every frame. The mount
-                // may finish loading or the player may turn after WeaponController.Awake;
-                // caching the initial hand-space direction leaves the first rifle vertical
-                // until the next pickup/swap happens to call RefreshWeaponVisual again.
-                Vector3 worldForward = player != null ? player.transform.forward : transform.forward;
-                Vector3 worldUp = player != null ? player.transform.up : transform.up;
-                Vector3 localForward = weaponMount.InverseTransformDirection(worldForward);
-                Vector3 localUp = weaponMount.InverseTransformDirection(worldUp);
-                Quaternion handAligned = localForward.sqrMagnitude > 0.0001f
-                    ? Quaternion.LookRotation(localForward.normalized,
-                        localUp.sqrMagnitude > 0.0001f ? localUp.normalized : Vector3.up)
-                    : Quaternion.identity;
-                mountedGunGripRotation = handAligned * (pistol
-                    ? Quaternion.Euler(0f, 0f, 3f)
-                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity));
-            }
-            else
-            {
-                mountedGunGripRotation = pistol
-                    ? Quaternion.Euler(0f, 0f, 3f)
-                    : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity);
-            }
+            Quaternion profileOffset = pistol
+                ? Quaternion.Euler(0f, 0f, 3f)
+                : (heavy ? Quaternion.Euler(0f, 0f, -2f) : Quaternion.identity);
+
+            // The hand bone is animated and follows the operator during turns.
+            // Keep the calibrated grip in hand-local space; recalculating a world-
+            // forward correction every frame made the gun snap across the palm.
+            mountedGunGripRotation = weaponMount != null
+                ? mountedGunHandBaseRotation * profileOffset
+                : profileOffset;
+        }
+
+        private float GetWeaponHandScale()
+        {
+            if (weaponMount == null)
+                return 1f;
+
+            Vector3 scale = weaponMount.lossyScale;
+            float volumeScale = Mathf.Abs(scale.x * scale.y * scale.z);
+            return Mathf.Max(0.01f, Mathf.Pow(volumeScale, 1f / 3f));
         }
 
         private void RefreshWeaponVisual()
         {
             if (gunRoot == null) return;
+            if (awaitingImportedCharacter && weaponMount == null)
+            {
+                gunRoot.gameObject.SetActive(false);
+                if (axeRoot != null) axeRoot.gameObject.SetActive(false);
+                if (swordRoot != null) swordRoot.gameObject.SetActive(false);
+                return;
+            }
 
             bool pistol = weaponKind == WeaponKind.LightPistol;
             bool heavy = weaponKind == WeaponKind.HeavyMachineGun;
@@ -425,20 +474,37 @@ namespace PersiaWar.Unity2D5D
                 }
                 else swordSwingTimer = 0f;
             }
-            gunRoot.localScale = Vector3.one * (heavy ? 1.08f : 1f);
-            // The weapon origin is its grip. Offset it slightly inside the palm and
-            // vary the carry angle by weapon class; the right-hand bone drives the
-            // socket while two-handed profiles keep the left hand on the foregrip.
+            // Keep the held weapon at a believable real-world size even though the
+            // imported hero hierarchy is scaled up for the tactical camera. The mesh
+            // is normalized in world space first, then converted back to hand-local
+            // scale so the hand does not inherit the hero's 1.73x enlargement.
+            float handScale = GetWeaponHandScale();
+            // Double every weapon profile in world space so the full armory reads
+            // correctly against the imported 1.72m operator models.
+            float worldWeaponScale = pistol ? 1.58f : (heavy ? 1.64f : 1.56f);
+            gunRoot.localScale = Vector3.one * (worldWeaponScale / handScale);
+            if (axeRoot != null) axeRoot.localScale = Vector3.one * (1.68f / handScale);
+            if (swordRoot != null) swordRoot.localScale = Vector3.one * (1.68f / handScale);
+            StartupCheckpoint.Set("HeldWeaponWorldScale_" + weaponKind + "_" +
+                worldWeaponScale.ToString("0.00"));
+
+            // Store the authored grip vector and palm anchor independently from the
+            // root pivot. This lets aim rotation orbit around the hand, not the gun's
+            // model origin, preventing the weapon/hand from visibly popping apart.
+            mountedGunPalmAnchorLocal = new Vector3(0f, 0.025f, 0.065f);
+            Vector3 authoredGrip = pistol
+                ? new Vector3(0f, -0.048f, -0.028f)
+                : (heavy ? new Vector3(0f, -0.090f, -0.100f)
+                    : new Vector3(0f, -0.075f, -0.060f));
+            mountedGunGripOffsetLocal = Vector3.Scale(authoredGrip, gunRoot.localScale);
+            UpdateMountedWeaponPose();
             gunRestLocalPosition = weaponMount != null
-                ? (pistol ? new Vector3(0.006f, -0.006f, 0.020f)
-                    : (heavy ? new Vector3(0f, -0.018f, 0.048f)
-                        : new Vector3(0f, -0.012f, 0.038f)))
+                ? mountedGunPalmAnchorLocal - mountedGunGripRotation * mountedGunGripOffsetLocal
                 : (pistol
                     ? new Vector3(0.24f, 0.93f, 0.33f)
                     : (heavy
                         ? new Vector3(0.40f, 1.04f, 0.48f)
                         : new Vector3(0.34f, 1.02f, 0.42f)));
-            UpdateMountedWeaponPose();
             gunRoot.localPosition = gunRestLocalPosition;
             gunRoot.localRotation = weaponMount != null ? mountedGunGripRotation : Quaternion.identity;
 
@@ -503,7 +569,12 @@ namespace PersiaWar.Unity2D5D
                     if (gunRenderers[i] != null) gunRenderers[i].sharedMaterial = baseGunMaterials[i];
             }
 
+            if (weaponMount != null && gunRoot != null && gunRoot.parent != weaponMount)
+                AttachWeaponRootsToMount();
             RefreshLibraryWeaponVisual();
+            EnsureEquippedWeaponVisible();
+            if (weaponMount != null)
+                StartupCheckpoint.Set("PlayerWeaponPalmGripAligned_" + CurrentWeaponName);
         }
 
         private void RefreshLibraryWeaponVisual()
@@ -520,21 +591,60 @@ namespace PersiaWar.Unity2D5D
             Transform model = root.Find(modelName);
             if (model == null)
             {
+                // Remove only stale library models. Keep the built-in weapon parts
+                // enabled until a replacement mesh has actually been created.
                 for (int i = root.childCount - 1; i >= 0; i--)
                 {
                     Transform child = root.GetChild(i);
                     if (child != null && child.name.StartsWith("PW_"))
                         Destroy(child.gameObject);
                 }
-                model = ModelLibrary.AttachWeapon(root, kind, true, Vector3.zero, Quaternion.identity, 1f)?.transform;
+                GameObject spawned = ModelLibrary.Spawn(kind, root, Vector3.zero, Quaternion.identity, 1f);
+                model = spawned != null ? spawned.transform : null;
             }
 
-            if (model == null) return;
-            model.gameObject.SetActive(true);
-            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-                if (renderers[i] != null)
-                    renderers[i].enabled = renderers[i].transform == model || renderers[i].transform.IsChildOf(model);
+            if (model != null)
+            {
+                Renderer[] modelRenderers = model.GetComponentsInChildren<Renderer>(true);
+                bool hasUsableRenderer = false;
+                for (int i = 0; i < modelRenderers.Length; i++)
+                {
+                    if (modelRenderers[i] == null) continue;
+                    modelRenderers[i].enabled = true;
+                    hasUsableRenderer = true;
+                }
+                if (!hasUsableRenderer)
+                {
+                    Destroy(model.gameObject);
+                    model = null;
+                }
+            }
+
+            Renderer[] rootRenderers = root.GetComponentsInChildren<Renderer>(true);
+            if (model != null)
+            {
+                model.gameObject.SetActive(true);
+                for (int i = 0; i < rootRenderers.Length; i++)
+                {
+                    Renderer renderer = rootRenderers[i];
+                    if (renderer == null) continue;
+                    renderer.enabled = renderer.transform == model || renderer.transform.IsChildOf(model);
+                }
+                StartupCheckpoint.Set("WeaponLibraryMeshVisible_" + CurrentWeaponName);
+                return;
+            }
+
+            // Missing/unsupported mesh must never make the player's hands empty.
+            // These coloured fallback pieces are also switched by the active profile,
+            // so pistol/rifle/heavy and melee silhouettes still visibly change.
+            for (int i = 0; i < rootRenderers.Length; i++)
+            {
+                Renderer fallbackRenderer = rootRenderers[i];
+                if (fallbackRenderer == null) continue;
+                if (!fallbackRenderer.transform.name.StartsWith("PW_"))
+                    fallbackRenderer.enabled = true;
+            }
+            StartupCheckpoint.Set("WeaponProceduralFallbackVisible_" + CurrentWeaponName);
         }
 
         private void SetWeaponPart(string partName, bool visible, Vector3 localPosition, Vector3 localScale)
@@ -557,6 +667,7 @@ namespace PersiaWar.Unity2D5D
         private void LateUpdate()
         {
             UpdateRangeIndicator();
+            GuardEquippedWeaponPalmMount();
         }
 
         private void UpdateRangeIndicator()
@@ -628,11 +739,13 @@ namespace PersiaWar.Unity2D5D
             if (projectilePrefab == null) return false;
 
             Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up;
+            // Preserve the vertical component: imported operators now hold the
+            // muzzle above the ground and small enemies need a downward shot vector.
             Vector3 direction = targetWorldPosition - origin;
-            direction.y = 0f;
             float distance = direction.magnitude;
             if (distance < 0.001f || distance > EffectiveRange)
                 return false;
+            SetAimDirection(direction);
 
             nextFireTime = Time.time + fireCooldown;
             magazine--;
@@ -667,12 +780,12 @@ namespace PersiaWar.Unity2D5D
             EnsureProjectileTemplate();
             if (projectilePrefab == null) return false;
 
-            worldDirection.y = 0f;
             if (worldDirection.sqrMagnitude < 0.001f)
                 return false;
 
             Vector3 direction = worldDirection.normalized;
             Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up;
+            SetAimDirection(direction);
 
             nextFireTime = Time.time + fireCooldown;
             magazine--;
@@ -701,27 +814,63 @@ namespace PersiaWar.Unity2D5D
                     RefreshWeaponVisual();
             }
 
-            if (weaponMount != null)
-                UpdateMountedWeaponPose();
-
             if (gunRoot != null)
             {
                 recoilAmount = Mathf.MoveTowards(recoilAmount, 0f, 5.5f * Time.deltaTime);
-                Vector3 target = gunRestLocalPosition + Vector3.back * recoilAmount;
-                gunRoot.localPosition = Vector3.Lerp(
-                    gunRoot.localPosition,
-                    target,
-                    1f - Mathf.Exp(-24f * Time.deltaTime));
+                bool hasAimTarget = aimRaised && hasWorldAimDirection;
+                Quaternion desiredLocalRotation = mountedGunGripRotation;
+                Quaternion desiredWorldRotation = Quaternion.identity;
 
-                // Keep the weapon visibly lowered when no nearby opponent is present.
-                // The projectile/fire path remains independent from this presentation pose.
-                Quaternion targetRotation = weaponMount != null
-                    ? mountedGunGripRotation
-                    : (aimRaised ? Quaternion.identity : Quaternion.Euler(19f, 0f, 0f));
-                gunRoot.localRotation = Quaternion.Slerp(
-                    gunRoot.localRotation,
-                    targetRotation,
-                    1f - Mathf.Exp(-12f * Time.deltaTime));
+                if (hasAimTarget)
+                {
+                    // Rifle meshes are built with their barrel along local +Z.
+                    // Aim in world space, then convert into the animated hand's local
+                    // space instead of overwriting a child transform's world rotation.
+                    Vector3 upReference = Mathf.Abs(Vector3.Dot(worldAimDirection, Vector3.up)) > 0.94f
+                        ? transform.forward
+                        : Vector3.up;
+                    desiredWorldRotation = Quaternion.LookRotation(worldAimDirection, upReference);
+                    if (weaponMount != null)
+                        desiredLocalRotation = Quaternion.Inverse(weaponMount.rotation) * desiredWorldRotation;
+                }
+
+                float rotationSpeed = hasAimTarget ? 20f : 12f;
+                float rotationBlend = 1f - Mathf.Exp(-rotationSpeed * Time.deltaTime);
+
+                if (weaponMount != null)
+                {
+                    // Rotate the gun around the grip point, not around its receiver
+                    // pivot. The palm anchor stays at the same hand-local coordinates
+                    // during aim transitions, running animation and weapon changes.
+                    gunRoot.localRotation = Quaternion.Slerp(
+                        gunRoot.localRotation, desiredLocalRotation, rotationBlend);
+                    gunRoot.localPosition = mountedGunPalmAnchorLocal -
+                        gunRoot.localRotation * mountedGunGripOffsetLocal +
+                        Vector3.back * recoilAmount;
+                }
+                else
+                {
+                    Vector3 target = gunRestLocalPosition + Vector3.back * recoilAmount;
+                    gunRoot.localPosition = Vector3.Lerp(
+                        gunRoot.localPosition,
+                        target,
+                        1f - Mathf.Exp(-24f * Time.deltaTime));
+
+                    if (hasAimTarget)
+                    {
+                        gunRoot.rotation = Quaternion.Slerp(
+                            gunRoot.rotation, desiredWorldRotation, rotationBlend);
+                    }
+                    else
+                    {
+                        Quaternion targetRotation = Quaternion.Euler(19f, 0f, 0f);
+                        gunRoot.localRotation = Quaternion.Slerp(
+                            gunRoot.localRotation,
+                            targetRotation,
+                            1f - Mathf.Exp(-12f * Time.deltaTime));
+                    }
+                }
+
                 if (characterRig != null)
                     characterRig.aiming = aimRaised;
             }
@@ -762,6 +911,88 @@ namespace PersiaWar.Unity2D5D
             }
         }
 
+        private void EnsureEquippedWeaponVisible()
+        {
+            if (awaitingImportedCharacter && weaponMount == null)
+                return;
+
+            Transform root = axeEquippedAsMelee || weaponKind == WeaponKind.Axe
+                ? axeRoot
+                : weaponKind == WeaponKind.AlienSword ? swordRoot : gunRoot;
+            if (root == null)
+                return;
+
+            if (weaponMount != null && root.parent != weaponMount)
+                root.SetParent(weaponMount, false);
+            root.gameObject.SetActive(true);
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            int visibleRenderers = 0;
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null && renderers[i].enabled &&
+                    renderers[i].gameObject.activeInHierarchy)
+                    visibleRenderers++;
+
+            if (visibleRenderers == 0)
+            {
+                // A failed library import must not leave the selected weapon invisible.
+                // Re-enable only the built-in profile pieces; never expose stale PW_* meshes.
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Renderer renderer = renderers[i];
+                    if (renderer == null || renderer.transform.name.StartsWith("PW_"))
+                        continue;
+                    renderer.enabled = true;
+                    if (renderer.gameObject.activeSelf == false &&
+                        renderer.transform.parent == root)
+                        renderer.gameObject.SetActive(true);
+                }
+                renderers = root.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                    if (renderers[i] != null && renderers[i].enabled &&
+                        renderers[i].gameObject.activeInHierarchy)
+                        visibleRenderers++;
+            }
+
+            StartupCheckpoint.Set("PlayerHeldWeaponVisible_" + weaponKind + "_" + visibleRenderers);
+            if (visibleRenderers == 0)
+                Debug.LogWarning("PERSIA_WEAPON: selected weapon has no active renderer: " + weaponKind);
+        }
+
+        private void GuardEquippedWeaponPalmMount()
+        {
+            if (weaponMount == null || awaitingImportedCharacter)
+                return;
+
+            // Guard against another runtime visual component reparenting the gun root
+            // back to the player transform after the imported hand was resolved.
+            Transform activeRoot = axeEquippedAsMelee || weaponKind == WeaponKind.Axe
+                ? axeRoot
+                : weaponKind == WeaponKind.AlienSword ? swordRoot : gunRoot;
+            if (activeRoot != null && activeRoot.parent != weaponMount)
+            {
+                AttachWeaponRootsToMount();
+                RefreshWeaponVisual();
+                StartupCheckpoint.Set("PlayerHeldWeaponLateReboundToPalm");
+            }
+        }
+
+        public void SetAwaitingImportedCharacter(bool awaiting)
+        {
+            awaitingImportedCharacter = awaiting;
+            if (awaiting)
+            {
+                // Do not display a floating gun beside the 2D loading portrait.
+                if (gunRoot != null) gunRoot.gameObject.SetActive(false);
+                if (axeRoot != null) axeRoot.gameObject.SetActive(false);
+                if (swordRoot != null) swordRoot.gameObject.SetActive(false);
+            }
+            else
+            {
+                RefreshWeaponVisual();
+            }
+        }
+
         public void RebindCharacterWeaponMount()
         {
             weaponMount = null;
@@ -783,18 +1014,33 @@ namespace PersiaWar.Unity2D5D
             if (weaponMount != null)
                 return;
 
-            // Prefer the real imported operator's animated hand over any stale
-            // procedural CharacterRig left by the initial player prefab. This keeps
-            // the first weapon equipped at spawn on the same socket used after pickup.
+            // Prefer the real imported operator's animated hand. Until that rig is
+            // ready, hide all weapon roots rather than showing a gun floating at the
+            // player's world origin or attached to the removed procedural body.
             StylizedCharacterVisual importedVisual = GetComponentInChildren<StylizedCharacterVisual>(true);
+            if (GetComponent<PlayerController>() != null &&
+                (importedVisual == null || !importedVisual.UsesImportedCharacterModel))
+            {
+                // Awake order is not guaranteed: the weapon controller can run
+                // before PlayerVisual is attached. Keep the weapon hidden in either
+                // case until the imported right-hand bone notifies us that it is ready.
+                awaitingImportedCharacter = true;
+                if (gunRoot != null) gunRoot.gameObject.SetActive(false);
+                if (axeRoot != null) axeRoot.gameObject.SetActive(false);
+                if (swordRoot != null) swordRoot.gameObject.SetActive(false);
+                StartupCheckpoint.Set("PlayerWeaponWaitingForImportedHand");
+                return;
+            }
             if (importedVisual != null && importedVisual.UsesImportedCharacterModel &&
                 importedVisual.WeaponMount != null)
             {
+                awaitingImportedCharacter = false;
                 characterRig = null;
                 weaponMount = importedVisual.WeaponMount;
                 AttachWeaponRootsToMount();
                 RefreshWeaponVisual();
                 StartupCheckpoint.Set("InitialWeaponPoseBoundToImportedHand");
+                StartupCheckpoint.Set("PlayerWeaponBoundToImportedHand_" + weaponMount.name);
                 return;
             }
 
@@ -824,10 +1070,12 @@ namespace PersiaWar.Unity2D5D
                 gunRoot.localPosition = new Vector3(0f, -0.018f, 0.045f);
                 Vector3 localForward = weaponMount.InverseTransformDirection(transform.forward);
                 Vector3 localUp = weaponMount.InverseTransformDirection(transform.up);
-                gunRoot.localRotation = localForward.sqrMagnitude > 0.0001f
+                mountedGunHandBaseRotation = localForward.sqrMagnitude > 0.0001f
                     ? Quaternion.LookRotation(localForward.normalized,
                         localUp.sqrMagnitude > 0.0001f ? localUp.normalized : Vector3.up)
                     : Quaternion.identity;
+                UpdateMountedWeaponPose();
+                gunRoot.localRotation = mountedGunGripRotation;
             }
             if (axeRoot != null)
             {

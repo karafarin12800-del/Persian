@@ -155,27 +155,60 @@ namespace PersiaWar.Unity2D5D
             Vector3 startPosition = body.position;
             Quaternion startRotation = body.rotation;
             const float fallDuration = 0.22f;
+            float groundY = startPosition.y;
+            Renderer[] bodyRenderers = body.GetComponentsInChildren<Renderer>(true);
+            if (Physics.Raycast(startPosition + Vector3.up * 2f, Vector3.down,
+                    out RaycastHit groundHit, 6f, ~0, QueryTriggerInteraction.Ignore))
+                groundY = groundHit.point.y;
             float elapsed = 0f;
 
-            // Tip the enemy forward onto the ground, then leave the body visible until
-            // 1.5 seconds have elapsed from the hit. No fade/scale shrink during that time.
+            // Tip the enemy forward without translating its root below the ground.
+            // Keep the full visible mesh above the support plane until removal.
             while (elapsed < fallDuration && body != null)
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / fallDuration);
-                body.position = startPosition + Vector3.down * (0.04f * t);
+                body.position = startPosition;
                 body.rotation = startRotation * Quaternion.Euler(88f * t, 0f, 0f);
+                KeepDeathBodyAboveGround(body, bodyRenderers, groundY);
                 yield return null;
             }
 
             if (body == null) yield break;
             body.rotation = startRotation * Quaternion.Euler(88f, 0f, 0f);
+            KeepDeathBodyAboveGround(body, bodyRenderers, groundY);
             float remaining = Mathf.Max(0f, 1.5f - fallDuration);
             if (remaining > 0f)
                 yield return new WaitForSeconds(remaining);
 
             if (body != null)
                 Destroy(body.gameObject);
+        }
+
+        private static void KeepDeathBodyAboveGround(
+            Transform body, Renderer[] renderers, float groundY)
+        {
+            if (body == null || renderers == null)
+                return;
+
+            float lowestVisiblePoint = float.PositiveInfinity;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled ||
+                    !renderer.gameObject.activeInHierarchy)
+                    continue;
+                Bounds bounds = renderer.bounds;
+                if (bounds.size.sqrMagnitude < 0.0001f)
+                    continue;
+                lowestVisiblePoint = Mathf.Min(lowestVisiblePoint, bounds.min.y);
+            }
+
+            if (float.IsInfinity(lowestVisiblePoint))
+                return;
+            float lift = groundY + 0.018f - lowestVisiblePoint;
+            if (lift > 0.001f)
+                body.position += Vector3.up * lift;
         }
 
         /// <summary>

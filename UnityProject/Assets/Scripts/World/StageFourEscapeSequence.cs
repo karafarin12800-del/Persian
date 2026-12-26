@@ -108,19 +108,18 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
                 PlantTimedBomb(nearbySite);
         }
 
-        // The hatch stays sealed until every one of the 54 hostiles has spawned
-        // and been defeated, in addition to the existing six-charge objective.
+        // Planting all six charges opens the hatch first. Hostiles remain active
+        // inside the ship; the separate boarding-threshold gate below prevents
+        // escape until the full hostile roster has been defeated.
         float doorDistance = redDoorPanel != null
             ? Vector3.Distance(player.position, redDoorPanel.transform.position)
             : float.MaxValue;
         if (requestOpenDoor)
         {
             requestOpenDoor = false;
-            if (doorDistance <= 3.8f && !AllStageFourHostilesDefeated())
-                message = "EXIT LOCKED • ELIMINATE ALL ALIENS (" + GetRemainingHostileCount() + " LEFT)";
-            else if (doorDistance <= 3.8f && plantedBombs.Count >= 6)
+            if (doorDistance <= 3.8f && plantedBombs.Count >= 6 && !doorOpened)
                 OpenRedDoor();
-            else if (doorDistance <= 3.8f)
+            else if (doorDistance <= 3.8f && plantedBombs.Count < 6)
                 message = "EXIT LOCKED • PLANT ALL 6 CHARGES FIRST";
         }
 
@@ -229,10 +228,12 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         doorPanelMat = MakeMaterial("S4_ExitDoorPanel", new Color(0.06f, 0.09f, 0.13f));
         MakeBox("S4_EscapeCommandWallLeft", new Vector3(-20f, 6.5f, 62f), new Vector3(12f, 13f, 1.5f), wallMat);
         MakeBox("S4_EscapeCommandWallRight", new Vector3(20f, 6.5f, 62f), new Vector3(12f, 13f, 1.5f), wallMat);
-        MakeBox("S4_EscapeCorridorFloor", new Vector3(0f, -0.35f, 91f), new Vector3(24f, 0.7f, 26f), MakeMaterial("S4_EscapeFloor", new Color(0.07f, 0.1f, 0.15f)));
-        MakeBox("S4_EscapeCorridorLeft", new Vector3(-12f, 6f, 91f), new Vector3(1.4f, 12f, 26f), wallMat);
-        MakeBox("S4_EscapeCorridorRight", new Vector3(12f, 6f, 91f), new Vector3(1.4f, 12f, 26f), wallMat);
-        MakeBox("S4_EscapeCorridorCeiling", new Vector3(0f, 13f, 91f), new Vector3(24f, 1.2f, 26f), MakeMaterial("S4_EscapeCeiling", new Color(0.035f, 0.055f, 0.085f)));
+        MakeBox("S4_EscapeCorridorFloor", new Vector3(0f, -0.35f, 91f), new Vector3(24f, 0.7f, 38f), MakeMaterial("S4_EscapeFloor", new Color(0.07f, 0.1f, 0.15f)));
+        // Extend the corridor walls back to the hatch so there is no side route
+        // around the sealed doorway; the opening is exactly the width of the door.
+        MakeBox("S4_EscapeCorridorLeft", new Vector3(-12f, 6f, 97f), new Vector3(1.4f, 12f, 50f), wallMat);
+        MakeBox("S4_EscapeCorridorRight", new Vector3(12f, 6f, 97f), new Vector3(1.4f, 12f, 50f), wallMat);
+        MakeBox("S4_EscapeCorridorCeiling", new Vector3(0f, 13f, 97f), new Vector3(24f, 1.2f, 50f), MakeMaterial("S4_EscapeCeiling", new Color(0.035f, 0.055f, 0.085f)));
 
         // Extend the same tunnel through the outer hull to the exterior shuttle dock.
         // This closes the old visual gap between the interior corridor and the craft.
@@ -244,6 +245,10 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         // The door sits within the playable corridor, not beyond the map boundary.
         // Only its frame is red; the dark panel slides out after the player taps OPEN.
         redDoorPanel = MakeBox("S4_RedEscapeDoorPanel", new Vector3(0f, 1.9f, 72f), new Vector3(5.8f, 3.8f, 0.8f), doorPanelMat);
+        // Solid side returns meet the corridor walls and the door frame. They close
+        // the former gap that allowed the player to walk around the door from either side.
+        MakeBox("S4_EscapeDoorSideWallL", new Vector3(-7.55f, 6.4f, 72f), new Vector3(8.9f, 12.8f, 1.4f), wallMat);
+        MakeBox("S4_EscapeDoorSideWallR", new Vector3(7.55f, 6.4f, 72f), new Vector3(8.9f, 12.8f, 1.4f), wallMat);
         MakeBox("S4_EscapeDoorFrameL", new Vector3(-3.1f, 1.95f, 71f), new Vector3(0.35f, 4.1f, 0.7f), redDoorMat);
         MakeBox("S4_EscapeDoorFrameR", new Vector3(3.1f, 1.95f, 71f), new Vector3(0.35f, 4.1f, 0.7f), redDoorMat);
         MakeBox("S4_EscapeDoorHeader", new Vector3(0f, 4.0f, 71f), new Vector3(6.6f, 0.35f, 0.7f), redDoorMat);
@@ -468,7 +473,7 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
     private void OpenRedDoor()
     {
         doorOpened = true;
-        message = "EXIT UNLOCKED • FOLLOW THE DOCKING TUNNEL";
+        message = "EXIT OPEN • CLEAR ALL HOSTILES BEFORE BOARDING";
         if (redDoorPanel != null)
         {
             var collider = redDoorPanel.GetComponent<Collider>();
@@ -506,7 +511,9 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
     {
         if (redDoorPanel == null) yield break;
         Vector3 closed = redDoorPanel.transform.localPosition;
-        Vector3 open = closed + Vector3.left * 6.4f;
+        // Lift the hatch into the overhead recess; sliding sideways leaves a
+        // narrow opening and can collide with the frame/side walls.
+        Vector3 open = closed + Vector3.up * 5.4f;
         float elapsed = 0f;
         const float duration = 0.42f;
         while (elapsed < duration && redDoorPanel != null)
@@ -566,6 +573,16 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         bombSiteIndicators[siteIndex].SetActive(true);
         message = "SQUARE CHARGE PLANTED • RED LED ACTIVE • " + plantedBombs.Count + "/6";
         StartupCheckpoint.Set("StageFourChargePlantedAtStation_" + (siteIndex + 1) + "_of_6");
+
+        // Arm the exit as soon as the sixth charge is planted. The player must
+        // still clear every remaining hostile before the boarding threshold can
+        // trigger the shuttle finale.
+        if (plantedBombs.Count >= 6 && !doorOpened)
+        {
+            OpenRedDoor();
+            message = "ALL SIX CHARGES ARMED • EXIT OPEN • ELIMINATE REMAINING ALIENS";
+            StartupCheckpoint.Set("StageFourAllChargesPlanted_AutoOpenExit");
+        }
     }
 
     private IEnumerator PlayEscapeFinale()
@@ -589,6 +606,7 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         if (sceneCamera == null) sceneCamera = Camera.main;
         CameraFollow25D cameraFollow = FindFirstObjectByType<CameraFollow25D>();
         if (cameraFollow != null) cameraFollow.enabled = false;
+        StageFourCameraShake.Reset(sceneCamera);
 
         // Do not cut straight to an outside shot: first show the character
         // automatically moving down the corridor and entering the little shuttle.
@@ -736,21 +754,16 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
                 escapeShuttle.rotation = Quaternion.Slerp(shuttleDockedRotation, shuttleStartRotation, detach);
             }
             if (sceneCamera != null)
-            {
-                // Never point the camera back into the interior during detachment.
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(wideLook);
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 22f, 65f), 0.16f);
             yield return null;
         }
 
         // The shuttle remains intact and the camera stays close enough to read its shape.
         Vector3 shuttleEnd = new Vector3(225f, 82f, 260f);
         if (sceneCamera != null)
-        {
-            sceneCamera.transform.position = wideCamera;
-            sceneCamera.transform.LookAt(wideLook);
-        }
+            FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                new Vector3(0f, 28f, 65f), 0.22f);
 
         float elapsed = 0f;
         const float shuttleFlightDuration = 5.0f;
@@ -764,11 +777,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
                 escapeShuttle.rotation = Quaternion.Slerp(shuttleStartRotation, shuttleEndRotation, flight);
             }
             if (sceneCamera != null)
-            {
-                // Lock the exterior establishing shot for the entire shuttle flight.
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(wideLook);
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return null;
         }
 
@@ -804,10 +814,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             if (chargeIndex < plantedBombs.Count && plantedBombs[chargeIndex] != null)
                 Destroy(plantedBombs[chargeIndex]);
             if (sceneCamera != null)
-            {
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(new Vector3(0f, 22f, 65f));
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return new WaitForSeconds(0.4f);
         }
 
@@ -819,10 +827,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             CreateBlast("S4_MothershipSecondaryDetonation_" + (secondaryIndex + 1),
                 new Vector3(0f, 34f, 10f), 4.5f, false);
             if (sceneCamera != null)
-            {
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(new Vector3(0f, 28f, 0f));
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return new WaitForSeconds(0.09f);
         }
 
@@ -835,10 +841,8 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         {
             coreHold += Time.deltaTime;
             if (sceneCamera != null)
-            {
-                sceneCamera.transform.position = wideCamera;
-                sceneCamera.transform.LookAt(new Vector3(0f, 28f, 0f));
-            }
+                FrameMothershipAndShuttle(sceneCamera, wideCamera, wideLook,
+                    new Vector3(0f, 28f, 65f), 0.22f);
             yield return null;
         }
         HideMothershipAfterFinalExplosion(coreBlast);
@@ -883,6 +887,22 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             flow.CompleteStageFourEscapeToMainMenu();
         else
             message = "STAGE 4 COMPLETE";
+    }
+
+    private void FrameMothershipAndShuttle(Camera camera, Vector3 referenceCamera,
+        Vector3 referenceLook, Vector3 mothershipFocus, float shuttleBlend)
+    {
+        if (camera == null) return;
+
+        Vector3 focus = mothershipFocus;
+        if (escapeShuttle != null && escapeShuttle.gameObject.activeInHierarchy)
+            focus = Vector3.Lerp(mothershipFocus, escapeShuttle.position, Mathf.Clamp01(shuttleBlend));
+
+        // Preserve the established wide-shot distance while shifting its focal point
+        // between the mothership and the shuttle, keeping both visible during detonation.
+        Vector3 cameraOffset = referenceCamera - referenceLook;
+        camera.transform.position = focus + cameraOffset;
+        camera.transform.LookAt(focus);
     }
 
     private Transform[] DetachShuttleIntoSixSections()

@@ -29,6 +29,8 @@ namespace PersiaWar.Unity2D5D
         private int reloadPointerId = -1;
         private int dashPointerId = -1;
         private int movementModePointerId = -1;
+        private int aimModePointerId = -1;
+        private int guiAimModeMouseButton = -1;
         private float musicVolume = 0.75f;
         private int volumePointerId = -1;
         private int stageInteractionPointerId = -1;
@@ -51,6 +53,7 @@ namespace PersiaWar.Unity2D5D
         private GUIStyle buttonTextStyle;
         private GUIStyle movementModeTextStyle;
         private GUIStyle movementModeHintStyle;
+        private GUIStyle aimModeTextStyle;
         private GUIStyle smallButtonHintStyle;
         private GUIStyle touchDiagnosticStyle;
         private int touchDiagnosticUpdateFrame;
@@ -360,6 +363,12 @@ namespace PersiaWar.Unity2D5D
                         movementModePointerId = -1;
                     continue;
                 }
+                if (aimModePointerId == touch.fingerId)
+                {
+                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                        aimModePointerId = -1;
+                    continue;
+                }
 
                 if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
                     continue;
@@ -371,6 +380,15 @@ namespace PersiaWar.Unity2D5D
                 {
                     movementModePointerId = touch.fingerId;
                     player.SetCombatWalkMode(!player.IsCombatWalkMode);
+                    MarkLateTouchRecovery(touch);
+                    continue;
+                }
+
+                Rect aimModeRect = GetAimModeRect(scale);
+                if (aimModeRect.Contains(touchStartGui))
+                {
+                    aimModePointerId = touch.fingerId;
+                    player.Aim?.CycleAimHeightMode();
                     MarkLateTouchRecovery(touch);
                     continue;
                 }
@@ -858,6 +876,7 @@ namespace PersiaWar.Unity2D5D
             ReleasePointer(ref meleePointerId);
             ReleasePointer(ref grenadePointerId);
             ReleasePointer(ref dashPointerId);
+            ReleasePointer(ref aimModePointerId);
 
 #if UNITY_ANDROID
             if (!simultaneousTouchCheckpointWritten &&
@@ -929,13 +948,18 @@ namespace PersiaWar.Unity2D5D
                 ? player.Aim.CurrentTarget
                 : null;
 
-            // Aim and movement are separate: auto-aim at the nearest visible target.
-            // Without a target, use the current travel vector, falling back to the
-            // previous facing direction so firing does not pull movement to a stop.
+            // Face horizontally, but fire along the full 3D vector from the actual
+            // muzzle to a point inside the enemy's collider. This corrects the high
+            // muzzle line caused by the enlarged imported avatar and supports LOW,
+            // BODY and HIGH target zones for short enemies.
+            Vector3 aimPoint = target != null && player.Aim != null
+                ? player.Aim.GetAimPoint(target)
+                : (target != null ? target.transform.position + Vector3.up * 0.75f : Vector3.zero);
             Vector3 aimDirection;
             if (target != null)
             {
-                aimDirection = target.transform.position - player.transform.position;
+                Vector3 muzzlePosition = player.Weapon.Muzzle.position;
+                aimDirection = aimPoint - muzzlePosition;
             }
             else
             {
@@ -945,20 +969,19 @@ namespace PersiaWar.Unity2D5D
                     : player.transform.forward;
             }
 
-            aimDirection.y = 0f;
-            if (aimDirection.sqrMagnitude < 0.001f)
-                aimDirection = player.transform.forward;
-            aimDirection.Normalize();
-            player.SetAimDirection(aimDirection);
+            Vector3 facingDirection = new Vector3(aimDirection.x, 0f, aimDirection.z);
+            if (facingDirection.sqrMagnitude < 0.001f)
+                facingDirection = player.transform.forward;
+            player.SetAimDirection(facingDirection.normalized);
 
             if (Time.time < nextFireTime)
                 return;
 
             bool fired = false;
             if (target != null)
-                fired = player.Weapon.TryFire(target.transform.position);
+                fired = player.Weapon.TryFire(aimPoint);
 
-            if (!fired && player.Weapon.Magazine > 0)
+            if (!fired && player.Weapon.Magazine > 0 && target == null)
                 fired = player.Weapon.TryFireDirection(aimDirection);
 
             if (fired)
@@ -1100,12 +1123,14 @@ namespace PersiaWar.Unity2D5D
             reloadPointerId = -1;
             dashPointerId = -1;
             movementModePointerId = -1;
+            aimModePointerId = -1;
             stageInteractionPointerId = -1;
             guiMoveMouseButton = -1;
             guiFireMouseButton = -1;
             guiMeleeMouseButton = -1;
             guiGrenadeMouseButton = -1;
             guiReloadMouseButton = -1;
+            guiAimModeMouseButton = -1;
             reloadPressedAt = 0f;
             reloadHeldToSwap = false;
             moveStartScreen = Vector2.zero;
@@ -1188,6 +1213,17 @@ namespace PersiaWar.Unity2D5D
                 Screen.height - height - bottomMargin, width, height);
         }
 
+        private static Rect GetAimModeRect(float scale)
+        {
+            float width = 138f * scale;
+            float height = 46f * scale;
+            float x = Screen.width - 104f * scale - width * 0.5f;
+            float fireY = Screen.height - (74f * scale) - 58f * scale;
+            float reloadY = Screen.height - (74f * scale) - 300f * scale;
+            float centerY = (fireY + reloadY) * 0.5f;
+            return new Rect(x, centerY - height * 0.5f, width, height);
+        }
+
         private void FillRect(Rect rect, Color color)
         {
             Color previous = GUI.color;
@@ -1265,6 +1301,31 @@ namespace PersiaWar.Unity2D5D
                 innerModeRect.width, innerModeRect.height * 0.44f);
             GUI.Label(modeTitleRect, sprintActive ? "SPRINT ACTIVE" : "FAST RUN", movementModeTextStyle);
             GUI.Label(modeHintRect, sprintActive ? "TAP TO WALK" : "TAP TO RUN", movementModeHintStyle);
+
+            Rect aimRect = GetAimModeRect(scale);
+            string aimLabel = player != null && player.Aim != null
+                ? player.Aim.AimHeightLabel : "BODY";
+            FillRect(new Rect(aimRect.x + 2f * scale, aimRect.y + 3f * scale,
+                aimRect.width, aimRect.height), new Color(0f, 0f, 0f, 0.58f));
+            FillRect(aimRect, new Color(0.68f, 0.79f, 0.82f, 0.92f));
+            Rect aimInnerRect = new Rect(aimRect.x + 3f * scale, aimRect.y + 3f * scale,
+                aimRect.width - 6f * scale, aimRect.height - 6f * scale);
+            Color aimColor = aimLabel == "LOW" ? new Color(0.10f, 0.40f, 0.52f, 0.98f)
+                : aimLabel == "HIGH" ? new Color(0.52f, 0.25f, 0.11f, 0.98f)
+                : new Color(0.10f, 0.29f, 0.34f, 0.98f);
+            FillRect(aimInnerRect, aimColor);
+            if (aimModeTextStyle == null)
+            {
+                aimModeTextStyle = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = false
+                };
+            }
+            aimModeTextStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(13f * scale), 9, 15);
+            aimModeTextStyle.normal.textColor = Color.white;
+            GUI.Label(aimInnerRect, "AIM " + aimLabel, aimModeTextStyle);
 
             // Floating joystick: nothing is fixed on the screen. The control
             // appears at the exact touch origin and remains visible while held.
@@ -1588,12 +1649,24 @@ namespace PersiaWar.Unity2D5D
                 out Vector2 meleePos,
                 out Vector2 grenadePos,
                 out Vector2 reloadPos);
+            Rect aimModeRect = GetAimModeRect(scale);
 
             if (e.type == EventType.MouseDown)
             {
                 int mouseButton = e.button;
                 if (mouseButton < 0 || mouseButton > 2)
                     return;
+
+                // Aim-height cycles LOW / BODY / HIGH. Keep a separate mouse owner
+                // so the control never steals a held-fire or movement contact.
+                if (aimModePointerId == -1 && guiAimModeMouseButton == -1 && aimModeRect.Contains(gui))
+                {
+                    aimModePointerId = -1005;
+                    guiAimModeMouseButton = mouseButton;
+                    player.Aim?.CycleAimHeightMode();
+                    e.Use();
+                    return;
+                }
 
                 // A control is free only when its logical pointer AND simulated
                 // mouse-button owner are free. Negative pointer sentinels are active.
@@ -1704,6 +1777,12 @@ namespace PersiaWar.Unity2D5D
                     return;
                 }
 
+                if (aimModePointerId == -1005 && guiAimModeMouseButton == e.button)
+                {
+                    e.Use();
+                    return;
+                }
+
                 return;
             }
 
@@ -1761,6 +1840,13 @@ namespace PersiaWar.Unity2D5D
                     guiReloadMouseButton = -1;
                     reloadHeldToSwap = false;
                     reloadPressedAt = 0f;
+                    handled = true;
+                }
+
+                if (aimModePointerId == -1005 && guiAimModeMouseButton == e.button)
+                {
+                    aimModePointerId = -1;
+                    guiAimModeMouseButton = -1;
                     handled = true;
                 }
 

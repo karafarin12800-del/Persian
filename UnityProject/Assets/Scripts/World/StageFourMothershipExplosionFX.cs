@@ -195,7 +195,10 @@ public sealed class StageFourMothershipExplosionFX : MonoBehaviour
         EmitExplosionParticles();
         PeelNearestHull();
         RuntimeGameAudio.PlayExplosion(radius);
-        StageFourCameraShake.Trigger(targetCamera, Mathf.Clamp(radius * 0.018f, 0.08f, 1.25f));
+        // The finale owns the camera path. Blast impulses here would fight its
+        // frame-by-frame camera motion and make the extraction shot visibly jitter.
+        if (!StageFourEscapeSequence.IsFinaleActive)
+            StageFourCameraShake.Trigger(targetCamera, Mathf.Clamp(radius * 0.018f, 0.08f, 1.25f));
     }
 
     private Transform CreateSoftBillboard(string objectName, Vector3 localPosition, Vector3 initialScale)
@@ -613,6 +616,29 @@ public sealed class StageFourCameraShake : MonoBehaviour
         StageFourCameraShake shake = camera.GetComponent<StageFourCameraShake>();
         if (shake == null) shake = camera.gameObject.AddComponent<StageFourCameraShake>();
         shake.strength = Mathf.Min(1.4f, shake.strength + Mathf.Max(0f, intensity));
+    }
+
+    public static void Reset(Camera camera)
+    {
+        if (camera == null) return;
+        StageFourCameraShake shake = camera.GetComponent<StageFourCameraShake>();
+        if (shake == null) return;
+
+        Vector3 current = camera.transform.position;
+        if (shake.haveLast)
+        {
+            Vector3 expected = shake.lastBasePosition + shake.lastOffset;
+            if ((current - expected).sqrMagnitude < 0.0025f)
+                current -= shake.lastOffset;
+        }
+
+        camera.transform.position = current;
+        shake.strength = 0f;
+        shake.flashRemaining = 0f;
+        shake.flashDuration = 0f;
+        shake.lastBasePosition = current;
+        shake.lastOffset = Vector3.zero;
+        shake.haveLast = true;
     }
 
     public void TriggerWhiteFlash(float duration)

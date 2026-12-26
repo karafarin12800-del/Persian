@@ -181,6 +181,23 @@ namespace PersiaWar.Unity2D5D
                    style == CharacterStyle.StageTwoAlienBrute || style == CharacterStyle.StageTwoAlienElite;
         }
 
+        /// <summary>
+        /// Single source of truth for the six selectable Persian player heroes.
+        /// The selector preview and live player both build this exact 3D mesh style.
+        /// </summary>
+        public static CharacterStyle GetPlayableHeroStyle(int heroIndex)
+        {
+            switch (Mathf.Clamp(heroIndex, 0, 5))
+            {
+                case 1: return CharacterStyle.HeroAnahita;
+                case 2: return CharacterStyle.Soldier;
+                case 3: return CharacterStyle.RoyalScout;
+                case 4: return CharacterStyle.SilkWarrior;
+                case 5: return CharacterStyle.DesertKnight;
+                default: return CharacterStyle.HeroArdeshir;
+            }
+        }
+
         /// <summary>Builds a character under parent. Returns the rig (null if the shader is missing).</summary>
         public static CharacterRig Create(CharacterStyle style, Transform parent, Vector3 localPosition, float scale)
         {

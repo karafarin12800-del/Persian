@@ -12,11 +12,6 @@ namespace PersiaWar.Unity2D5D
     public sealed class StylizedCharacterVisual : MonoBehaviour
     {
         private const string HeroResource = "PersianCharacters/Hero";
-        private static readonly string[] HeroModelFiles =
-        {
-            "InfantrySoldier.glb", "CombatMedic.glb", "TankCrewman.glb",
-            "JungleScout.glb", "NavySailor.glb", "DesertSoldier.glb"
-        };
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
 
         private Transform artRoot;
@@ -36,10 +31,15 @@ namespace PersiaWar.Unity2D5D
         private Vector3 lastFacing = Vector3.forward;
         private Vector3 baseLocalPosition;
 
+        private static readonly string[] HeroModelFiles =
+        {
+            "InfantrySoldier.glb", "CombatMedic.glb", "TankCrewman.glb",
+            "JungleScout.glb", "NavySailor.glb", "DesertSoldier.glb"
+        };
+
         private Transform mobileModelRoot;
         private CharacterRig mobileCharacterRig;
         private TacticalSoldierRuntimeModel importedTacticalSoldier;
-        private bool proceduralHeroFallbackAttempted;
         private int mobileHeroIndex = -1;
         private Transform mobileLeftArmPivot;
         private Transform mobileRightArmPivot;
@@ -103,6 +103,33 @@ namespace PersiaWar.Unity2D5D
             return visual;
         }
 
+        /// <summary>
+        /// Creates a full player-grade imported soldier for a Stage 2 competitor.
+        /// This bypasses Configure(false, ...) so the competitor never receives the
+        /// reduced enemy silhouette, while selecting a distinct authored hero model.
+        /// </summary>
+        public static StylizedCharacterVisual AttachPlayerHero(Transform owner, int heroIndex)
+        {
+            if (owner == null)
+                return null;
+
+            const string objectName = "PlayerVisual";
+            Transform existing = owner.Find(objectName);
+            StylizedCharacterVisual visual = existing != null
+                ? existing.GetComponent<StylizedCharacterVisual>()
+                : null;
+
+            if (visual == null)
+            {
+                GameObject root = new GameObject(objectName);
+                root.transform.SetParent(owner, false);
+                visual = root.AddComponent<StylizedCharacterVisual>();
+            }
+
+            visual.ConfigurePlayerHero(heroIndex);
+            return visual;
+        }
+
         public void Configure(bool isPlayer, int characterArchetype)
         {
             playerCharacter = isPlayer;
@@ -127,6 +154,7 @@ namespace PersiaWar.Unity2D5D
 
             EnsurePresentation();
             LoadCharacterSprite();
+            ApplyScale();
 
             int index = Mathf.Clamp(heroIndex, 0, 5);
             Color[] variants =
@@ -160,11 +188,30 @@ namespace PersiaWar.Unity2D5D
             // The weapon component is created before the asynchronous soldier GLB
             // finishes importing. Rebind immediately when the real hand bone exists
             // instead of leaving the rifle attached to the player root.
-            WeaponController weaponController = GetComponentInParent<WeaponController>();
+            // Resolve the player's own controller first. With imported previews and
+            // nested model roots, a broad parent lookup could otherwise rebind a stale
+            // weapon component; the live PlayerController is the authority for the rig.
+            PlayerController ownerPlayer = GetComponentInParent<PlayerController>();
+            WeaponController weaponController = ownerPlayer != null
+                ? ownerPlayer.Weapon
+                : GetComponentInParent<WeaponController>();
             if (weaponController != null)
                 weaponController.RebindCharacterWeaponMount();
 
             StartupCheckpoint.Set("PlayerImportedModelReady_WeaponMountRebound");
+        }
+
+        public void NotifyImportedCharacterFailed()
+        {
+            // If both the selected GLB and the original embedded rig fail, do not
+            // leave the player as a collection of procedural boxes and wedges.
+            if (mobileCharacterRig != null)
+                mobileCharacterRig.gameObject.SetActive(false);
+            if (sprite != null)
+                sprite.enabled = true;
+            if (shadowSprite != null)
+                shadowSprite.enabled = true;
+            StartupCheckpoint.Set("PlayerImportedRigFailed_UseCharacterPortrait");
         }
 
         public void SetFacing(Vector3 worldDirection)
@@ -289,8 +336,6 @@ namespace PersiaWar.Unity2D5D
                         if (shadowSprite != null) shadowSprite.enabled = false;
                     }
                     importedTacticalSoldier.SetLocomotion(moving, aiming || Time.time < fireUntil, moveIntensity, combatWalkMode);
-                    if (importedTacticalSoldier.Failed && !proceduralHeroFallbackAttempted)
-                        ReplaceFailedImportedHeroWithProcedural();
                 }
                 else if (mobileCharacterRig != null)
                 {
@@ -319,142 +364,46 @@ namespace PersiaWar.Unity2D5D
         }
 
 
-        private static CharacterStyle HeroFallbackStyle(int heroIndex)
-        {
-            switch (Mathf.Clamp(heroIndex, 0, 5))
-            {
-                case 1: return CharacterStyle.HeroAnahita;
-                case 2: return CharacterStyle.Soldier;
-                case 3: return CharacterStyle.RoyalScout;
-                case 4: return CharacterStyle.SilkWarrior;
-                case 5: return CharacterStyle.DesertKnight;
-                default: return CharacterStyle.HeroArdeshir;
-            }
-        }
-
-        private void EnsureImportedTacticalSoldier()
-        {
-            if (mobileHeroIndex == 0 && mobileModelRoot != null &&
-                importedTacticalSoldier != null && !importedTacticalSoldier.Failed)
-                return;
-            if (mobileModelRoot != null)
-            {
-                mobileModelRoot.gameObject.SetActive(false);
-                Destroy(mobileModelRoot.gameObject);
-            }
-            mobileCharacterRig = null;
-            mobileLeftArmPivot = mobileRightArmPivot = null;
-            mobileLeftLegPivot = mobileRightLegPivot = null;
-            mobileModelRoot = new GameObject("MobilePlayerHero_0").transform;
-            mobileModelRoot.SetParent(artRoot, false);
-            mobileModelRoot.localPosition = Vector3.zero;
-            mobileModelRoot.localRotation = Quaternion.identity;
-            mobileModelRoot.localScale = Vector3.one;
-            mobileHeroIndex = 0;
-            proceduralHeroFallbackAttempted = false;
-            mobileCharacterRig = CharacterModelFactory.Create(
-                HeroFallbackStyle(0), mobileModelRoot, Vector3.zero, 1f);
-            if (mobileCharacterRig != null)
-            {
-                mobileCharacterRig.moveSpeed01 = 0f;
-                mobileCharacterRig.aiming = false;
-            }
-            importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-            importedTacticalSoldier.BeginLoad(mobileModelRoot);
-            if (sprite != null) sprite.enabled = mobileCharacterRig == null;
-            if (shadowSprite != null) shadowSprite.enabled = mobileCharacterRig == null;
-            StartupCheckpoint.Set("AndroidTacticalSoldierRequested");
-        }
-
-        private void ReplaceFailedImportedHeroWithProcedural()
-        {
-            int failedIndex = Mathf.Clamp(mobileHeroIndex, 0, 5);
-            proceduralHeroFallbackAttempted = true;
-            if (importedTacticalSoldier != null)
-            {
-                Destroy(importedTacticalSoldier);
-                importedTacticalSoldier = null;
-            }
-            if (mobileCharacterRig != null)
-            {
-                mobileCharacterRig.gameObject.SetActive(true);
-                mobileCharacterRig.moveSpeed01 = 0f;
-                mobileCharacterRig.aiming = false;
-                if (sprite != null) sprite.enabled = false;
-                if (shadowSprite != null) shadowSprite.enabled = false;
-                StartupCheckpoint.Set("AndroidProceduralOperatorFallbackReady_" + failedIndex);
-                return;
-            }
-            if (mobileModelRoot != null)
-            {
-                mobileModelRoot.gameObject.SetActive(false);
-                Destroy(mobileModelRoot.gameObject);
-            }
-            mobileModelRoot = null;
-            mobileCharacterRig = CharacterModelFactory.Create(
-                HeroFallbackStyle(failedIndex), artRoot, Vector3.zero, 1f);
-            if (mobileCharacterRig == null)
-            {
-                Debug.LogError("PersiaWar: imported operator failed and procedural fallback could not be created.");
-                if (sprite != null) sprite.enabled = true;
-                if (shadowSprite != null) shadowSprite.enabled = true;
-                return;
-            }
-            mobileModelRoot = mobileCharacterRig.transform;
-            mobileModelRoot.localPosition = Vector3.zero;
-            mobileHeroIndex = failedIndex;
-            mobileCharacterRig.moveSpeed01 = 0f;
-            mobileCharacterRig.aiming = false;
-            if (sprite != null) sprite.enabled = false;
-            if (shadowSprite != null) shadowSprite.enabled = false;
-            StartupCheckpoint.Set("AndroidProceduralOperatorFallbackReady_" + failedIndex);
-        }
-
         private void EnsureDetailedMobilePlayerCharacter(int heroIndex)
         {
             heroIndex = Mathf.Clamp(heroIndex, 0, 5);
-            if (mobileModelRoot != null && mobileHeroIndex == heroIndex &&
-                (mobileCharacterRig != null || importedTacticalSoldier != null))
+            // The imported model is the only 3D player mesh. Do not create the old
+            // box/capsule/triangle CharacterModelFactory rig as an interim model:
+            // it caused a visible flash and duplicated CPU/GPU allocations.
+            if (mobileModelRoot != null && mobileHeroIndex == heroIndex && importedTacticalSoldier != null)
                 return;
-            if (heroIndex == 0)
-            {
-                if (proceduralHeroFallbackAttempted && mobileCharacterRig != null && mobileHeroIndex == 0)
-                    return;
-                EnsureImportedTacticalSoldier();
-                return;
-            }
+
             if (mobileModelRoot != null)
             {
                 mobileModelRoot.gameObject.SetActive(false);
                 Destroy(mobileModelRoot.gameObject);
             }
+
+            mobileCharacterRig = null;
+            importedTacticalSoldier = null;
+            mobileLeftArmPivot = mobileRightArmPivot = null;
+            mobileLeftLegPivot = mobileRightLegPivot = null;
+
             mobileModelRoot = new GameObject("MobilePlayerHero_" + heroIndex).transform;
             mobileModelRoot.SetParent(artRoot, false);
             mobileModelRoot.localPosition = Vector3.zero;
             mobileModelRoot.localRotation = Quaternion.identity;
             mobileModelRoot.localScale = Vector3.one;
-            mobileCharacterRig = null;
-            importedTacticalSoldier = null;
-            proceduralHeroFallbackAttempted = false;
             mobileHeroIndex = heroIndex;
-            mobileLeftArmPivot = mobileRightArmPivot = null;
-            mobileLeftLegPivot = mobileRightLegPivot = null;
 
-            CharacterStyle style = HeroFallbackStyle(heroIndex);
-            mobileCharacterRig = CharacterModelFactory.Create(style, mobileModelRoot, Vector3.zero, 1f);
-            if (mobileCharacterRig != null)
-            {
-                mobileCharacterRig.moveSpeed01 = 0f;
-                mobileCharacterRig.aiming = false;
-            }
-            if (heroIndex < HeroModelFiles.Length)
-            {
-                importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
-                importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex]);
-            }
-            if (sprite != null) sprite.enabled = mobileCharacterRig == null;
-            if (shadowSprite != null) shadowSprite.enabled = mobileCharacterRig == null;
-            StartupCheckpoint.Set("AndroidDetailedHeroRequested_" + style);
+            // Keep only the lightweight 2D portrait while the GLB is imported.
+            // It is hidden on the exact frame the validated rig becomes visible.
+            if (sprite != null) sprite.enabled = true;
+            if (shadowSprite != null) shadowSprite.enabled = true;
+
+            WeaponController weaponController = GetComponentInParent<WeaponController>();
+            if (weaponController != null)
+                weaponController.SetAwaitingImportedCharacter(true);
+
+            importedTacticalSoldier = mobileModelRoot.gameObject.AddComponent<TacticalSoldierRuntimeModel>();
+            importedTacticalSoldier.BeginLoad(mobileModelRoot, HeroModelFiles[heroIndex], 1.64f);
+            StartupCheckpoint.Set("AndroidLegacyProceduralPlayerRigSkipped");
+            StartupCheckpoint.Set("AndroidSelectedHeroGLBRequested_" + HeroModelFiles[heroIndex]);
         }
 
         private void EnsureMobile3DCharacter()

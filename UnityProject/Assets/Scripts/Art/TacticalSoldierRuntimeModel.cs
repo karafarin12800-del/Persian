@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using System.IO;
@@ -32,24 +33,70 @@ namespace PersiaWar.Unity2D5D
         private GameObject modelSceneRoot;
         private Coroutine loadRoutine;
         private string externalFileName;
+        private Transform loadParent;
+        private bool usingEmbeddedRigFallback;
+        private float modelScaleMultiplier = 1f;
+
+        private static readonly Dictionary<string, SharedRigTemplate> SharedRigTemplates =
+            new Dictionary<string, SharedRigTemplate>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> RejectedExternalFiles =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static GameObject sharedRigCacheRoot;
+        private static bool sharedLoadInProgress;
+
+        private bool ownsSharedLoadSlot;
+        private string activeCacheKey;
+
+        private sealed class SharedRigTemplate
+        {
+            public GameObject Root;
+            public int[] WeaponMountPath;
+            // Keep the importer alive for the lifetime of the shared meshes and textures.
+            public GltfImport Import;
+        }
+
 
         public void BeginLoad(Transform parent)
         {
             BeginLoad(parent, null);
         }
 
-        public void BeginLoad(Transform parent, string soldierFileName)
+        public void BeginLoad(Transform parent, string soldierFileName, float scaleMultiplier = 1f)
         {
             if (loadRoutine != null || IsReady || Failed || parent == null)
                 return;
+            modelScaleMultiplier = Mathf.Clamp(scaleMultiplier, 0.5f, 3f);
             externalFileName = soldierFileName;
+            loadParent = parent;
+            usingEmbeddedRigFallback = false;
             loadRoutine = StartCoroutine(LoadModel(parent));
         }
 
         private IEnumerator LoadModel(Transform parent)
         {
+            // One import at a time prevents nine simultaneous GLTFast allocations.
+            // Repeated hero types clone a validated shared hierarchy and reuse its
+            // meshes, materials, textures and animation clips.
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName) &&
+                RejectedExternalFiles.Contains(externalFileName))
+                usingEmbeddedRigFallback = true;
+
+            activeCacheKey = BuildCacheKey();
+            while (sharedLoadInProgress)
+                yield return null;
+
+            if (SharedRigTemplates.TryGetValue(activeCacheKey, out SharedRigTemplate cachedTemplate))
+            {
+                if (!BindSharedRig(cachedTemplate, parent))
+                    Fail("The cached tactical soldier hierarchy could not be cloned or its hand socket was missing.");
+                yield break;
+            }
+
+            sharedLoadInProgress = true;
+            ownsSharedLoadSlot = true;
+
             byte[] glbBytes = null;
-            if (!string.IsNullOrEmpty(externalFileName))
+            if (!string.IsNullOrEmpty(externalFileName) && !usingEmbeddedRigFallback)
             {
                 string url = Path.Combine(Application.streamingAssetsPath, "PersianCharacters/" + externalFileName);
                 using (UnityWebRequest request = UnityWebRequest.Get(url))
@@ -162,7 +209,32 @@ namespace PersiaWar.Unity2D5D
                 Fail("Imported GLB has no active visible renderer bounds.");
                 yield break;
             }
-            NormalizeImportedModelHeight(modelSceneRoot, 1.72f);
+
+            // The six StreamingAssets downloads are only acceptable as the playable
+            // hero when they contain a genuine skinned humanoid rig. A static low-poly
+            // mesh or a renderer with only a handful of bones is not a valid operator:
+            // fall back to the original bundled animated soldier instead of showing
+            // the rectangular procedural placeholder as the final player character.
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName))
+            {
+                SkinnedMeshRenderer[] skinnedMeshes = modelSceneRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                int maxBoneCount = 0;
+                for (int i = 0; i < skinnedMeshes.Length; i++)
+                    if (skinnedMeshes[i] != null && skinnedMeshes[i].bones != null)
+                        maxBoneCount = Mathf.Max(maxBoneCount, skinnedMeshes[i].bones.Length);
+                if (skinnedMeshes.Length == 0 || maxBoneCount < 15)
+                {
+                    Fail("Selected hero GLB is not a sufficiently rigged skinned humanoid (skinned renderers: " +
+                        skinnedMeshes.Length + ", max bones: " + maxBoneCount + ").");
+                    yield break;
+                }
+            }
+
+            // Keep operators just slightly larger than the native human-scale
+            // target for this elevated camera; gameplay uses a 1.64 multiplier while
+            // menu previews retain the default 1.0 framing.
+            NormalizeImportedModelHeight(modelSceneRoot, 1.72f * modelScaleMultiplier);
+            StartupCheckpoint.Set("AndroidSelectedHeroVisualScale_" + modelScaleMultiplier.ToString("0.0"));
 
             legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
             if (legacyAnimation != null)
@@ -207,9 +279,14 @@ namespace PersiaWar.Unity2D5D
             Transform[] bones = modelSceneRoot.GetComponentsInChildren<Transform>(true);
             Transform identityAnchor = null;
             Transform spineFallback = null;
-            Transform rightArmFallback = null;
-            // glTF exporters may preserve the Mixamo namespace or strip it. Compare
-            // the final bone-name segment so the actual animated hand is found either way.
+            Transform rightForearmFallback = null;
+            Transform rightUpperArmFallback = null;
+            Transform exactRightHand = null;
+            Transform wristFallback = null;
+
+            // Resolve the palm, not any of its finger bones. The previous broad
+            // "contains righthand" test also matched RightHandIndex/Thumb nodes and
+            // the last such match could move the weapon to a fingertip.
             for (int i = 0; i < bones.Length; i++)
             {
                 if (bones[i] == null)
@@ -221,11 +298,34 @@ namespace PersiaWar.Unity2D5D
 
                 string normalizedBone = leafName.ToLowerInvariant()
                     .Replace("_", "").Replace(".", "").Replace("-", "").Replace(" ", "");
-                if (normalizedBone == "righthand" || normalizedBone == "handr" || normalizedBone == "handright")
-                    WeaponMount = bones[i];
-                else if (normalizedBone == "rightarm" || normalizedBone == "upperarmr" || normalizedBone == "armr")
-                    rightArmFallback = bones[i];
-                else if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
+                bool fingerBone = normalizedBone.Contains("finger") ||
+                    normalizedBone.Contains("thumb") || normalizedBone.Contains("index") ||
+                    normalizedBone.Contains("middle") || normalizedBone.Contains("ring") ||
+                    normalizedBone.Contains("pinky") || normalizedBone.Contains("little");
+                bool rightHandBone = !fingerBone &&
+                    (normalizedBone == "righthand" || normalizedBone.EndsWith("righthand") ||
+                     normalizedBone == "handr" || normalizedBone.EndsWith("handright") ||
+                     normalizedBone == "rhand" || normalizedBone.EndsWith("rhand"));
+                bool rightWristBone = !fingerBone &&
+                    (normalizedBone == "rightwrist" || normalizedBone.EndsWith("rightwrist") ||
+                     normalizedBone == "wristr" || normalizedBone.EndsWith("wristr"));
+                bool rightForearmBone = normalizedBone.Contains("rightforearm") ||
+                    normalizedBone.Contains("forearmr") || normalizedBone == "rforearm";
+                bool rightUpperArmBone = normalizedBone == "rightarm" ||
+                    normalizedBone.EndsWith("rightarm") ||
+                    normalizedBone.Contains("rightupperarm") ||
+                    normalizedBone.Contains("upperarmr") || normalizedBone == "armr";
+
+                if (rightHandBone)
+                    exactRightHand = bones[i];
+                else if (wristFallback == null && rightWristBone)
+                    wristFallback = bones[i];
+                if (rightForearmFallback == null && rightForearmBone)
+                    rightForearmFallback = bones[i];
+                if (rightUpperArmFallback == null && rightUpperArmBone)
+                    rightUpperArmFallback = bones[i];
+
+                if (string.Equals(leafName, "Spine2", StringComparison.OrdinalIgnoreCase))
                     identityAnchor = bones[i];
                 else if (spineFallback == null &&
                     (string.Equals(leafName, "Spine1", StringComparison.OrdinalIgnoreCase) ||
@@ -233,16 +333,33 @@ namespace PersiaWar.Unity2D5D
                      string.Equals(leafName, "Chest", StringComparison.OrdinalIgnoreCase)))
                     spineFallback = bones[i];
             }
+
+            // Prefer a real wrist/palm transform, then a clearly named non-finger
+            // descendant of the forearm. Never attach to a finger or the upper arm.
+            WeaponMount = exactRightHand != null ? exactRightHand : wristFallback;
+            if (WeaponMount == null && rightForearmFallback != null)
+                WeaponMount = FindPalmOrWristDescendant(rightForearmFallback);
+            if (WeaponMount == null && rightUpperArmFallback != null)
+                WeaponMount = FindPalmOrWristDescendant(rightUpperArmFallback);
+
             if (WeaponMount == null && !string.IsNullOrEmpty(externalFileName))
             {
-                Transform socketParent = rightArmFallback != null ? rightArmFallback : modelSceneRoot.transform;
-                GameObject socket = new GameObject("RightHand_WeaponMountFallback");
-                socket.transform.SetParent(socketParent, false);
-                socket.transform.localPosition = rightArmFallback != null
-                    ? new Vector3(0f, -0.22f, 0.02f)
-                    : new Vector3(0.28f, 1.02f, 0.18f);
-                WeaponMount = socket.transform;
+                Transform socketParent = rightForearmFallback != null
+                    ? rightForearmFallback
+                    : rightUpperArmFallback;
+                if (socketParent != null)
+                {
+                    GameObject socket = new GameObject("RightHand_WeaponMountFallback");
+                    socket.transform.SetParent(socketParent, false);
+                    socket.transform.localPosition = rightForearmFallback != null
+                        ? new Vector3(0f, -0.24f, 0.03f)
+                        : new Vector3(0f, -0.48f, 0.05f);
+                    WeaponMount = socket.transform;
+                    StartupCheckpoint.Set("PlayerWeaponSyntheticPalmSocket_" + socketParent.name);
+                }
             }
+            if (WeaponMount != null)
+                StartupCheckpoint.Set("PlayerWeaponPalmSocketResolved_" + WeaponMount.name);
             if (WeaponMount == null)
             {
                 Fail("The tactical soldier is missing its right-hand weapon socket.");
@@ -262,13 +379,171 @@ namespace PersiaWar.Unity2D5D
                 renderers[i].receiveShadows = true;
             }
 
+            // Move the first validated import into a persistent hidden template and
+            // instantiate an independent animated skeleton for this participant.
+            // Skinned meshes, textures, materials and animation clips remain shared.
+            int[] weaponMountPath = BuildChildIndexPath(modelSceneRoot.transform, WeaponMount);
+            if (weaponMountPath == null)
+            {
+                Fail("The imported soldier weapon mount is outside its scene hierarchy.");
+                yield break;
+            }
+
+            GameObject cacheRoot = EnsureSharedRigCacheRoot();
+            modelSceneRoot.transform.SetParent(cacheRoot.transform, false);
+            SharedRigTemplate template = new SharedRigTemplate
+            {
+                Root = modelSceneRoot,
+                WeaponMountPath = weaponMountPath,
+                Import = gltfImport
+            };
+            SharedRigTemplates[activeCacheKey] = template;
+            gltfImport = null; // owned by the shared cache; do not dispose it per player
+            modelSceneRoot = null;
+            WeaponMount = null;
+            legacyAnimation = null;
+            ReleaseSharedLoadSlot();
+
+            if (!BindSharedRig(template, parent))
+            {
+                Fail("The imported soldier template could not create a playable character instance.");
+                yield break;
+            }
+        }
+
+        private string BuildCacheKey()
+        {
+            string modelKey = usingEmbeddedRigFallback || string.IsNullOrEmpty(externalFileName)
+                ? "embedded-soldier"
+                : externalFileName;
+            return modelKey + "|" + Mathf.RoundToInt(modelScaleMultiplier * 100f);
+        }
+
+        private static GameObject EnsureSharedRigCacheRoot()
+        {
+            if (sharedRigCacheRoot == null)
+            {
+                sharedRigCacheRoot = new GameObject("PersiaWar_SharedSoldierRigCache");
+                DontDestroyOnLoad(sharedRigCacheRoot);
+                sharedRigCacheRoot.SetActive(false);
+            }
+            return sharedRigCacheRoot;
+        }
+
+        private void ReleaseSharedLoadSlot()
+        {
+            if (!ownsSharedLoadSlot)
+                return;
+            ownsSharedLoadSlot = false;
+            sharedLoadInProgress = false;
+        }
+
+        private static int[] BuildChildIndexPath(Transform root, Transform target)
+        {
+            if (root == null || target == null)
+                return null;
+
+            List<int> indices = new List<int>();
+            Transform current = target;
+            while (current != null && current != root)
+            {
+                indices.Insert(0, current.GetSiblingIndex());
+                current = current.parent;
+            }
+            if (current != root)
+                return null;
+            return indices.ToArray();
+        }
+
+        private static Transform ResolveChildIndexPath(Transform root, int[] indices)
+        {
+            if (root == null || indices == null)
+                return null;
+            Transform current = root;
+            for (int i = 0; i < indices.Length; i++)
+            {
+                int childIndex = indices[i];
+                if (childIndex < 0 || childIndex >= current.childCount)
+                    return null;
+                current = current.GetChild(childIndex);
+            }
+            return current;
+        }
+
+        private bool BindSharedRig(SharedRigTemplate template, Transform parent)
+        {
+            if (template == null || template.Root == null || parent == null)
+                return false;
+
+            modelSceneRoot = Instantiate(template.Root, parent, false);
+            modelSceneRoot.name = "ImportedTacticalSoldierScene";
+            WeaponMount = ResolveChildIndexPath(modelSceneRoot.transform, template.WeaponMountPath);
+            legacyAnimation = modelSceneRoot.GetComponentInChildren<Animation>(true);
+            if (WeaponMount == null)
+            {
+                Destroy(modelSceneRoot);
+                modelSceneRoot = null;
+                legacyAnimation = null;
+                return false;
+            }
+
             IsReady = true;
+            Failed = false;
             loadRoutine = null;
+            StartupCheckpoint.Set("PlayerWeaponHandMountReady_" + WeaponMount.name);
+            StartupCheckpoint.Set("AndroidSharedTacticalSoldierInstanceReady");
             PlayLoop("idle");
+
             StylizedCharacterVisual ownerVisual = GetComponentInParent<StylizedCharacterVisual>();
             if (ownerVisual != null)
                 ownerVisual.NotifyImportedCharacterReady();
-            StartupCheckpoint.Set("AndroidImportedTacticalSoldierReady");
+
+            if (!string.IsNullOrEmpty(externalFileName))
+            {
+                if (usingEmbeddedRigFallback)
+                    StartupCheckpoint.Set("AndroidSelectedHeroEmbeddedRigReady_" + externalFileName);
+                else
+                    StartupCheckpoint.Set("AndroidSelectedHeroGLBReady_" + externalFileName);
+            }
+            return true;
+        }
+
+        private static Transform FindPalmOrWristDescendant(Transform armRoot)
+        {
+            if (armRoot == null)
+                return null;
+
+            Transform[] descendants = armRoot.GetComponentsInChildren<Transform>(true);
+            Transform best = null;
+            for (int i = 0; i < descendants.Length; i++)
+            {
+                Transform candidate = descendants[i];
+                if (candidate == null || candidate == armRoot)
+                    continue;
+                string name = candidate.name;
+                int separator = name.LastIndexOf(':');
+                if (separator >= 0 && separator < name.Length - 1)
+                    name = name.Substring(separator + 1);
+                string normalized = name.ToLowerInvariant()
+                    .Replace("_", "").Replace(".", "").Replace("-", "").Replace(" ", "");
+                if (normalized.Contains("finger") || normalized.Contains("thumb") ||
+                    normalized.Contains("index") || normalized.Contains("middle") ||
+                    normalized.Contains("ring") || normalized.Contains("pinky") ||
+                    normalized.Contains("little"))
+                    continue;
+
+                bool palmOrWrist = normalized == "righthand" ||
+                    normalized.EndsWith("righthand") || normalized == "handr" ||
+                    normalized.EndsWith("handright") || normalized == "rhand" ||
+                    normalized.EndsWith("rhand") || normalized.Contains("rightwrist") ||
+                    normalized == "wristr" || normalized.EndsWith("wristr");
+                if (palmOrWrist)
+                {
+                    best = candidate;
+                    break;
+                }
+            }
+            return best;
         }
 
         private static void NormalizeImportedModelHeight(GameObject root, float targetHeight)
@@ -727,9 +1002,11 @@ private static Texture2D CreateDetailTexture(string materialName)
 
         private void Fail(string reason)
         {
-            Failed = true;
-            loadRoutine = null;
-            Debug.LogWarning("PersiaWar: imported tactical soldier unavailable; keep the existing hero presentation. " + reason);
+            ReleaseSharedLoadSlot();
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName))
+                RejectedExternalFiles.Add(externalFileName);
+
+            Debug.LogWarning("PersiaWar: selected external hero model rejected. " + reason);
             if (modelSceneRoot != null)
             {
                 Destroy(modelSceneRoot);
@@ -740,10 +1017,31 @@ private static Texture2D CreateDetailTexture(string materialName)
                 gltfImport.Dispose();
                 gltfImport = null;
             }
+
+            // Never leave the player on the box-built CharacterModelFactory stand-in
+            // merely because an external asset is missing or not truly rigged. Retry
+            // with the original animated soldier embedded in Resources/SoldierChunks.
+            if (!usingEmbeddedRigFallback && !string.IsNullOrEmpty(externalFileName) && loadParent != null)
+            {
+                usingEmbeddedRigFallback = true;
+                StartupCheckpoint.Set("AndroidSelectedHeroEmbeddedRigFallbackRequested_" + externalFileName);
+                loadRoutine = StartCoroutine(LoadModel(loadParent));
+                return;
+            }
+
+            Failed = true;
+            loadRoutine = null;
+            if (!string.IsNullOrEmpty(externalFileName))
+                StartupCheckpoint.Set("AndroidSelectedHeroGLBFailed_" + externalFileName);
+            StylizedCharacterVisual ownerVisual = GetComponentInParent<StylizedCharacterVisual>();
+            if (ownerVisual != null)
+                ownerVisual.NotifyImportedCharacterFailed();
+            Debug.LogError("PersiaWar: both external hero and embedded animated soldier failed. " + reason);
         }
 
         private void OnDestroy()
         {
+            ReleaseSharedLoadSlot();
             if (gltfImport != null)
             {
                 gltfImport.Dispose();

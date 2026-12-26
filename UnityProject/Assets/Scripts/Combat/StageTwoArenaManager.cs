@@ -64,13 +64,14 @@ namespace PersiaWar.Unity2D5D
                 bot.transform.position = position;
                 bot.transform.localScale = Vector3.one;
 
-                // AI competitors use the procedural hero variants. The playable
-                // imported Ardeshir GLB is memory-heavy and is reserved for the user.
-                // One competitor per frame keeps Android mesh/material creation bounded.
-                int heroChoice = Random.Range(1, 6);
-                StylizedCharacterVisual visual = StylizedCharacterVisual.Attach(bot.transform, true, 1);
-                if (visual != null)
-                    visual.ConfigurePlayerHero(heroChoice);
+                // All ten participants use full player-grade 3D soldier heroes:
+                // the local King plus up to nine competitor avatars. The shared GLB
+                // template cache serializes imports and reuses meshes/materials while
+                // each participant receives an independent animated skeleton.
+                int botHeroIndex = i % 6;
+                StylizedCharacterVisual visual = StylizedCharacterVisual.AttachPlayerHero(
+                    bot.transform, botHeroIndex);
+                StartupCheckpoint.Set("StageTwoBotFullPlayerVisual_" + (i + 1));
 
                 StageTwoBotCompetitor brain = bot.AddComponent<StageTwoBotCompetitor>();
                 brain.Configure(this, i + 1);

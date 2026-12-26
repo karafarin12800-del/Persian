@@ -19,6 +19,40 @@ namespace PersiaWar.Unity2D5D
         private Vector3 knockVelocity;
         private float staggerUntil;
         private bool dying;
+        private float deathGroundY;
+        private Renderer[] deathRenderers;
+        private const float DeathBodyGroundClearance = 0.018f;
+
+        private void KeepDeathBodyAboveGround()
+        {
+            if (!dying || deathRenderers == null || deathRenderers.Length == 0)
+                return;
+
+            // The imported death clip and the kinematic tumble both rotate the
+            // character around its root. A root pivot can remain at ground height
+            // while arms/torso clip through sloped terrain, so clamp the full visible
+            // renderer bounds after animation and before rendering.
+            float lowestVisiblePoint = float.PositiveInfinity;
+            for (int i = 0; i < deathRenderers.Length; i++)
+            {
+                Renderer renderer = deathRenderers[i];
+                if (renderer == null || !renderer.enabled ||
+                    !renderer.gameObject.activeInHierarchy)
+                    continue;
+
+                Bounds bounds = renderer.bounds;
+                if (bounds.size.sqrMagnitude < 0.0001f)
+                    continue;
+                lowestVisiblePoint = Mathf.Min(lowestVisiblePoint, bounds.min.y);
+            }
+
+            if (float.IsInfinity(lowestVisiblePoint))
+                return;
+
+            float requiredLift = deathGroundY + DeathBodyGroundClearance - lowestVisiblePoint;
+            if (requiredLift > 0.001f)
+                transform.position += Vector3.up * requiredLift;
+        }
 
         public bool IsStaggered
         {
@@ -124,20 +158,30 @@ namespace PersiaWar.Unity2D5D
 
         private void LateUpdate()
         {
-            if (dying) return;
-            if (knockVelocity.sqrMagnitude < 0.0009f)
+            // Apply stagger movement first, then clamp the visible death-body bounds
+            // so the final transform for this frame cannot leave the body below terrain.
+            if (!dying)
             {
-                knockVelocity = Vector3.zero;
-                return;
+                if (knockVelocity.sqrMagnitude < 0.0009f)
+                {
+                    knockVelocity = Vector3.zero;
+                }
+                else
+                {
+                    float dt = Time.deltaTime;
+                    if (dt > 0f)
+                    {
+                        Vector3 allowed;
+                        if (TryStep(knockVelocity * dt, out allowed))
+                            transform.position += allowed;
+                        else
+                            knockVelocity = Vector3.zero;
+                        knockVelocity *= Mathf.Exp(-9f * dt);
+                    }
+                }
             }
-            float dt = Time.deltaTime;
-            if (dt <= 0f) return;
-            Vector3 allowed;
-            if (TryStep(knockVelocity * dt, out allowed))
-                transform.position += allowed;
-            else
-                knockVelocity = Vector3.zero;
-            knockVelocity *= Mathf.Exp(-9f * dt);
+
+            KeepDeathBodyAboveGround();
         }
 
         // ------------------------------------------------------------------ death launch
@@ -147,6 +191,13 @@ namespace PersiaWar.Unity2D5D
         {
             if (dying) return SettleSeconds;
             dying = true;
+            deathGroundY = transform.position.y;
+            // Resolve the actual support surface (road, courtyard, slope or vehicle)
+            // before the death tumble disables the target's own colliders.
+            if (Physics.Raycast(transform.position + Vector3.up * 2f, Vector3.down,
+                    out RaycastHit groundHit, 6f, ~0, QueryTriggerInteraction.Ignore))
+                deathGroundY = groundHit.point.y;
+            deathRenderers = GetComponentsInChildren<Renderer>(true);
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f)
             {

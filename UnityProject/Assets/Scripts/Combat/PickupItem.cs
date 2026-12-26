@@ -23,6 +23,9 @@ namespace PersiaWar.Unity2D5D
         private float startY;
         private bool weaponPickupScaleApplied;
         private bool visualAttached;
+        private bool pickupConsumed;
+        private PlayerController nearbyPlayer;
+        private float nextProximityCheck;
 
         public void Configure(PickupType pickupType, int value)
         {
@@ -45,11 +48,12 @@ namespace PersiaWar.Unity2D5D
             SphereCollider trigger = GetComponent<SphereCollider>();
             if (trigger == null) trigger = gameObject.AddComponent<SphereCollider>();
             trigger.isTrigger = true;
-            trigger.radius = 0.7f;
+            trigger.radius = 1.05f;
         }
 
         private void Start()
         {
+            nearbyPlayer = FindFirstObjectByType<PlayerController>();
             TryAttachSafePickupVisual();
         }
 
@@ -109,6 +113,27 @@ namespace PersiaWar.Unity2D5D
             if (!visualAttached)
                 TryAttachSafePickupVisual();
 
+            // Trigger callbacks are not guaranteed when the scene's player root is
+            // transform-driven or its collider is missing. A small throttled proximity
+            // check makes a dropped weapon reliably collectible on Android regardless
+            // of Rigidbody/trigger ordering.
+            if (!pickupConsumed && Time.unscaledTime >= nextProximityCheck)
+            {
+                nextProximityCheck = Time.unscaledTime + 0.10f;
+                if (nearbyPlayer == null || !nearbyPlayer.isActiveAndEnabled)
+                    nearbyPlayer = FindFirstObjectByType<PlayerController>();
+                if (nearbyPlayer != null && nearbyPlayer.isActiveAndEnabled && !nearbyPlayer.IsDefeated)
+                {
+                    Vector3 delta = nearbyPlayer.transform.position - transform.position;
+                    delta.y = 0f;
+                    if (delta.sqrMagnitude <= 2.40f * 2.40f)
+                    {
+                        StartupCheckpoint.Set("WeaponPickupProximityCandidate_" + type);
+                        TryCollect(nearbyPlayer);
+                    }
+                }
+            }
+
             transform.Rotate(0f, rotateSpeed * Time.deltaTime, 0f, Space.World);
             Vector3 p = transform.position;
             p.y = startY + Mathf.Sin(Time.time * 3f) * bobHeight;
@@ -117,32 +142,52 @@ namespace PersiaWar.Unity2D5D
 
         private void OnTriggerEnter(Collider other)
         {
-            PlayerController player = other.GetComponentInParent<PlayerController>();
-            if (player == null || player.IsDefeated) return;
+            TryCollect(other != null ? other.GetComponentInParent<PlayerController>() : null);
+        }
+
+        private void OnTriggerStay(Collider other)
+        {
+            // Keep the physics path too; the proximity path above is a safety net.
+            TryCollect(other != null ? other.GetComponentInParent<PlayerController>() : null);
+        }
+
+        private void TryCollect(PlayerController player)
+        {
+            if (pickupConsumed || player == null || player.IsDefeated) return;
 
             switch (type)
             {
                 case PickupType.Ammo:
-                    if (player.Weapon != null) player.Weapon.AddReserveAmmo(amount);
+                    if (player.Weapon == null) return;
+                    player.Weapon.AddReserveAmmo(amount);
                     break;
                 case PickupType.Medkit:
                     player.Heal(amount);
                     break;
                 case PickupType.Grenade:
-                    player.GetComponent<PlayerInventory>()?.AddGrenades(amount);
+                    PlayerInventory inventory = player.GetComponent<PlayerInventory>();
+                    if (inventory == null) return;
+                    inventory.AddGrenades(amount);
                     break;
                 case PickupType.Shield:
                     player.AddShield(amount);
                     break;
                 case PickupType.Weapon:
-                    if (player.Weapon != null)
-                        player.Weapon.EquipWeaponFromPickup(weaponKind, amount);
+                    if (player.Weapon == null ||
+                        !player.Weapon.EquipWeaponFromPickup(weaponKind, amount))
+                    {
+                        StartupCheckpoint.Set("WeaponPickupEquipFailed_" + weaponKind);
+                        return;
+                    }
+                    StartupCheckpoint.Set("WeaponPickupEquippedFromGround_" + weaponKind);
                     break;
                 case PickupType.QuickDash:
                     player.AddQuickDashCharges(2);
                     break;
             }
 
+            pickupConsumed = true;
+            StartupCheckpoint.Set("PickupCollected_" + type);
             Destroy(gameObject);
         }
     }
