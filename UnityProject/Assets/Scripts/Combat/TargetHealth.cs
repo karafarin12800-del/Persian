@@ -26,12 +26,24 @@ namespace PersiaWar.Unity2D5D
 
         public void ApplyDamage(int amount, Transform attacker = null)
         {
+            Vector3 impactOrigin = attacker != null ? attacker.position : Vector3.zero;
+            ApplyDamageInternal(amount, attacker, impactOrigin, null, false);
+        }
+
+        public void ApplyDamage(int amount, Transform attacker, Vector3 impactOrigin,
+            string weaponName, bool explosive)
+        {
+            ApplyDamageInternal(amount, attacker, impactOrigin, weaponName, explosive);
+        }
+
+        private void ApplyDamageInternal(int amount, Transform attacker, Vector3 impactOrigin,
+            string weaponName, bool explosive)
+        {
             if (CurrentHealth <= 0) return;
             amount = Mathf.Max(0, amount);
             if (amount == 0) return;
 
             CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
-            Vector3 attackerPosition = attacker != null ? attacker.position : Vector3.zero;
             if (CurrentHealth > 0)
             {
                 if (GetComponent<EnemyChase>() != null)
@@ -40,7 +52,7 @@ namespace PersiaWar.Unity2D5D
                     if (hitEnemy != null)
                         hitEnemy.PlayImportedHitVisual();
                     // Blood (when enabled) + a short stagger/knockback. Level 0 keeps the energy sparks.
-                    HitReactor.NotifyDamaged(gameObject, attackerPosition, amount, null);
+                    HitReactor.NotifyDamaged(gameObject, impactOrigin, amount, weaponName);
                     if (BloodFX.Level <= 0)
                         PlayEnergyHitEffect();
                 }
@@ -48,7 +60,7 @@ namespace PersiaWar.Unity2D5D
                          Time.time >= nextPlayerHitEffectTime)
                 {
                     nextPlayerHitEffectTime = Time.time + 0.12f;
-                    HitReactor.NotifyDamaged(gameObject, attackerPosition, amount, null);
+                    HitReactor.NotifyDamaged(gameObject, impactOrigin, amount, weaponName);
                 }
                 return;
             }
@@ -76,14 +88,15 @@ namespace PersiaWar.Unity2D5D
                     "S3_HostileHovercraft_", System.StringComparison.Ordinal);
                 if (!isStageThreeCraft)
                     SpawnDroppedWeapon(enemy);
-                BeginEnemyDeathSequence(enemy, attackerPosition, amount);
+                BeginEnemyDeathSequence(enemy, impactOrigin, amount, weaponName, explosive);
                 return;
             }
 
             Destroy(gameObject);
         }
 
-        private void BeginEnemyDeathSequence(EnemyChase enemy, Vector3 attackerPosition, int damage)
+        private void BeginEnemyDeathSequence(EnemyChase enemy, Vector3 attackerPosition, int damage,
+            string weaponName, bool explosive)
         {
             Vector3 deathPosition = enemy != null ? enemy.transform.position : transform.position;
             bool deferCraftRemoval = enemy != null &&
@@ -101,7 +114,7 @@ namespace PersiaWar.Unity2D5D
                 for (int i = 0; i < behaviours.Length; i++)
                 {
                     if (behaviours[i] == null || behaviours[i] == this) continue;
-                    if (behaviours[i] is HitReactor) continue;   // it drives the launched fall below
+                    if (behaviours[i] is HitReactor) continue;   // it drives the grounded fall below
                     if (behaviours[i] is StageOneEnemyModelVisual)
                         continue; // keep the imported one-shot death clip alive until the body is removed
                     behaviours[i].enabled = false;
@@ -109,9 +122,9 @@ namespace PersiaWar.Unity2D5D
 
                 if (!deferCraftRemoval)
                 {
-                    // Blood / goo + a launched, tumbling fall. Falls back to the old tip-over if
+                    // Blood / goo + a grounded, supine fall. Falls back to the old tip-over if
                     // the reactor cannot run (returns 0).
-                    float settle = HitReactor.NotifyKilled(enemy.gameObject, attackerPosition, damage, null, false);
+                    float settle = HitReactor.NotifyKilled(enemy.gameObject, attackerPosition, damage, weaponName, explosive);
                     if (settle > 0f)
                         StartCoroutine(RemoveBodyAfter(enemy.transform, Mathf.Max(1.5f, settle + 0.5f)));
                     else
@@ -162,20 +175,21 @@ namespace PersiaWar.Unity2D5D
                 groundY = groundHit.point.y;
             float elapsed = 0f;
 
-            // Tip the enemy forward without translating its root below the ground.
+            // Roll the enemy onto its back while keeping its full mesh in contact with the ground.
             // Keep the full visible mesh above the support plane until removal.
             while (elapsed < fallDuration && body != null)
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / fallDuration);
                 body.position = startPosition;
-                body.rotation = startRotation * Quaternion.Euler(88f * t, 0f, 0f);
+                Quaternion faceUp = Quaternion.FromToRotation(startRotation * Vector3.forward, Vector3.up) * startRotation;
+                body.rotation = Quaternion.Slerp(startRotation, faceUp, t);
                 KeepDeathBodyAboveGround(body, bodyRenderers, groundY);
                 yield return null;
             }
 
             if (body == null) yield break;
-            body.rotation = startRotation * Quaternion.Euler(88f, 0f, 0f);
+            body.rotation = Quaternion.FromToRotation(startRotation * Vector3.forward, Vector3.up) * startRotation;
             KeepDeathBodyAboveGround(body, bodyRenderers, groundY);
             float remaining = Mathf.Max(0f, 1.5f - fallDuration);
             if (remaining > 0f)
@@ -192,6 +206,8 @@ namespace PersiaWar.Unity2D5D
                 return;
 
             float lowestVisiblePoint = float.PositiveInfinity;
+            Bounds combinedBounds = new Bounds();
+            bool hasBounds = false;
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer renderer = renderers[i];
@@ -201,14 +217,21 @@ namespace PersiaWar.Unity2D5D
                 Bounds bounds = renderer.bounds;
                 if (bounds.size.sqrMagnitude < 0.0001f)
                     continue;
+                if (!hasBounds) { combinedBounds = bounds; hasBounds = true; }
+                else combinedBounds.Encapsulate(bounds);
                 lowestVisiblePoint = Mathf.Min(lowestVisiblePoint, bounds.min.y);
             }
 
-            if (float.IsInfinity(lowestVisiblePoint))
+            if (!hasBounds || float.IsInfinity(lowestVisiblePoint))
                 return;
-            float lift = groundY + 0.018f - lowestVisiblePoint;
-            if (lift > 0.001f)
-                body.position += Vector3.up * lift;
+
+            float supportY = groundY;
+            if (Physics.Raycast(combinedBounds.center + Vector3.up * 3f, Vector3.down,
+                    out RaycastHit supportHit, 18f, ~0, QueryTriggerInteraction.Ignore))
+                supportY = supportHit.point.y;
+            float correction = supportY + 0.018f - lowestVisiblePoint;
+            if (Mathf.Abs(correction) > 0.001f)
+                body.position += Vector3.up * correction;
         }
 
         /// <summary>
