@@ -60,6 +60,10 @@ namespace PersiaWar.Unity2D5D
         private float recoilAmount;
         private Quaternion mountedGunGripRotation = Quaternion.identity;
         private Quaternion mountedGunHandBaseRotation = Quaternion.identity;
+        // Keep the authored weapon grip fixed at the animated palm while the
+        // weapon rotates to follow the player's aim direction.
+        private Vector3 mountedGunPalmAnchorLocal = new Vector3(0f, 0.025f, 0.065f);
+        private Vector3 mountedGunGripOffsetLocal;
         private Vector3 worldAimDirection;
         private bool hasWorldAimDirection;
         private bool aimRaised;
@@ -475,34 +479,32 @@ namespace PersiaWar.Unity2D5D
             // is normalized in world space first, then converted back to hand-local
             // scale so the hand does not inherit the hero's 1.73x enlargement.
             float handScale = GetWeaponHandScale();
-            // The Stage 4 imported-hero grip was the visual reference. The previous
-            // 0.60-0.68 world-scale cap made every other rifle look undersized in that
-            // same palm. Increase all firearm profiles together, keeping a modestly
-            // larger heavy receiver and scaling the melee props to match.
-            float worldWeaponScale = pistol ? 0.79f : (heavy ? 0.82f : 0.78f);
+            // Double every weapon profile in world space so the full armory reads
+            // correctly against the imported 1.72m operator models.
+            float worldWeaponScale = pistol ? 1.58f : (heavy ? 1.64f : 1.56f);
             gunRoot.localScale = Vector3.one * (worldWeaponScale / handScale);
-            if (axeRoot != null) axeRoot.localScale = Vector3.one * (0.84f / handScale);
-            if (swordRoot != null) swordRoot.localScale = Vector3.one * (0.84f / handScale);
+            if (axeRoot != null) axeRoot.localScale = Vector3.one * (1.68f / handScale);
+            if (swordRoot != null) swordRoot.localScale = Vector3.one * (1.68f / handScale);
             StartupCheckpoint.Set("HeldWeaponWorldScale_" + weaponKind + "_" +
                 worldWeaponScale.ToString("0.00"));
 
-            // ModelLibrary's authored rifle/pistol grip coordinates are known. Place
-            // those coordinates over the centre of the right palm; previously the
-            // receiver pivot was placed at the hand, leaving the actual grip below it.
-            Vector3 palmAnchorOffset = new Vector3(0f, 0.025f, 0.065f);
+            // Store the authored grip vector and palm anchor independently from the
+            // root pivot. This lets aim rotation orbit around the hand, not the gun's
+            // model origin, preventing the weapon/hand from visibly popping apart.
+            mountedGunPalmAnchorLocal = new Vector3(0f, 0.025f, 0.065f);
             Vector3 authoredGrip = pistol
                 ? new Vector3(0f, -0.048f, -0.028f)
                 : (heavy ? new Vector3(0f, -0.090f, -0.100f)
                     : new Vector3(0f, -0.075f, -0.060f));
-            Vector3 scaledGripOffset = Vector3.Scale(authoredGrip, gunRoot.localScale);
+            mountedGunGripOffsetLocal = Vector3.Scale(authoredGrip, gunRoot.localScale);
+            UpdateMountedWeaponPose();
             gunRestLocalPosition = weaponMount != null
-                ? palmAnchorOffset - mountedGunGripRotation * scaledGripOffset
+                ? mountedGunPalmAnchorLocal - mountedGunGripRotation * mountedGunGripOffsetLocal
                 : (pistol
                     ? new Vector3(0.24f, 0.93f, 0.33f)
                     : (heavy
                         ? new Vector3(0.40f, 1.04f, 0.48f)
                         : new Vector3(0.34f, 1.02f, 0.42f)));
-            UpdateMountedWeaponPose();
             gunRoot.localPosition = gunRestLocalPosition;
             gunRoot.localRotation = weaponMount != null ? mountedGunGripRotation : Quaternion.identity;
 
@@ -815,39 +817,60 @@ namespace PersiaWar.Unity2D5D
             if (gunRoot != null)
             {
                 recoilAmount = Mathf.MoveTowards(recoilAmount, 0f, 5.5f * Time.deltaTime);
-                Vector3 target = gunRestLocalPosition + Vector3.back * recoilAmount;
-                gunRoot.localPosition = Vector3.Lerp(
-                    gunRoot.localPosition,
-                    target,
-                    1f - Mathf.Exp(-24f * Time.deltaTime));
+                bool hasAimTarget = aimRaised && hasWorldAimDirection;
+                Quaternion desiredLocalRotation = mountedGunGripRotation;
+                Quaternion desiredWorldRotation = Quaternion.identity;
 
-                // Keep the weapon visibly lowered when no nearby opponent is present.
-                // The projectile/fire path remains independent from this presentation pose.
-                if (aimRaised && hasWorldAimDirection)
+                if (hasAimTarget)
                 {
-                    // Rifle meshes are built with the barrel along local +Z.
-                    // Aim the visible barrel in world space at the exact 3D ray used
-                    // by TryFire/TryFireDirection; keeping localPosition unchanged
-                    // leaves the grip attached to the imported palm socket.
+                    // Rifle meshes are built with their barrel along local +Z.
+                    // Aim in world space, then convert into the animated hand's local
+                    // space instead of overwriting a child transform's world rotation.
                     Vector3 upReference = Mathf.Abs(Vector3.Dot(worldAimDirection, Vector3.up)) > 0.94f
                         ? transform.forward
                         : Vector3.up;
-                    Quaternion targetWorldRotation = Quaternion.LookRotation(worldAimDirection, upReference);
-                    gunRoot.rotation = Quaternion.Slerp(
-                        gunRoot.rotation,
-                        targetWorldRotation,
-                        1f - Mathf.Exp(-20f * Time.deltaTime));
+                    desiredWorldRotation = Quaternion.LookRotation(worldAimDirection, upReference);
+                    if (weaponMount != null)
+                        desiredLocalRotation = Quaternion.Inverse(weaponMount.rotation) * desiredWorldRotation;
+                }
+
+                float rotationSpeed = hasAimTarget ? 20f : 12f;
+                float rotationBlend = 1f - Mathf.Exp(-rotationSpeed * Time.deltaTime);
+
+                if (weaponMount != null)
+                {
+                    // Rotate the gun around the grip point, not around its receiver
+                    // pivot. The palm anchor stays at the same hand-local coordinates
+                    // during aim transitions, running animation and weapon changes.
+                    gunRoot.localRotation = Quaternion.Slerp(
+                        gunRoot.localRotation, desiredLocalRotation, rotationBlend);
+                    gunRoot.localPosition = mountedGunPalmAnchorLocal -
+                        gunRoot.localRotation * mountedGunGripOffsetLocal +
+                        Vector3.back * recoilAmount;
                 }
                 else
                 {
-                    Quaternion targetRotation = weaponMount != null
-                        ? mountedGunGripRotation
-                        : Quaternion.Euler(19f, 0f, 0f);
-                    gunRoot.localRotation = Quaternion.Slerp(
-                        gunRoot.localRotation,
-                        targetRotation,
-                        1f - Mathf.Exp(-12f * Time.deltaTime));
+                    Vector3 target = gunRestLocalPosition + Vector3.back * recoilAmount;
+                    gunRoot.localPosition = Vector3.Lerp(
+                        gunRoot.localPosition,
+                        target,
+                        1f - Mathf.Exp(-24f * Time.deltaTime));
+
+                    if (hasAimTarget)
+                    {
+                        gunRoot.rotation = Quaternion.Slerp(
+                            gunRoot.rotation, desiredWorldRotation, rotationBlend);
+                    }
+                    else
+                    {
+                        Quaternion targetRotation = Quaternion.Euler(19f, 0f, 0f);
+                        gunRoot.localRotation = Quaternion.Slerp(
+                            gunRoot.localRotation,
+                            targetRotation,
+                            1f - Mathf.Exp(-12f * Time.deltaTime));
+                    }
                 }
+
                 if (characterRig != null)
                     characterRig.aiming = aimRaised;
             }
