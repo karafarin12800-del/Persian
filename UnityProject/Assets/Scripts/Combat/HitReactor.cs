@@ -5,14 +5,14 @@ namespace PersiaWar.Unity2D5D
 {
     /// <summary>
     /// Natural hit reaction without physics bodies: a short stagger + knockback when an
-    /// enemy is shot, and a launched, tumbling fall when it dies. Movement is simulated
-    /// kinematically with ray checks, so it never pushes bodies through walls and costs
+    /// enemy is shot, and a controlled, grounded fall onto its back when it dies.
+    /// Movement is simulated kinematically with ray checks, so it never pushes bodies through walls and costs
     /// almost nothing on mobile. Attach with HitReactor.Ensure(gameObject).
     /// EnemyChase may check IsStaggered to pause its own movement for a moment.
     /// </summary>
     public sealed class HitReactor : MonoBehaviour
     {
-        public const float SettleSeconds = 1.4f;
+        public const float SettleSeconds = 1.25f;
 
         private static readonly RaycastHit[] hitBuffer = new RaycastHit[10];
 
@@ -21,6 +21,7 @@ namespace PersiaWar.Unity2D5D
         private bool dying;
         private float deathGroundY;
         private Renderer[] deathRenderers;
+        private Vector3 deathPivot;
         private const float DeathBodyGroundClearance = 0.018f;
 
         private void KeepDeathBodyAboveGround()
@@ -28,11 +29,9 @@ namespace PersiaWar.Unity2D5D
             if (!dying || deathRenderers == null || deathRenderers.Length == 0)
                 return;
 
-            // The imported death clip and the kinematic tumble both rotate the
-            // character around its root. A root pivot can remain at ground height
-            // while arms/torso clip through sloped terrain, so clamp the full visible
-            // renderer bounds after animation and before rendering.
             float lowestVisiblePoint = float.PositiveInfinity;
+            Bounds combinedBounds = new Bounds();
+            bool hasBounds = false;
             for (int i = 0; i < deathRenderers.Length; i++)
             {
                 Renderer renderer = deathRenderers[i];
@@ -41,17 +40,26 @@ namespace PersiaWar.Unity2D5D
                     continue;
 
                 Bounds bounds = renderer.bounds;
-                if (bounds.size.sqrMagnitude < 0.0001f)
+                if (bounds.size.sqrMagnitude <= 0.0001f)
                     continue;
+                if (!hasBounds) { combinedBounds = bounds; hasBounds = true; }
+                else combinedBounds.Encapsulate(bounds);
                 lowestVisiblePoint = Mathf.Min(lowestVisiblePoint, bounds.min.y);
             }
 
-            if (float.IsInfinity(lowestVisiblePoint))
+            if (!hasBounds || float.IsInfinity(lowestVisiblePoint))
                 return;
 
-            float requiredLift = deathGroundY + DeathBodyGroundClearance - lowestVisiblePoint;
-            if (requiredLift > 0.001f)
-                transform.position += Vector3.up * requiredLift;
+            // Re-sample the support surface under the lying body. The correction
+            // is signed: the old positive-only lift made a horizontal corpse hover.
+            Vector3 rayOrigin = combinedBounds.center + Vector3.up * 3f;
+            if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit groundHit,
+                    18f, ~0, QueryTriggerInteraction.Ignore))
+                deathGroundY = groundHit.point.y;
+
+            float correction = deathGroundY + DeathBodyGroundClearance - lowestVisiblePoint;
+            if (Mathf.Abs(correction) > 0.001f)
+                transform.position += Vector3.up * correction;
         }
 
         public bool IsStaggered
@@ -191,43 +199,60 @@ namespace PersiaWar.Unity2D5D
         {
             if (dying) return SettleSeconds;
             dying = true;
-            deathGroundY = transform.position.y;
-            // Resolve the actual support surface (road, courtyard, slope or vehicle)
-            // before the death tumble disables the target's own colliders.
-            if (Physics.Raycast(transform.position + Vector3.up * 2f, Vector3.down,
-                    out RaycastHit groundHit, 6f, ~0, QueryTriggerInteraction.Ignore))
-                deathGroundY = groundHit.point.y;
             deathRenderers = GetComponentsInChildren<Renderer>(true);
+
+            Bounds bodyBounds = new Bounds();
+            bool hasBounds = false;
+            for (int i = 0; i < deathRenderers.Length; i++)
+            {
+                Renderer renderer = deathRenderers[i];
+                if (renderer == null || !renderer.enabled ||
+                    !renderer.gameObject.activeInHierarchy ||
+                    renderer.bounds.size.sqrMagnitude <= 0.0001f)
+                    continue;
+                if (!hasBounds) { bodyBounds = renderer.bounds; hasBounds = true; }
+                else bodyBounds.Encapsulate(renderer.bounds);
+            }
+
+            deathPivot = hasBounds
+                ? bodyBounds.center
+                : transform.position + Vector3.up * 0.9f;
+            deathGroundY = transform.position.y;
+            if (Physics.Raycast(deathPivot + Vector3.up * 3f, Vector3.down,
+                    out RaycastHit groundHit, 18f, ~0, QueryTriggerInteraction.Ignore))
+                deathGroundY = groundHit.point.y;
+
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f)
             {
                 float a = Random.Range(0f, 6.2831853f);
                 direction = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
             }
+
             StartCoroutine(DeathRoutine(direction.normalized, Mathf.Clamp(force, 1.5f, 9f)));
             return SettleSeconds;
         }
 
         private IEnumerator DeathRoutine(Vector3 dir, float force)
         {
-            Transform t = transform;
-            float groundY = t.position.y;
-            Quaternion startRotation = t.rotation;
-            Vector3 axis = Vector3.Cross(Vector3.up, dir);
-            if (axis.sqrMagnitude < 0.0001f) axis = Vector3.right;
-            axis.Normalize();
+            Transform body = transform;
+            Quaternion startRotation = body.rotation;
+            Vector3 pivotOffset = Quaternion.Inverse(startRotation) * (deathPivot - body.position);
 
-            float roll = Random.Range(8f, 28f) * (Random.value < 0.5f ? -1f : 1f);
-            Vector3 velocity = dir * force;
-            float vy = 2.0f + force * 0.35f;
-            const float gravity = 14f;
-            const float targetAngle = 88f;
-            float angle = 0f;
+            // Point the character's forward axis upward so it lands face-up, with
+            // its back on the terrain. There is deliberately no ballistic launch,
+            // vertical velocity or bounce.
+            Vector3 facing = startRotation * Vector3.forward;
+            if (facing.sqrMagnitude < 0.0001f)
+                facing = Vector3.forward;
+            Quaternion faceUpDelta = Quaternion.FromToRotation(facing.normalized, Vector3.up);
+            Quaternion targetRotation = faceUpDelta * startRotation;
+
+            float slideDistance = Mathf.Clamp(force * 0.012f, 0.035f, 0.16f);
+            const float fallDuration = 0.62f;
             float elapsed = 0f;
-            bool airborne = true;
-            int bounces = 0;
 
-            while (elapsed < 2.2f)
+            while (elapsed < fallDuration && body != null)
             {
                 float dt = Time.deltaTime;
                 if (dt <= 0f)
@@ -235,47 +260,28 @@ namespace PersiaWar.Unity2D5D
                     yield return null;
                     continue;
                 }
+
                 elapsed += dt;
+                float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / fallDuration));
+                body.rotation = Quaternion.Slerp(startRotation, targetRotation, progress);
+                Vector3 rotatedPivotOffset = body.rotation * pivotOffset;
+                body.position = deathPivot - rotatedPivotOffset + dir * (slideDistance * progress);
 
-                Vector3 position = t.position;
-                if (airborne)
-                {
-                    vy -= gravity * dt;
-                    position.y += vy * dt;
-                    if (position.y <= groundY && vy < 0f)
-                    {
-                        position.y = groundY;
-                        if (bounces == 0 && Mathf.Abs(vy) > 2.2f)
-                        {
-                            vy = -vy * 0.28f;
-                            bounces++;
-                        }
-                        else
-                        {
-                            airborne = false;
-                            vy = 0f;
-                        }
-                    }
-                }
-
-                Vector3 allowed;
-                if (TryStep(new Vector3(velocity.x, 0f, velocity.z) * dt, out allowed))
-                    position += allowed;
-                else
-                    velocity *= 0.2f;
-                velocity *= Mathf.Exp(-(airborne ? 0.4f : 7f) * dt);
-                t.position = position;
-
-                angle = Mathf.MoveTowards(angle, targetAngle, (airborne ? 520f : 300f) * dt);
-                float blend = angle / targetAngle;
-                t.rotation = Quaternion.AngleAxis(angle, axis) *
-                             Quaternion.AngleAxis(roll * blend, dir) * startRotation;
-
-                if (!airborne && velocity.sqrMagnitude < 0.01f && angle >= targetAngle - 0.01f) break;
+                // Re-align after animation/rotation using the renderer bounds, allowing
+                // the root to move downward as well as upward until the body rests flat.
+                KeepDeathBodyAboveGround();
                 yield return null;
             }
 
-            t.rotation = Quaternion.AngleAxis(targetAngle, axis) * Quaternion.AngleAxis(roll, dir) * startRotation;
+            if (body == null)
+                yield break;
+
+            body.rotation = targetRotation;
+            body.position = deathPivot - (targetRotation * pivotOffset) + dir * slideDistance;
+            KeepDeathBodyAboveGround();
+
+            // Leave the supine body visible briefly so the impact reads clearly.
+            yield return new WaitForSeconds(0.55f);
         }
 
         // ------------------------------------------------------------------ collision check
