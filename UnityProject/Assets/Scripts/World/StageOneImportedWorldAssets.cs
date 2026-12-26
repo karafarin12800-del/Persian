@@ -125,9 +125,7 @@ namespace PersiaWar.Unity2D5D
                 if (!hasMesh)
                     continue;
 
-                Material[] materials = renderer.sharedMaterials;
-                if (materials != null && materials.Length > 0)
-                    return true;
+                return true;
             }
             return false;
         }
@@ -189,28 +187,45 @@ namespace PersiaWar.Unity2D5D
                     leaves = !hasModelBounds ||
                         renderer.bounds.center.y >= modelBounds.min.y + modelBounds.size.y * 0.38f;
 
+                Color tintColor = leaves ? leafTint : barkTint;
                 Material[] materials = renderer.sharedMaterials;
+                bool replaceMaterials = materials == null || materials.Length == 0;
+                if (replaceMaterials)
+                    materials = new Material[1];
+
                 for (int m = 0; m < materials.Length; m++)
                 {
                     Material material = materials[m];
                     if (material == null || !material.HasProperty("_Color"))
+                    {
+                        material = RuntimeMaterialFactory.Create(
+                            "PW_StageOneTree_" + assetKey + "_" + (leaves ? "Leaves" : "Bark"),
+                            tintColor);
+                        materials[m] = material;
+                        replaceMaterials = true;
+                    }
+                    if (material == null)
                         continue;
 
-                    Color source = material.GetColor("_Color");
-                    Color tint = leaves ? leafTint : barkTint;
-                    block.Clear();
-                    renderer.GetPropertyBlock(block, m);
-                    block.SetColor("_Color", new Color(
-                        source.r * tint.r,
-                        source.g * tint.g,
-                        source.b * tint.b,
-                        source.a));
-                    if (material.HasProperty("_Metallic"))
-                        block.SetFloat("_Metallic", 0.02f);
-                    if (material.HasProperty("_Glossiness"))
-                        block.SetFloat("_Glossiness", leaves ? 0.18f : 0.22f);
-                    renderer.SetPropertyBlock(block, m);
+                    if (material.HasProperty("_Color"))
+                    {
+                        Color source = material.GetColor("_Color");
+                        block.Clear();
+                        renderer.GetPropertyBlock(block, m);
+                        block.SetColor("_Color", new Color(
+                            source.r * tintColor.r,
+                            source.g * tintColor.g,
+                            source.b * tintColor.b,
+                            source.a));
+                        if (material.HasProperty("_Metallic"))
+                            block.SetFloat("_Metallic", 0.02f);
+                        if (material.HasProperty("_Glossiness"))
+                            block.SetFloat("_Glossiness", leaves ? 0.18f : 0.22f);
+                        renderer.SetPropertyBlock(block, m);
+                    }
                 }
+                if (replaceMaterials)
+                    renderer.sharedMaterials = materials;
             }
 
             StartupCheckpoint.Set("StageOneTreePaletteReady_" + assetKey + "_" + variant);
