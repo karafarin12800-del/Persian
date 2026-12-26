@@ -23,7 +23,7 @@ namespace PersiaWar.Unity2D5D
         private Renderer[] deathRenderers;
         private const float DeathBodyGroundClearance = 0.018f;
 
-        private void LateUpdate()
+        private void KeepDeathBodyAboveGround()
         {
             if (!dying || deathRenderers == null || deathRenderers.Length == 0)
                 return;
@@ -158,20 +158,30 @@ namespace PersiaWar.Unity2D5D
 
         private void LateUpdate()
         {
-            if (dying) return;
-            if (knockVelocity.sqrMagnitude < 0.0009f)
+            // Apply stagger movement first, then clamp the visible death-body bounds
+            // so the final transform for this frame cannot leave the body below terrain.
+            if (!dying)
             {
-                knockVelocity = Vector3.zero;
-                return;
+                if (knockVelocity.sqrMagnitude < 0.0009f)
+                {
+                    knockVelocity = Vector3.zero;
+                }
+                else
+                {
+                    float dt = Time.deltaTime;
+                    if (dt > 0f)
+                    {
+                        Vector3 allowed;
+                        if (TryStep(knockVelocity * dt, out allowed))
+                            transform.position += allowed;
+                        else
+                            knockVelocity = Vector3.zero;
+                        knockVelocity *= Mathf.Exp(-9f * dt);
+                    }
+                }
             }
-            float dt = Time.deltaTime;
-            if (dt <= 0f) return;
-            Vector3 allowed;
-            if (TryStep(knockVelocity * dt, out allowed))
-                transform.position += allowed;
-            else
-                knockVelocity = Vector3.zero;
-            knockVelocity *= Mathf.Exp(-9f * dt);
+
+            KeepDeathBodyAboveGround();
         }
 
         // ------------------------------------------------------------------ death launch
