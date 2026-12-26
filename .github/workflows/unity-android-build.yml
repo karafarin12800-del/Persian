@@ -22,6 +22,7 @@ on:
       - fix/pw4-weapon-projectile-character-visuals-20261221
       - fix/pw4-rich-stage1-colour-grade-20261221
       - fix/pw-next-characters-vehicle-glass-stage4-20261223
+      - fix/pw-grounded-deaths-3d-grenade-stage1-trees-stage4-camera-20261226
     paths:
       - 'UnityProject/**'
       - '.github/workflows/unity-android-build.yml'
