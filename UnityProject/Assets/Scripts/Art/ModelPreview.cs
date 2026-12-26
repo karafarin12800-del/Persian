@@ -13,7 +13,7 @@ namespace PersiaWar.Unity2D5D
     /// </summary>
     public sealed class ModelPreview : MonoBehaviour
     {
-        private const int PreviewLayer = 31;
+        private const int PreviewLayer = 0;
         private const float RenderInterval = 0.05f;
         private const float VisibleWindow = 0.25f;
         private const float ReleaseAfter = 2.5f;
