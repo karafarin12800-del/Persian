@@ -804,6 +804,9 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             yield return null;
         }
 
+        // The detonation shot is locked off: clear any stale impact impulse once more
+        // immediately before the chain reaction begins.
+        StageFourCameraShake.Reset(sceneCamera);
         message = "DETONATING SIX CHARGES • ESCAPE SHUTTLE SAFE";
         for (int chargeIndex = 0; chargeIndex < bombPositions.Count; chargeIndex++)
         {
@@ -832,6 +835,7 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             yield return new WaitForSeconds(0.09f);
         }
 
+        StageFourCameraShake.Reset(sceneCamera);
         GameObject coreBlast = CreateBlast("S4_MothershipCoreDetonation",
             new Vector3(0f, 40f, 10f), 60f, true);
         message = "MOTHERSHIP CORE BREACH • SHUTTLE CLEAR";
@@ -868,8 +872,12 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
             if (sceneCamera != null && escapeShuttle != null)
             {
                 float cameraBlend = Mathf.SmoothStep(0f, 1f, depart);
-                sceneCamera.transform.position = Vector3.Lerp(wideCamera, escapeShuttle.position + escapeCameraOffset, cameraBlend);
-                sceneCamera.transform.LookAt(Vector3.Lerp(new Vector3(0f, 28f, 0f), escapeShuttle.position, cameraBlend));
+                float cameraPullback = Mathf.Lerp(1f, 1.55f, cameraBlend);
+                Vector3 retreatCameraOffset = escapeCameraOffset * cameraPullback;
+                sceneCamera.transform.position = Vector3.Lerp(
+                    wideCamera, escapeShuttle.position + retreatCameraOffset, cameraBlend);
+                sceneCamera.transform.LookAt(Vector3.Lerp(
+                    new Vector3(0f, 28f, 0f), escapeShuttle.position, cameraBlend));
             }
             yield return null;
         }
@@ -895,12 +903,22 @@ public sealed class StageFourEscapeSequence : MonoBehaviour
         if (camera == null) return;
 
         Vector3 focus = mothershipFocus;
-        if (escapeShuttle != null && escapeShuttle.gameObject.activeInHierarchy)
-            focus = Vector3.Lerp(mothershipFocus, escapeShuttle.position, Mathf.Clamp01(shuttleBlend));
-
-        // Preserve the established wide-shot distance while shifting its focal point
-        // between the mothership and the shuttle, keeping both visible during detonation.
         Vector3 cameraOffset = referenceCamera - referenceLook;
+        if (escapeShuttle != null && escapeShuttle.gameObject.activeInHierarchy)
+        {
+            float separation = Vector3.Distance(mothershipFocus, escapeShuttle.position);
+            float separation01 = Mathf.Clamp01(separation / 360f);
+            float focusBlend = Mathf.Lerp(
+                Mathf.Clamp01(shuttleBlend),
+                Mathf.Max(Mathf.Clamp01(shuttleBlend), 0.40f),
+                separation01);
+            focus = Vector3.Lerp(mothershipFocus, escapeShuttle.position, focusBlend);
+
+            // Pull back continuously as the craft gets farther away, so the shot
+            // still shows both the retreating shuttle and the mothership.
+            float pullback = Mathf.Lerp(1f, 1.65f, separation01);
+            cameraOffset = cameraOffset * pullback + Vector3.up * (separation01 * 12f);
+        }
         camera.transform.position = focus + cameraOffset;
         camera.transform.LookAt(focus);
     }
