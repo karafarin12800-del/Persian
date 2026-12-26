@@ -22,6 +22,7 @@ on:
       - fix/pw4-weapon-projectile-character-visuals-20261221
       - fix/pw4-rich-stage1-colour-grade-20261221
       - fix/pw-next-characters-vehicle-glass-stage4-20261223
+      - fix/pw-grounded-deaths-3d-grenade-stage1-trees-stage4-camera-20261226
     paths:
       - 'UnityProject/**'
       - '.github/workflows/unity-android-build.yml'
@@ -169,6 +170,7 @@ jobs:
           assert 'imported enemy GLB has no active visible renderers; retaining the procedural 3D fallback.' in stage_one_enemy_visual and 'renderer.bounds.size.sqrMagnitude > 0.0001f' in stage_one_enemy_visual and 'ModelFailed?.Invoke(reason);' in stage_one_enemy_visual, 'An empty/invalid Stage 1 alien import must not remove its visible procedural fallback.'
           tree_assets = Path('UnityProject/Assets/Scripts/World/StageOneImportedWorldAssets.cs').read_text(encoding='utf-8')
           assert 'ApplyTreePalette(sceneRoot, treeAsset, index);' in tree_assets and 'IndexOf("Leaf"' in tree_assets and 'IndexOf("Bark"' in tree_assets and 'StageOneTreePaletteReady_' in tree_assets, 'Every imported Stage 1 tree must receive separate leaf and bark colours.'
+          assert 'HasVisibleTreeGeometry(sceneRoot)' in tree_assets and 'imported tree GLB has no active visible renderers; retaining the procedural 3D tree.' in tree_assets and 'previousRenderers[r].enabled = false;' in tree_assets, 'Stage 1 must retain the authored tree until its imported 3D replacement is confirmed visible.'
           assert 'Resources.Load<Shader>("PersiaWarMobileLit")' in tactical_soldier and 'Resources.Load<Shader>("PersiaWarAndroidFlat")' in tactical_soldier and 'int paletteIndex = globalMaterialIndex++;' in tactical_soldier and 'new Color(0.10f, 0.30f, 0.58f' in tactical_soldier and 'source.HasProperty("_BaseColorMap")' in tactical_soldier, 'The mobile player must force-load a bundled Android shader, map imported base textures and use the explicit royal-blue/steel/crimson palette.'
           house_assets = Path('UnityProject/Assets/Scripts/World/StageOneImportedWorldAssets.cs').read_text(encoding='utf-8')
           residential = house_assets[house_assets.index('private void SpawnResidentialHouses()'):house_assets.index('private static void ApplyImportedHousePalette')]
@@ -228,8 +230,11 @@ jobs:
           stage_one_world = Path('UnityProject/Assets/Scripts/Core/GameBootstrap.cs').read_text(encoding='utf-8')
           assert 'DrawStageOneCityMap(map, gameBootstrap)' in stage_one_hud and 'WorldToStageOneMap' in stage_one_hud and 'StageOneMapPointToWorld(point, mapRect)' in stage_one_hud, 'Stage 1 tactical map must use the true city bounds for rendering and landing-point selection.'
           assert 'StageOneMapRoadStarts' in stage_one_world and 'StageOneMapBuildingHalfExtents' in stage_one_world and 'StageOneMapGreenCenters' in stage_one_world and 'StageOneMapTreePositions' in stage_one_world and 'androidStageOneMapRoadStarts.Add(alleyStart)' in stage_one_world, 'Stage 1 map must consume the generated road, alley, house, park and tree geometry.'
+          grenade_source = Path('UnityProject/Assets/Scripts/Combat/GrenadeController.cs').read_text(encoding='utf-8')
+          assert 'GrenadeExplosion3D' in grenade_source and 'LineRenderer' in grenade_source and 'ParticleSystem.Burst' in grenade_source and 'PW_GrenadeFlashLight' in grenade_source, 'Grenades must use a volumetric 3D fireball, expanding shockwave, particles and light rather than a flat flash.'
           hit_reactor = Path('UnityProject/Assets/Scripts/Combat/HitReactor.cs').read_text(encoding='utf-8')
           assert 'private void LateUpdate()' in hit_reactor and 'Bounds bounds = renderer.bounds;' in hit_reactor and 'deathGroundY + DeathBodyGroundClearance - lowestVisiblePoint' in hit_reactor and 'groundHit.point.y' in hit_reactor, 'Dead enemy renderer bounds must remain above the actual support surface after their death tumble.'
+          assert 'Quaternion.FromToRotation(facing.normalized, Vector3.up)' in hit_reactor and 'Mathf.Abs(correction) > 0.001f' in hit_reactor, 'Enemy death must settle face-up on the ground without a vertical launch or positive-only hover correction.'
           target_health_fall = Path('UnityProject/Assets/Scripts/Combat/TargetHealth.cs').read_text(encoding='utf-8')
           assert 'Vector3.down * (0.04f * t)' not in target_health_fall and 'KeepDeathBodyAboveGround(body, bodyRenderers, groundY)' in target_health_fall and 'bounds.min.y' in target_health_fall, 'Fallback enemy death animation must not move the body underground.'
           assert 'OpenCampaignWeaponSelection(mode)' in stage_one_hud and 'if (!weaponSelectionConfirmedForNextMatch)' in stage_one_hud and 'weaponSelectionConfirmedForNextMatch = true;' in stage_one_hud and 'STAGE " + stageNumber + "  •  SELECT YOUR WEAPON' in stage_one_hud, 'Every stage must use the shared Stage 4 weapon selector and preserve the selected loadout through the Stage 2 lobby.'
@@ -348,6 +353,7 @@ jobs:
           explosion_fx = Path('UnityProject/Assets/Scripts/World/StageFourMothershipExplosionFX.cs').read_text(encoding='utf-8')
           assert 'if (!StageFourEscapeSequence.IsFinaleActive)' in explosion_fx and 'public static void Reset(Camera camera)' in explosion_fx and 'StageFourCameraShake.Reset(sceneCamera);' in escape_finale, 'Stage 4 scripted camera must clear and reject stacked explosion shake.'
           assert 'FrameMothershipAndShuttle(sceneCamera' in escape_finale and 'Vector3.Lerp(mothershipFocus, escapeShuttle.position' in escape_finale, 'The wide explosion shot must keep the retreating shuttle and mothership in the same frame.'
+          assert 'Mathf.Lerp(1f, 1.65f, separation01)' in escape_finale and 'Mathf.Lerp(1f, 1.55f, cameraBlend)' in escape_finale, 'Stage 4 camera must pull back continuously as the shuttle recedes from the mothership.'
           assert 'walkDuration = 1.35f' in escape_finale and 'HideInteriorForExteriorShot();' in escape_finale and 'EXTERIOR VIEW • SHUTTLE DOCKED TO MOTHERSHIP' in escape_finale and 'DOCKING CLAMPS RELEASING' in escape_finale and 'connectorRetracted = new Vector3(0f, 0f, -8f)' in escape_finale, 'Stage 4 must automatically board the shuttle and reveal the exterior before sequential blasts.'
           assert 'CompleteStageFourEscapeToMainMenu' in prototype_flow and 'StageFourEscapeSequence.IsFinaleActive' in prototype_flow, 'Stage 4 must suppress overlapping combat HUD during the finale and return to main menu after the last detonation.'
           assert 'new Rect(14f * scale, 154f * scale, 340f * scale, 48f * scale)' in prototype_flow, 'Stage 4 objective HUD must remain below player health, shield and loadout indicators and wrap on phones.'
