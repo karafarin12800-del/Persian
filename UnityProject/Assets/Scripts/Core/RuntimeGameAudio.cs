@@ -116,30 +116,73 @@ public sealed class RuntimeGameAudio : MonoBehaviour
 
     private static AudioClip BuildMusicLoop()
     {
-        const float duration = 8f;
+        // 16-bar, 112 BPM hybrid-orchestral loop with a D-centred Persian Phrygian/Hijaz colour.
+        const float bpm = 112f;
+        const float beat = 60f / bpm;
+        const float barLength = beat * 4f;
+        const int bars = 16;
+        const float duration = barLength * bars;
         int count = Mathf.RoundToInt(SampleRate * duration);
         float[] data = new float[count];
-        float[] roots = { 82.41f, 98f, 110f, 73.42f };
-        float[] melody = { 329.63f, 392f, 440f, 493.88f, 440f, 392f, 293.66f, 329.63f,
-                           392f, 493.88f, 587.33f, 659.25f, 587.33f, 493.88f, 392f, 440f };
-
+        uint noise = 0x4A31B27Du;
+        float[] roots = { 73.416f, 58.270f, 65.406f, 55.000f };
+        float[] leadNotes = { 293.665f, 349.228f, 415.305f, 440.000f, 523.251f,
+                              440.000f, 415.305f, 349.228f, 293.665f, 261.626f,
+                              293.665f, 349.228f, 415.305f, 523.251f, 587.330f,
+                              523.251f, 440.000f, 415.305f, 349.228f, 293.665f };
         for (int i = 0; i < count; i++)
         {
             float t = i / (float)SampleRate;
-            int bar = Mathf.Min(3, (int)(t / 2f));
-            float beatPosition = t % 0.5f;
-            int note = Mathf.Clamp((int)(t / 0.5f), 0, melody.Length - 1);
-            float noteEnvelope = Mathf.Clamp01(Mathf.Min(beatPosition * 9f, (0.5f - beatPosition) * 5f));
-            float chord = Mathf.Sin(2f * Mathf.PI * roots[bar] * t) * 0.45f
-                        + Mathf.Sin(2f * Mathf.PI * roots[bar] * 1.5f * t) * 0.18f
-                        + Mathf.Sin(2f * Mathf.PI * roots[bar] * 2f * t) * 0.12f;
-            float lead = Mathf.Sin(2f * Mathf.PI * melody[note] * t) * noteEnvelope * 0.24f;
-            float edgeFade = Mathf.Clamp01(Mathf.Min(t / 0.12f, (duration - t) / 0.12f));
-            float pulse = Mathf.Sin(2f * Mathf.PI * 55f * t) * ((t % 0.5f) < 0.08f ? 0.22f : 0f);
-            data[i] = Mathf.Clamp((chord * 0.28f + lead * 1.45f + pulse) * edgeFade, -0.92f, 0.92f);
+            float beatPosition = t / beat;
+            int beatIndex = Mathf.FloorToInt(beatPosition);
+            float beatPhase = beatPosition - beatIndex;
+            int bar = Mathf.FloorToInt(t / barLength);
+            int chord = bar % 4;
+            float root = roots[chord];
+            float phase = 2f * Mathf.PI * t;
+
+            float bassEnvelope = Mathf.Exp(-beatPhase * 5.8f);
+            float bass = Mathf.Sin(phase * root) * (0.25f + 0.18f * bassEnvelope);
+            float sub = Mathf.Sin(phase * (root * 0.5f)) * 0.22f;
+            float pad = Mathf.Sin(phase * root * 2f) * 0.075f
+                      + Mathf.Sin(phase * root * 2.4f) * 0.045f
+                      + Mathf.Sin(phase * root * 3f) * 0.035f;
+            float fifth = Mathf.Sin(phase * root * 1.5f) * 0.065f;
+
+            int eighth = Mathf.FloorToInt(beatPosition * 2f);
+            float ostPhase = (beatPosition * 2f) - eighth;
+            float ostFreq = (eighth % 4 == 0 || eighth % 4 == 2) ? root * 4f : root * 6f;
+            float ostEnv = Mathf.Clamp01(Mathf.Min(ostPhase * 18f, (1f - ostPhase) * 5f));
+            float strings = (Mathf.Sin(phase * ostFreq) + 0.28f * Mathf.Sin(phase * ostFreq * 2.01f)) * ostEnv * 0.105f;
+
+            int phraseStep = Mathf.Clamp(Mathf.FloorToInt((t % (barLength * 2f)) / (barLength * 2f / 20f)), 0, 19);
+            int noteIndex = (phraseStep + (bar / 2) * 3) % leadNotes.Length;
+            float notePhase = (t % (barLength * 2f / 20f)) / (barLength * 2f / 20f);
+            float leadEnv = Mathf.Clamp01(Mathf.Min(notePhase * 13f, (1f - notePhase) * 4f));
+            float leadFreq = leadNotes[noteIndex] * (chord == 1 ? 0.9439f : 1f);
+            float santur = (Mathf.Sin(phase * leadFreq) + 0.35f * Mathf.Sin(phase * leadFreq * 2.01f)
+                           + 0.12f * Mathf.Sin(phase * leadFreq * 3.97f)) * leadEnv * 0.115f;
+
+            float brassEnv = Mathf.Clamp01(1f - beatPhase * 1.5f);
+            float brass = (Mathf.Sin(phase * root * 2f) + 0.5f * Mathf.Sin(phase * root * 3.01f))
+                          * brassEnv * ((beatIndex % 4 == 0) ? 0.12f : 0.025f);
+
+            float kickEnv = Mathf.Exp(-beatPhase * 18f);
+            float kickFreq = 48f + 38f * kickEnv;
+            float kick = Mathf.Sin(phase * kickFreq) * kickEnv * ((beatIndex % 4 == 0 || beatIndex % 4 == 2) ? 0.34f : 0f);
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            float white = ((noise & 0xFFFFu) / 32767.5f) - 1f;
+            float snare = white * Mathf.Exp(-beatPhase * 13f) * ((beatIndex % 4 == 1 || beatIndex % 4 == 3) ? 0.12f : 0f);
+            float hat = white * Mathf.Exp(-beatPhase * 34f) * ((eighth % 2 == 1) ? 0.035f : 0.018f);
+
+            float edge = Mathf.Min(Mathf.Clamp01(t / 0.20f), Mathf.Clamp01((duration - t) / 0.20f));
+            float mix = bass + sub + pad + fifth + strings + santur + brass + kick + snare + hat;
+            data[i] = Mathf.Clamp(mix * edge * 0.78f, -0.92f, 0.92f);
         }
 
-        AudioClip clip = AudioClip.Create("PersiaWar_BackgroundLoop", count, 1, SampleRate, false);
+        AudioClip clip = AudioClip.Create("PersiaWar_EpicPersianBattleLoop", count, 1, SampleRate, false);
         clip.SetData(data, 0);
         return clip;
     }
