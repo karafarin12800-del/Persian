@@ -54,10 +54,9 @@ namespace PersiaWar.Unity2D5D
                 Vector3 ground = oldCanopy.position;
                 ground.y = bootstrap.GetStageOneVisualGroundHeight(ground.x, ground.z);
 
+                // Keep the authored tree visible while the replacement GLB loads.
+                // Hide it only after the imported mesh has passed a renderer/mesh check.
                 Renderer[] previousRenderers = treeRoot.GetComponentsInChildren<Renderer>(true);
-                for (int r = 0; r < previousRenderers.Length; r++)
-                    if (previousRenderers[r] != null)
-                        previousRenderers[r].enabled = false;
 
                 GameObject anchor = new GameObject("PW_ImportedOakTree_" + treeCount);
                 anchor.transform.SetParent(worldRoot, false);
@@ -70,11 +69,26 @@ namespace PersiaWar.Unity2D5D
                 runtime.RequestModel(treeAsset, anchor.transform,
                     (sceneRoot, animation) =>
                     {
+                        if (!HasVisibleTreeGeometry(sceneRoot))
+                        {
+                            Debug.LogWarning("PERSIA_STAGE1_ASSETS: imported tree GLB has no active visible renderers; retaining the procedural 3D tree.");
+                            if (sceneRoot != null) Destroy(sceneRoot);
+                            if (anchor != null) Destroy(anchor);
+                            StartupCheckpoint.Set("StageOneTreeFallback_" + treeAsset + "_" + index);
+                            return;
+                        }
+
                         FitSceneToHeight(sceneRoot, treeHeight);
                         ApplyTreePalette(sceneRoot, treeAsset, index);
                         sceneRoot.name = "PW_Quaternius_" + treeAsset + "_Mesh";
                         anchor.transform.position = ground;
                         anchor.transform.rotation = Quaternion.Euler(0f, (index * 47f) % 360f, 0f);
+
+                        // Hide the old tree only after the imported replacement is valid.
+                        for (int r = 0; r < previousRenderers.Length; r++)
+                            if (previousRenderers[r] != null)
+                                previousRenderers[r].enabled = false;
+
                         StartupCheckpoint.Set("StageOneTree_" + treeAsset + "_" + (index + 1) + "_Ready");
                     },
                     reason =>
@@ -88,6 +102,34 @@ namespace PersiaWar.Unity2D5D
             }
 
             Debug.Log("PERSIA_STAGE1_ASSETS: requested " + treeCount + " varied low-poly tree models.");
+        }
+
+        private static bool HasVisibleTreeGeometry(GameObject sceneRoot)
+        {
+            if (sceneRoot == null || !sceneRoot.activeInHierarchy)
+                return false;
+
+            Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled ||
+                    !renderer.gameObject.activeInHierarchy ||
+                    renderer.bounds.size.sqrMagnitude <= 0.0001f)
+                    continue;
+
+                MeshFilter meshFilter = renderer.GetComponent<MeshFilter>();
+                SkinnedMeshRenderer skinned = renderer as SkinnedMeshRenderer;
+                bool hasMesh = (meshFilter != null && meshFilter.sharedMesh != null) ||
+                    (skinned != null && skinned.sharedMesh != null);
+                if (!hasMesh)
+                    continue;
+
+                Material[] materials = renderer.sharedMaterials;
+                if (materials != null && materials.Length > 0)
+                    return true;
+            }
+            return false;
         }
 
         private static void ApplyTreePalette(GameObject sceneRoot, string assetKey, int variant)
@@ -112,6 +154,15 @@ namespace PersiaWar.Unity2D5D
             Color barkTint = new Color(0.78f, 0.52f, 0.29f, 1f);
 
             Renderer[] renderers = sceneRoot.GetComponentsInChildren<Renderer>(true);
+            Bounds modelBounds = new Bounds();
+            bool hasModelBounds = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null || renderers[i].bounds.size.sqrMagnitude <= 0.0001f)
+                    continue;
+                if (!hasModelBounds) { modelBounds = renderers[i].bounds; hasModelBounds = true; }
+                else modelBounds.Encapsulate(renderers[i].bounds);
+            }
             MaterialPropertyBlock block = new MaterialPropertyBlock();
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -127,11 +178,16 @@ namespace PersiaWar.Unity2D5D
                     parent = parent.parent;
                 }
 
-                bool leaves = nodeName.IndexOf("Leaf", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                bool leaves = nodeName.IndexOf("Leaf", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nodeName.IndexOf("Foliage", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nodeName.IndexOf("Needle", System.StringComparison.OrdinalIgnoreCase) >= 0;
                 bool bark = nodeName.IndexOf("Bark", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    nodeName.IndexOf("Trunk", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    nodeName.IndexOf("Trunk", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nodeName.IndexOf("Wood", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nodeName.IndexOf("Stem", System.StringComparison.OrdinalIgnoreCase) >= 0;
                 if (!leaves && !bark)
-                    leaves = i == 0;
+                    leaves = !hasModelBounds ||
+                        renderer.bounds.center.y >= modelBounds.min.y + modelBounds.size.y * 0.38f;
 
                 Material[] materials = renderer.sharedMaterials;
                 for (int m = 0; m < materials.Length; m++)
