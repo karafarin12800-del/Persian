@@ -13,7 +13,7 @@ namespace PersiaWar.Unity2D5D
     /// </summary>
     public sealed class ModelPreview : MonoBehaviour
     {
-        private const int PreviewLayer = 0;
+        private const int PreviewLayer = 31;
         private const float RenderInterval = 0.05f;
         private const float VisibleWindow = 0.25f;
         private const float ReleaseAfter = 2.5f;
@@ -131,7 +131,7 @@ namespace PersiaWar.Unity2D5D
             Light keyLight = keyLightObject.AddComponent<Light>();
             keyLight.type = LightType.Directional;
             keyLight.color = new Color(1f, 0.88f, 0.70f);
-            keyLight.intensity = 1.75f;
+            keyLight.intensity = 2.25f;
             keyLight.cullingMask = 1 << PreviewLayer;
             keyLight.shadows = LightShadows.None;
 
@@ -141,8 +141,8 @@ namespace PersiaWar.Unity2D5D
             fillLightObject.transform.rotation = Quaternion.Euler(18f, 145f, 0f);
             Light fillLight = fillLightObject.AddComponent<Light>();
             fillLight.type = LightType.Directional;
-            fillLight.color = new Color(0.48f, 0.70f, 1f);
-            fillLight.intensity = 0.82f;
+            fillLight.color = new Color(0.64f, 0.78f, 1f);
+            fillLight.intensity = 1.55f;
             fillLight.cullingMask = 1 << PreviewLayer;
             fillLight.shadows = LightShadows.None;
 
@@ -367,8 +367,8 @@ namespace PersiaWar.Unity2D5D
             try
             {
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-                RenderSettings.ambientLight = new Color(0.82f, 0.86f, 0.94f, 1f);
-                RenderSettings.ambientIntensity = 1.25f;
+                RenderSettings.ambientLight = new Color(0.94f, 0.96f, 1f, 1f);
+                RenderSettings.ambientIntensity = 1.60f;
                 previewCamera.Render();
             }
             finally
